@@ -189,14 +189,13 @@
 
     <script src="app.js"></script>
     <script>
-        const uid = requireAuth();
+        const uid = AppState.userId();
         let allMedia = [], activeType = 'all', activeCollection = 'all';
         let activeMedia = null, activeHls = null, activeVideo = null, extAudio = null;
         let activeEpisode = 1, saveTimer = null;
 
         document.addEventListener('DOMContentLoaded', async () => {
-            if (!uid) return;
-            const prof = await syncSessionAccess();
+            const prof = uid ? await syncSessionAccess() : null;
             if (prof?.canAccessAdmin) document.getElementById('c-adm').style.display = 'inline-block';
             await loadMedia();
             const openId = parseInt(new URLSearchParams(location.search).get('open') || '0', 10);

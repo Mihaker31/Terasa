@@ -149,12 +149,11 @@
 
     <script src="app.js"></script>
     <script>
-        const uid = requireAuth();
+        const uid = AppState.userId();
         let mods = [], tmr = null;
 
         document.addEventListener('DOMContentLoaded', async () => {
-            if (!uid) return;
-            await syncSessionAccess();
+            if (uid) await syncSessionAccess();
             const qInit = new URLSearchParams(location.search).get('q');
             if (qInit) { const inp = document.getElementById('mq'); if (inp) inp.value = qInit; }
             loadMods();
@@ -305,7 +304,8 @@
             if (res.ok) { showToast('Мод видалено', 'info'); closeDetail(); loadMods(); }
         }
 
-        function openUploadModal() { document.getElementById('scan-status-line').style.display = 'none'; document.getElementById('upload-bg').classList.add('open'); }
+        function openUploadModal() {
+            if (!AppState.isLoggedIn()) { showToast("Увійдіть в акаунт, щоб завантажити мод", "info"); location.href = "login.html?next=mods.html"; return; } document.getElementById('scan-status-line').style.display = 'none'; document.getElementById('upload-bg').classList.add('open'); }
         function closeUploadModal() { document.getElementById('upload-bg').classList.remove('open'); }
 
         async function submitMod() {

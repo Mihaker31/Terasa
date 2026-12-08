@@ -1,6 +1,29 @@
+function getOrCreateGuestIdentity() {
+    let gid = localStorage.getItem('terasa_guest_id');
+    if (!gid || !/^-\d{5,7}$/.test(gid)) {
+        gid = String(-Math.floor(100000 + Math.random() * 899999));
+        try { localStorage.setItem('terasa_guest_id', gid); } catch { }
+    }
+    let gname = localStorage.getItem('terasa_guest_name');
+    if (!gname || !gname.trim()) {
+        gname = 'Гість #' + Math.abs(parseInt(gid, 10) % 1000);
+        try { localStorage.setItem('terasa_guest_name', gname); } catch { }
+    }
+    return { id: gid, name: gname };
+}
+
+function setGuestDisplayName(name) {
+    const clean = String(name || '').trim().slice(0, 28);
+    if (!clean) return getOrCreateGuestIdentity().name;
+    try { localStorage.setItem('terasa_guest_name', clean); } catch { }
+    return clean;
+}
+
 const AppState = {
     userId: () => localStorage.getItem('myUserId'),
-    username: () => localStorage.getItem('myUsername') || 'Гість',
+    isLoggedIn: () => !!localStorage.getItem('myUserId'),
+    effectiveUserId: () => localStorage.getItem('myUserId') || getOrCreateGuestIdentity().id,
+    username: () => localStorage.getItem('myUsername') || getOrCreateGuestIdentity().name,
     isAdmin: () => localStorage.getItem('myCanAccessAdmin') === 'true',
     isOwner: () => localStorage.getItem('myIsOwner') === 'true',
     canBuilder3D: () => localStorage.getItem('myCanAccessBuilder3D') === 'true'
@@ -194,7 +217,11 @@ async function apiFetch(url, options = {}) {
 
 function requireAuth() {
     const uid = AppState.userId();
-    if (!uid) { window.location.href = 'index.html'; return null; }
+    if (!uid) {
+        const cur = (window.location.pathname.split('/').pop() || 'menu.html') + window.location.search;
+        window.location.href = 'login.html?next=' + encodeURIComponent(cur);
+        return null;
+    }
     return uid;
 }
 
@@ -202,8 +229,12 @@ function logout(reason) {
     fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
     ['myUserId', 'myUsername', 'myEmail', 'myPhone', 'myRole', 'myIsOwner', 'myCanAccessAdmin', 'myCanAccessBuilder3D']
         .forEach(k => localStorage.removeItem(k));
-    if (reason) sessionStorage.setItem('logoutReason', reason);
-    window.location.href = 'index.html';
+    if (reason) {
+        sessionStorage.setItem('logoutReason', reason);
+        window.location.href = 'login.html';
+    } else {
+        window.location.href = 'menu.html';
+    }
 }
 
 function updateDynamicNavRoles(prof) {
@@ -307,7 +338,7 @@ function renderProductThumb(imageUrl, height = 180, subtitle = '') {
 function injectHeader() {
     initPwa();
     const page = (window.location.pathname.split('/').pop() || 'index.html').toLowerCase();
-    if (page === '' || page === 'index.html' || page === 'cake-preview.html') return;
+    if (page === '' || page === 'index.html' || page === 'login.html' || page === 'cake-preview.html') return;
 
     document.body.classList.add('has-app-shell');
 
@@ -372,10 +403,14 @@ function injectHeader() {
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                     </a>
 
+                    ${uid ? `
                     <button class="hdr-btn" onclick="toggleProfileModal()" title="Профіль">
                         <span id="hdr-user-avatar" class="avatar-dot">${escapeHtml(initial)}</span>
                         <span id="hdr-user-name" class="hdr-user-label">${escapeHtml(uname)}</span>
-                    </button>
+                    </button>` : `
+                    <a class="hdr-btn" href="login.html" title="Увійти в акаунт" style="font-weight:600;">
+                        <span>Увійти</span>
+                    </a>`}
                 </div>
             </div>
         `;
@@ -431,7 +466,7 @@ function injectHeader() {
                     <a class="mob-sheet-link ${act('tasks.html')}" href="tasks.html"><span>План розвитку</span><span>→</span></a>
                     <a class="mob-sheet-link ${act('calc.html')}" href="calc.html"><span>Калькулятор</span><span>→</span></a>
                     <a class="mob-sheet-link ${act('map.html')}" href="map.html"><span>Карта</span><span>→</span></a>
-                    <button type="button" class="mob-sheet-link" style="cursor:pointer;" onclick="toggleMobileSheet(false);toggleProfileModal();"><span>Профіль</span><span>→</span></button>
+                    ${uid ? `<button type="button" class="mob-sheet-link" style="cursor:pointer;" onclick="toggleMobileSheet(false);toggleProfileModal();"><span>Профіль</span><span>→</span></button>` : `<a class="mob-sheet-link accent" href="login.html"><span>Увійти / Реєстрація</span><span>→</span></a>`}
                 </div>
             </div>
         `;

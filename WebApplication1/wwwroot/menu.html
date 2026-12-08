@@ -90,11 +90,10 @@
 
     <script src="app.js"></script>
     <script>
-        const uid = requireAuth();
+        const uid = AppState.userId();
 
         document.addEventListener('DOMContentLoaded', async () => {
-            if (!uid) return;
-            const prof = await syncSessionAccess();
+            const prof = uid ? await syncSessionAccess() : null;
             if (prof) {
                 document.getElementById('hello-h1').textContent = `Привіт, ${prof.username}!`;
                 document.getElementById('c-cnt').textContent = prof.stats?.cinemaCount ?? 0;

@@ -64,12 +64,11 @@
 
     <script src="app.js"></script>
     <script>
-        const uid = requireAuth();
+        const uid = AppState.userId();
         let isAdmin = false, tasks = [], activeFilter = 'future';
 
         document.addEventListener('DOMContentLoaded', async () => {
-            if (!uid) return;
-            const prof = await syncSessionAccess();
+            const prof = uid ? await syncSessionAccess() : null;
             isAdmin = !!prof?.canAccessAdmin;
             if (isAdmin) document.getElementById('adm-add').style.display = 'grid';
             load();

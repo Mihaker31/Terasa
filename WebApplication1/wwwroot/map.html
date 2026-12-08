@@ -64,7 +64,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="app.js"></script>
     <script>
-        const uid = requireAuth();
+        const uid = AppState.userId();
         let map, baseLayer, zoneLayer;
         let rulerOn = false, rulerPts = [], rulerLine = null;
 

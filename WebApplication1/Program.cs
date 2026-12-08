@@ -396,7 +396,10 @@ if (!runningInCloudProxy && !app.Environment.IsEnvironment("Testing"))
 }
 
 app.UseMiddleware<OpenGraphMiddleware>();
-app.UseDefaultFiles();
+var defaultFiles = new DefaultFilesOptions();
+defaultFiles.DefaultFileNames.Clear();
+defaultFiles.DefaultFileNames.Add("menu.html");
+app.UseDefaultFiles(defaultFiles);
 
 app.UseStaticFiles(new StaticFileOptions
 {

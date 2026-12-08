@@ -854,7 +854,7 @@
     <script src="app.js"></script>
     <script>
         // @ts-nocheck
-        const uid = requireAuth();
+        const uid = AppState.effectiveUserId();
         let catalogMedia = [];
         let createSourceType = 'youtube';
         let changeSourceType = 'youtube';
@@ -1017,8 +1017,7 @@
                     setMobileChatCollapsed(true, false);
                 }
             } catch { }
-            if (!uid) return;
-            await syncSessionAccess();
+            if (AppState.isLoggedIn()) await syncSessionAccess();
             applyWatchLang(getTerasaSettings().watchLang);
             const [, , flags] = await Promise.all([loadIceConfig(), loadCatalogOptions(), loadFeatureFlags()]);
             if (!isFeatureEnabled(flags, 'VoiceChat')) {

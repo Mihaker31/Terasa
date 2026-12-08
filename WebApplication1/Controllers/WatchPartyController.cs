@@ -43,6 +43,8 @@ namespace WebApplication1.Controllers
             public int? MediaItemId { get; set; }
             public string VideoTitle { get; set; } = string.Empty;
             public string VideoUrl { get; set; } = string.Empty;
+            public int GuestUserId { get; set; } = 0;
+            public string GuestName { get; set; } = string.Empty;
         }
 
         
@@ -157,10 +159,11 @@ namespace WebApplication1.Controllers
         public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest req)
         {
             var (user, decision) = await _access.ResolveCallerAsync(_context, Request);
-            if (user == null || decision == null || decision.IsBanned)
-                return StatusCode(403, new { message = "Увійдіть у свій акаунт, щоб створити кімнату" });
+            if (user != null && decision != null && decision.IsBanned)
+                return StatusCode(403, new { message = "Доступ обмежено адміністратором" });
 
-            if (!decision.CanAccessAdmin && !await _features.IsEnabledAsync(_context, "WatchTogether"))
+            bool isAdminCaller = decision?.CanAccessAdmin == true;
+            if (!isAdminCaller && !await _features.IsEnabledAsync(_context, "WatchTogether"))
                 return StatusCode(403, new { message = "Кімнати Watch Together тимчасово вимкнено адміністратором." });
 
             if (req == null) return BadRequest(new { message = "Некоректні дані" });
@@ -196,9 +199,13 @@ namespace WebApplication1.Controllers
                     videoTitle = resolved.Title;
             }
 
+            int hostId = user?.Id ?? (req.GuestUserId < 0 ? req.GuestUserId : -Random.Shared.Next(100000, 999999));
+            string hostName = user?.Username ?? (string.IsNullOrWhiteSpace(req.GuestName) ? $"Гість #{Math.Abs(hostId % 1000)}" : req.GuestName.Trim());
+            if (hostName.Length > 28) hostName = hostName[..28];
+
             var room = _store.CreateRoom(
-                user.Id,
-                user.Username,
+                hostId,
+                hostName,
                 req.Name,
                 req.Password,
                 req.IsPublic,

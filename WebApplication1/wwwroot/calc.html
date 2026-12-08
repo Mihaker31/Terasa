@@ -71,7 +71,7 @@
     <script src="app.js"></script>
     <script>
         (() => {
-            const calcUid = requireAuth();
+            const calcUid = AppState.userId();
             const OPS = [
                 { id: 'add', l: '+', u: false }, { id: 'sub', l: '−', u: false }, { id: 'mul', l: '×', u: false }, { id: 'div', l: '÷', u: false },
                 { id: 'pow', l: 'xʸ', u: false }, { id: 'sqrt', l: '√x', u: true }, { id: 'percent', l: '%', u: false }, { id: 'mod', l: 'mod', u: false },
