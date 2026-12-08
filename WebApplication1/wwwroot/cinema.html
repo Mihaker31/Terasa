@@ -120,16 +120,30 @@
             <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('family', this)">Сімейні та мультфільми</button>
         </div>
 
-        <div class="c-bar">
+        <div class="c-bar" id="cinema-filter-bar">
             <button class="c-tab active" onclick="setType('all', this)">Усе</button>
             <button class="c-tab" onclick="setType('Фільм', this)">Фільми</button>
             <button class="c-tab" onclick="setType('Серіал', this)">Серіали</button>
             <button class="c-tab" onclick="setType('Мультфільм', this)">Мультфільми</button>
-            <button class="c-tab" onclick="setType('watchlist', this)">Мій список</button>
+            <button id="c-tab-wl" class="c-tab" onclick="setType('watchlist', this)">Мій список</button>
+            <select id="c-sort" class="c-input" style="max-width:190px;flex:0 0 auto;" onchange="render()" aria-label="Сортування">
+                <option value="default">За замовчуванням</option>
+                <option value="rating">За рейтингом ↓</option>
+                <option value="year">Новіші спочатку ↓</option>
+                <option value="duration">Коротші спочатку ↑</option>
+            </select>
             <input type="text" id="c-q" class="c-input" placeholder="Пошук за назвою або жанром..." oninput="render()">
         </div>
 
         <section id="media-grid" class="media-grid"></section>
+
+        <footer style="margin-top:36px;padding-top:16px;border-top:1px solid #23232e;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12px;color:#71717a;">
+            <span>Terasa — Кінозал та Watch Together</span>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;">
+                <a href="watch.html#help" style="color:#a1a1aa;text-decoration:none;">Правила та приватність</a>
+                <a href="settings.html" style="color:#a1a1aa;text-decoration:none;">Налаштування</a>
+            </div>
+        </footer>
     </main>
 
     <!-- PLAYER MODAL -->
@@ -197,6 +211,7 @@
         document.addEventListener('DOMContentLoaded', async () => {
             const prof = uid ? await syncSessionAccess() : null;
             if (prof?.canAccessAdmin) document.getElementById('c-adm').style.display = 'inline-block';
+            if (!uid) { const wlBtn = document.getElementById('c-tab-wl'); if (wlBtn) wlBtn.style.display = 'none'; }
             await loadMedia();
             const openId = parseInt(new URLSearchParams(location.search).get('open') || '0', 10);
             if (openId > 0) openPlayer(openId);
@@ -244,7 +259,7 @@
         async function loadMedia() {
             const g = document.getElementById("media-grid");
             if (g && !allMedia.length && typeof renderSkeletonCards === 'function') g.innerHTML = renderSkeletonCards(8, true);
-            allMedia = await (await fetch(`/api/cinema/items?userId=${uid}`)).json();
+            allMedia = await (await fetch(`/api/cinema/items?userId=${uid || 0}`)).json();
             renderContinue();
             render();
         }
@@ -290,12 +305,46 @@
                 }
                 return true;
             });
-            if (activeCollection === 'room_top') {
+            const ecWrap = document.getElementById('evening-cols');
+            if (ecWrap) ecWrap.style.display = allMedia.length > 0 ? '' : 'none';
+            const fbWrap = document.getElementById('cinema-filter-bar');
+            if (fbWrap) fbWrap.style.display = allMedia.length > 0 ? '' : 'none';
+
+            const sortBy = document.getElementById('c-sort')?.value || 'default';
+            if (sortBy === 'rating') {
+                list = list.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0));
+            } else if (sortBy === 'year') {
+                list = list.slice().sort((a, b) => (b.releaseYear || 0) - (a.releaseYear || 0));
+            } else if (sortBy === 'duration') {
+                list = list.slice().sort((a, b) => parseDurationMinutes(a.duration) - parseDurationMinutes(b.duration));
+            } else if (activeCollection === 'room_top') {
                 list = list.slice().sort((a, b) => (b.roomRatingAvg || 0) - (a.roomRatingAvg || 0) || (b.rating || 0) - (a.rating || 0));
             }
 
             const grid = document.getElementById('media-grid');
-            if (!list.length) { grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px 16px;color:#a1a1aa;">Фільмів поки немає.</div>'; return; }
+            if (!allMedia.length) {
+                grid.innerHTML = `
+                    <div style="grid-column:1/-1;text-align:center;padding:46px 20px;background:#16161e;border:1px dashed #2e2e3d;border-radius:14px;color:#a1a1aa;">
+                        <div style="font-size:34px;margin-bottom:8px;">🍿</div>
+                        <h3 style="margin:0 0 6px;color:#fff;font-size:18px;">Каталог фільмів поки що наповнюється</h3>
+                        <p style="margin:0 auto 18px;max-width:460px;font-size:13.5px;line-height:1.5;">
+                            Ви вже зараз можете запустити спільний перегляд будь-якого відео з YouTube або за прямим посиланням MP4 / HLS разом із друзями.
+                        </p>
+                        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                            <a class="btn btn-primary btn-sm" style="background:#e11d48;" href="watch.html">Відкрити Watch Together →</a>
+                            ${AppState.isAdmin() ? '<a class="c-tab" style="text-decoration:none;" href="admin.html#cinema">+ Додати перший фільм</a>' : ''}
+                        </div>
+                    </div>`;
+                return;
+            }
+            if (!list.length) {
+                grid.innerHTML = `
+                    <div style="grid-column:1/-1;text-align:center;padding:38px 16px;background:#16161e;border:1px solid #262632;border-radius:12px;color:#a1a1aa;">
+                        <p style="margin:0 0 12px;">За обраним фільтром нічого не знайдено.</p>
+                        <button type="button" class="c-tab active" onclick="document.getElementById('c-q').value='';setType('all', document.querySelector('#cinema-filter-bar .c-tab'));setCollection('all', document.querySelector('#evening-cols .c-tab'));">Скинути фільтри</button>
+                    </div>`;
+                return;
+            }
 
             grid.innerHTML = list.map(m => {
                 const audioCount = (m.audioTracks || []).length;

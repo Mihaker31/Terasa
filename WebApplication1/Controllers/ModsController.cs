@@ -328,6 +328,35 @@ namespace WebApplication1.Controllers
             return PhysicalFile(Path.GetFullPath(fullPath), "application/octet-stream", string.IsNullOrWhiteSpace(mod.FileName) ? Path.GetFileName(fullPath) : mod.FileName, enableRangeProcessing: true);
         }
 
+        
+        public class ReportModRequest
+        {
+            public string Reason { get; set; } = string.Empty;
+        }
+
+        [HttpPost("{id}/report")]
+        public async Task<IActionResult> ReportMod(int id, [FromBody] ReportModRequest req)
+        {
+            var mod = await _context.GameMods.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id);
+            if (mod == null) return NotFound(new { message = "Мод не знайдено" });
+
+            string reason = (req?.Reason ?? string.Empty).Trim();
+            if (reason.Length < 5)
+                return BadRequest(new { message = "Опишіть проблему детальніше (від 5 символів)" });
+            if (reason.Length > 500) reason = reason[..500];
+
+            var (caller, _) = await _access.ResolveCallerAsync(_context, Request);
+            string reporter = caller != null ? $"{caller.Username} (ID {caller.Id})" : "Гість";
+
+            _telegram.SendInBackground(
+                $"🚩 <b>Скарга на мод</b>\n" +
+                $"Мод: <b>{WebUtility.HtmlEncode(mod.Title)}</b> (ID {mod.Id}, {WebUtility.HtmlEncode(mod.GameName)})\n" +
+                $"Від: {WebUtility.HtmlEncode(reporter)}\n" +
+                $"Причина: {WebUtility.HtmlEncode(reason)}");
+
+            return Ok(new { message = "Скаргу надіслано адміністратору. Дякуємо за перевірку!" });
+        }
+
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteMod(int id)
         {

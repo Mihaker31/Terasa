@@ -91,6 +91,14 @@
         </div>
 
         <section id="mods-grid" class="mods-grid"></section>
+
+        <footer style="margin-top:34px;padding-top:16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);">
+            <span>Terasa — Каталог модів</span>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;">
+                <a href="watch.html#help" style="color:var(--muted);text-decoration:none;">Правила та приватність</a>
+                <a href="settings.html" style="color:var(--muted);text-decoration:none;">Налаштування</a>
+            </div>
+        </footer>
     </main>
 
     <!-- UPLOAD MODAL -->
@@ -164,7 +172,7 @@
         async function loadMods() {
             const mg = document.getElementById("mods-grid");
             if (mg && !mods.length) mg.innerHTML = typeof renderSkeletonCards === 'function' ? renderSkeletonCards(6, false) : '';
-            const qs = new URLSearchParams({ userId: uid });
+            const qs = new URLSearchParams(); if (uid) qs.set('userId', uid);
             const q = document.getElementById('mq').value.trim();
             const g = document.getElementById('mgame').value;
             const c = document.getElementById('mcat').value;
@@ -180,7 +188,20 @@
         function renderMods() {
             const grid = document.getElementById('mods-grid');
             if (!mods.length) {
-                grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:42px;color:var(--muted);">Модів за цим фільтром поки немає.</div>';
+                const hasFilter = !!(document.getElementById('mq').value.trim() || document.getElementById('mgame').value !== 'all' || document.getElementById('mcat').value !== 'all' || document.getElementById('mprice').value !== 'all');
+                grid.innerHTML = `
+                    <div style="grid-column:1/-1;text-align:center;padding:44px 20px;background:var(--surface);border:1px dashed var(--border);border-radius:12px;color:var(--muted);">
+                        <div style="font-size:32px;margin-bottom:8px;">🧩</div>
+                        <h3 style="margin:0 0 6px;color:var(--ink);font-size:17px;">${hasFilter ? 'Модів за цим фільтром не знайдено' : 'Каталог модів поки що порожній'}</h3>
+                        <p style="margin:0 auto 16px;max-width:440px;font-size:13px;">
+                            ${hasFilter ? 'Спробуйте скинути фільтри або змінити пошуковий запит.' : 'Усі завантажені архіви проходять автоматичну перевірку безпеки та отримують SHA-256 хеш.'}
+                        </p>
+                        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                            ${hasFilter
+                                ? '<button class="btn btn-dark btn-sm" onclick="document.getElementById('mq').value='';document.getElementById('mgame').value='all';document.getElementById('mcat').value='all';document.getElementById('mprice').value='all';loadMods();">Скинути фільтри</button>'
+                                : '<button class="btn btn-primary btn-sm" onclick="openUploadModal()">+ Завантажити перший мод</button>'}
+                        </div>
+                    </div>`;
                 return;
             }
             grid.innerHTML = mods.map(m => {
@@ -227,12 +248,18 @@
                 <div style="margin-bottom:14px;">
                     <div style="font-size:12px;font-weight:600;color:var(--green);margin-bottom:4px;">Антивірусна перевірка</div>
                     <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">${escapeHtml(m.scanDetails)}</div>
-                    ${m.fileSha256 ? `<div class="sha-box">SHA-256: ${escapeHtml(m.fileSha256)}</div>` : ''}
+                    ${m.scannedAt ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">Перевірено: ${new Date(m.scannedAt).toLocaleString('uk-UA')}</div>` : ''}
+                    ${m.fileSha256 ? `
+                        <div class="sha-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                            <span style="overflow-wrap:anywhere;">SHA-256: ${escapeHtml(m.fileSha256)}</span>
+                            <button type="button" class="btn btn-outline btn-sm" style="flex:0 0 auto;" onclick="copyModSha('${escapeJsArg(m.fileSha256)}')">Копіювати</button>
+                        </div>` : ''}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     ${m.isOwned
                         ? `<button class="btn btn-dark" style="flex:1;" onclick="downloadMod(${m.id})">Завантажити (${escapeHtml(m.fileName || 'архів')})</button>`
                         : `<button class="btn btn-primary" style="flex:1;" onclick="buyMod(${m.id}, ${m.price})">Придбати за ${formatPrice(m.price)}</button>`}
+                    <button type="button" class="btn btn-outline" onclick="reportMod(${m.id})" title="Повідомити про битий або підозрілий файл">🚩 Скарга</button>
                     ${canDel ? `<button class="btn btn-danger" onclick="deleteMod(${m.id})">Видалити</button>` : ''}
                 </div>
                 <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
@@ -265,7 +292,24 @@
                 </div>`).join('') || '<div style="color:var(--muted);">Коментарів поки немає.</div>';
         }
 
+        function copyModSha(hash) {
+            if (!hash) return;
+            navigator.clipboard?.writeText(hash).then(() => showToast('SHA-256 скопійовано', 'success')).catch(() => showToast('Не вдалося скопіювати', 'warning'));
+        }
+
+        async function reportMod(modId) {
+            const reason = prompt('Опишіть проблему з файлом (битий архів, невідповідність, підозрілий вміст):');
+            if (!reason || !reason.trim()) return;
+            const res = await apiFetch(`/api/mods/${modId}/report`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: reason.trim() })
+            });
+            const d = await res.json().catch(() => ({}));
+            showToast(d.message || (res.ok ? 'Скаргу надіслано' : 'Помилка'), res.ok ? 'success' : 'error');
+        }
+
         async function postModReview(modId) {
+            if (!AppState.isLoggedIn()) { showToast('Увійдіть в акаунт, щоб залишити відгук', 'info'); location.href = 'login.html?next=mods.html'; return; }
             const comment = document.getElementById('mr-txt').value.trim();
             const rating = parseInt(document.getElementById('mr-rate').value) || 5;
             if (!comment) return showToast('Введіть текст коментаря', 'warning');
@@ -288,7 +332,7 @@
         }
 
         async function downloadMod(id) {
-            const res = await fetch(`/api/mods/${id}/download?userId=${uid}`);
+            const res = await fetch(`/api/mods/${id}/download?userId=${uid || 0}`);
             if (!res.ok) { const d = await res.json().catch(() => ({})); return showToast(d.message || 'Помилка', 'warning'); }
             const blob = await res.blob();
             const m = mods.find(x => x.id === id);
