@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa — Кіно</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+    <style>
+        body { background: #0e0e12; color: #f4f4f5; }
+        .cinema-hero {
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
+            padding: 18px 20px; border-radius: 14px; margin-bottom: 18px;
+            background: radial-gradient(circle at 85% 20%, rgba(225, 29, 72, 0.14), transparent 55%), #15151b;
+            border: 1px solid #252530;
+        }
+        .cinema-hero h1 { margin: 0; font-size: 24px; letter-spacing: -0.3px; }
+        .poster { height: 225px; }
+        .media-card { background: #15151b; border: 1px solid #24242f; border-radius: 12px; transition: border-color 0.15s, transform 0.15s; }
+        .media-card:hover { border-color: #e11d48; transform: translateY(-2px); }
+        .c-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+        .c-head h1 { margin: 0; font-size: 26px; }
+        .c-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
+        .c-tab {
+            padding: 7px 13px; border-radius: 7px; border: 1px solid #2e2e35;
+            background: #1b1b20; color: #a1a1aa; font-family: inherit;
+            font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        .c-tab.active { background: #e11d48; border-color: #e11d48; color: #fff; }
+        .c-input {
+            flex: 1; min-width: 210px; padding: 8px 12px; border-radius: 7px;
+            border: 1px solid #2e2e35; background: #1b1b20; color: #f4f4f5;
+            font-family: inherit; font-size: 13.5px; outline: none;
+        }
+        .c-input:focus { border-color: #e11d48; }
+
+        .continue-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-bottom: 24px; }
+        .cont-card { background: #1a1a1f; border: 1px solid #2b2b33; border-radius: 10px; padding: 14px; cursor: pointer; }
+        .cont-card:hover { border-color: #e11d48; }
+        .prog-track { height: 4px; background: #2e2e36; border-radius: 99px; overflow: hidden; margin-top: 8px; }
+        .prog-fill { height: 100%; background: #e11d48; }
+
+        .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 16px; }
+        .media-card { background: #18181d; border: 1px solid #27272e; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+        .media-card:hover { border-color: #52525b; }
+        .poster {
+            height: 175px; background: linear-gradient(135deg, #252530, #16161c); position: relative;
+            display: flex; align-items: flex-end; justify-content: space-between; padding: 10px; overflow: hidden;
+        }
+        .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.8; }
+        .poster span { position: relative; z-index: 2; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
+        .m-body { padding: 14px; display: flex; flex-direction: column; flex: 1; gap: 6px; }
+        .m-badges { display: flex; gap: 5px; flex-wrap: wrap; }
+        .m-chip { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #25252d; color: #d4d4d8; }
+
+        /* Player Modal */
+        .player-box {
+            background: #16161a; color: #f4f4f5; border: 1px solid #2e2e36;
+            border-radius: 12px; padding: 18px; width: min(920px, 100%); max-height: 94vh; overflow-y: auto;
+        }
+        .stage {
+            width: 100%; aspect-ratio: 16 / 9; background: #000;
+            border-radius: 8px; overflow: hidden; display: grid; place-items: center;
+            position: relative;
+        }
+        .player-toolbar {
+            display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+            margin-top: 12px; padding: 10px 12px; background: #1e1e24;
+            border: 1px solid #2d2d36; border-radius: 8px;
+        }
+        .pt-group { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #a1a1aa; }
+        .pt-sel {
+            padding: 5px 9px; border-radius: 6px; border: 1px solid #3a3a45;
+            background: #141418; color: #f4f4f5; font-family: inherit; font-size: 12.5px; outline: none;
+        }
+        .pt-sel:focus { border-color: #e11d48; }
+
+        /* Crisp Subtitle Rendering */
+        video::cue {
+            background-color: rgba(0, 0, 0, 0.72);
+            color: #ffffff;
+            font-family: 'Inter', Arial, sans-serif;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+        }
+        video.sub-sm::cue { font-size: 14px; }
+        video.sub-md::cue { font-size: 19px; }
+        video.sub-lg::cue { font-size: 25px; }
+    </style>
+</head>
+<body class="dark-header">
+    <main class="container">
+        <div class="cinema-subnav">
+            <div class="cinema-pills">
+                <a class="cinema-pill active" href="cinema.html">Каталог фільмів</a>
+                <a class="cinema-pill" href="watch.html">Watch Together <span id="cin-wt-live" class="live-badge">FREE VOICE</span></a>
+            </div>
+            <a id="c-adm" class="c-tab active" style="display:none;text-decoration:none;" href="admin.html#cinema">+ Додати фільм</a>
+        </div>
+
+        <div class="cinema-hero">
+            <div>
+                <h1>Кінозал</h1>
+                <div style="font-size:13px;color:#9ca3af;margin-top:3px;">Озвучки, субтитри, збереження таймкоду та миттєвий перехід у Watch Together</div>
+            </div>
+            <a class="btn btn-primary btn-sm" style="background:#e11d48;" href="watch.html">Створити кімнату Watch Together →</a>
+        </div>
+
+        <div id="continue-wrap" style="display:none;">
+            <h3 style="margin:0 0 10px 0;font-size:15px;color:#d4d4d8;">Продовжити перегляд</h3>
+            <div id="continue-row" class="continue-row"></div>
+        </div>
+
+        
+        <div class="h-scroll" id="evening-cols" style="margin-bottom:10px;" aria-label="Вечірні колекції">
+            <button type="button" class="c-tab active" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('all', this)">Усі добірки</button>
+            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('room_top', this)">Топ наших кімнат</button>
+            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('comedy', this)">Комедії на компанію</button>
+            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('short', this)">До 105 хв</button>
+            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('featured', this)">Вибір редакції</button>
+            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('family', this)">Сімейні та мультфільми</button>
+        </div>
+
+        <div class="c-bar">
+            <button class="c-tab active" onclick="setType('all', this)">Усе</button>
+            <button class="c-tab" onclick="setType('Фільм', this)">Фільми</button>
+            <button class="c-tab" onclick="setType('Серіал', this)">Серіали</button>
+            <button class="c-tab" onclick="setType('Мультфільм', this)">Мультфільми</button>
+            <button class="c-tab" onclick="setType('watchlist', this)">Мій список</button>
+            <input type="text" id="c-q" class="c-input" placeholder="Пошук за назвою або жанром..." oninput="render()">
+        </div>
+
+        <section id="media-grid" class="media-grid"></section>
+    </main>
+
+    <!-- PLAYER MODAL -->
+    <div id="pl-bg" class="modal-bg" onclick="if(event.target===this) closePlayer()">
+        <div class="player-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div>
+                    <h2 id="pl-title" style="margin:0;font-size:20px;"></h2>
+                    <div id="pl-meta" style="font-size:12.5px;color:#a1a1aa;"></div>
+                </div>
+                <button class="c-tab" onclick="closePlayer()">Закрити</button>
+            </div>
+
+            <div id="stage" class="stage"></div>
+
+            <!-- AUDIO TRACKS + SUBTITLES + QUALITY + SPEED -->
+            <div id="player-toolbar" class="player-toolbar" style="display:none;">
+                <div class="pt-group">
+                    <span>Озвучка:</span>
+                    <select id="sel-audio" class="pt-sel" onchange="onAudioTrackChange()"></select>
+                </div>
+                <div class="pt-group">
+                    <span>Субтитри:</span>
+                    <select id="sel-sub" class="pt-sel" onchange="onSubtitleChange()"></select>
+                </div>
+                <div class="pt-group">
+                    <span>Розмір CC:</span>
+                    <select id="sel-sub-size" class="pt-sel" onchange="onSubSizeChange()">
+                        <option value="sub-sm">Малий</option>
+                        <option value="sub-md" selected>Середній</option>
+                        <option value="sub-lg">Великий</option>
+                    </select>
+                </div>
+                <div id="quality-wrap" class="pt-group" style="display:none;">
+                    <span>Якість:</span>
+                    <select id="sel-quality" class="pt-sel" onchange="onQualityChange()"></select>
+                </div>
+                <div class="pt-group">
+                    <span>Швидкість:</span>
+                    <select id="sel-speed" class="pt-sel" onchange="onSpeedChange()">
+                        <option value="0.75">0.75×</option>
+                        <option value="1" selected>1×</option>
+                        <option value="1.25">1.25×</option>
+                        <option value="1.5">1.5×</option>
+                        <option value="2">2×</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="ep-bar" style="display:none;margin-top:12px;">
+                <div style="font-size:12px;color:#a1a1aa;margin-bottom:6px;">Серії</div>
+                <div id="ep-list" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            </div>
+            <p id="pl-desc" style="font-size:13.5px;color:#d4d4d8;margin-top:12px;"></p>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        const uid = requireAuth();
+        let allMedia = [], activeType = 'all', activeCollection = 'all';
+        let activeMedia = null, activeHls = null, activeVideo = null, extAudio = null;
+        let activeEpisode = 1, saveTimer = null;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!uid) return;
+            const prof = await syncSessionAccess();
+            if (prof?.canAccessAdmin) document.getElementById('c-adm').style.display = 'inline-block';
+            await loadMedia();
+            const openId = parseInt(new URLSearchParams(location.search).get('open') || '0', 10);
+            if (openId > 0) openPlayer(openId);
+        });
+
+        
+        function setCollection(col, btn) {
+            activeCollection = col;
+            document.querySelectorAll('#evening-cols .c-tab').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            render();
+        }
+
+        function parseDurationMinutes(dur) {
+            if (!dur) return 999;
+            const s = String(dur).toLowerCase();
+            let total = 0;
+            const hMatch = s.match(/(\d+)\s*(?:г|год|h)/);
+            const mMatch = s.match(/(\d+)\s*(?:хв|м|m)/);
+            if (hMatch) total += parseInt(hMatch[1], 10) * 60;
+            if (mMatch) total += parseInt(mMatch[1], 10);
+            if (total > 0) return total;
+            const plain = parseInt(s.replace(/\D/g, ''), 10);
+            return Number.isFinite(plain) && plain > 0 ? plain : 999;
+        }
+
+        window.addEventListener('terasa:presence', (e) => {
+            const p = e.detail;
+            const el = document.getElementById('cin-wt-live');
+            if (!el || !p) return;
+            if ((p.totalViewers || 0) > 0) {
+                el.innerHTML = `<span class="live-dot" style="width:6px;height:6px;margin-right:3px;"></span>LIVE · ${p.totalViewers}`;
+            } else {
+                el.textContent = 'FREE VOICE';
+            }
+        });
+
+        function setType(t, btn) {
+            activeType = t;
+            document.querySelectorAll('.c-bar .c-tab').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            render();
+        }
+
+        async function loadMedia() {
+            const g = document.getElementById("media-grid");
+            if (g && !allMedia.length && typeof renderSkeletonCards === 'function') g.innerHTML = renderSkeletonCards(8, true);
+            allMedia = await (await fetch(`/api/cinema/items?userId=${uid}`)).json();
+            renderContinue();
+            render();
+        }
+
+        function renderContinue() {
+            const started = allMedia.filter(m => m.progress && m.progress.positionSeconds > 5);
+            const wrap = document.getElementById('continue-wrap');
+            if (!started.length) { wrap.style.display = 'none'; return; }
+            wrap.style.display = 'block';
+            document.getElementById('continue-row').innerHTML = started.map(m => {
+                const pct = m.progress.durationSeconds > 0
+                    ? Math.min(100, Math.round((m.progress.positionSeconds / m.progress.durationSeconds) * 100)) : 15;
+                return `
+                    <div class="cont-card" onclick="openPlayer(${m.id})">
+                        <div style="font-weight:600;font-size:14.5px;">${escapeHtml(m.title)}</div>
+                        <div style="font-size:12px;color:#a1a1aa;margin-top:3px;">
+                            ${m.episodesCount > 1 ? `Серія ${m.progress.episodeNumber} • ` : ''}Продовжити з ${formatTime(m.progress.positionSeconds)}
+                        </div>
+                        <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>
+                    </div>`;
+            }).join('');
+        }
+
+        function render() {
+            const q = document.getElementById('c-q').value.trim().toLowerCase();
+            let list = allMedia.filter(m => {
+                if (activeType === 'watchlist' && !m.inWatchlist) return false;
+                if (activeType !== 'all' && activeType !== 'watchlist' && m.mediaType !== activeType) return false;
+                if (q && !(m.title.toLowerCase().includes(q) || m.originalTitle.toLowerCase().includes(q) || m.genre.toLowerCase().includes(q))) return false;
+
+                if (activeCollection === 'comedy') {
+                    const g = (m.genre || '').toLowerCase();
+                    if (!(g.includes('комед') || g.includes('comedy') || g.includes('пригод'))) return false;
+                } else if (activeCollection === 'short') {
+                    if (parseDurationMinutes(m.duration) > 105) return false;
+                } else if (activeCollection === 'featured') {
+                    if (!m.isFeatured && (m.rating || 0) < 7.8) return false;
+                } else if (activeCollection === 'family') {
+                    const g = (m.genre || '').toLowerCase();
+                    if (m.mediaType !== 'Мультфільм' && !g.includes('сімейн') && !g.includes('мульт') && !g.includes('анімац')) return false;
+                } else if (activeCollection === 'room_top') {
+                    if ((m.roomRatingCount || 0) === 0 && (m.rating || 0) < 7.5) return false;
+                }
+                return true;
+            });
+            if (activeCollection === 'room_top') {
+                list = list.slice().sort((a, b) => (b.roomRatingAvg || 0) - (a.roomRatingAvg || 0) || (b.rating || 0) - (a.rating || 0));
+            }
+
+            const grid = document.getElementById('media-grid');
+            if (!list.length) { grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px 16px;color:#a1a1aa;">Фільмів поки немає.</div>'; return; }
+
+            grid.innerHTML = list.map(m => {
+                const audioCount = (m.audioTracks || []).length;
+                const subCount = (m.subtitles || []).length;
+                return `
+                    <article class="media-card">
+                        <div class="poster" style="cursor:pointer;" onclick="openPlayer(${m.id})">
+                            ${m.posterUrl ? `<img src="${escapeHtml(m.posterUrl)}" alt="">` : ''}
+                            <span style="background:rgba(0,0,0,0.78);color:#fff;">${escapeHtml(m.mediaType)}</span>
+                            <span style="background:#e11d48;color:#fff;">${Number(m.rating).toFixed(1)}</span>
+                        </div>
+                        <div class="m-body">
+                            <div style="font-weight:700;font-size:15.5px;">${escapeHtml(m.title)}</div>
+                            <div style="font-size:12px;color:#a1a1aa;">${m.releaseYear} • ${escapeHtml(m.duration)} • ${escapeHtml(m.genre)}</div>
+                            <div class="m-badges">
+                                ${audioCount > 0 ? `<span class="m-chip">Озвучок: ${audioCount}</span>` : ''}
+                                ${subCount > 0 ? `<span class="m-chip">Субтитри: ${m.subtitles.map(s => s.languageCode.toUpperCase()).join(', ')}</span>` : ''}
+                            </div>
+                            <p style="margin:2px 0 8px 0;font-size:12.5px;color:#d4d4d8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(m.description)}</p>
+                            <div style="margin-top:auto;display:flex;gap:6px;">
+                                <button class="btn btn-sm" style="flex:1;background:#e11d48;color:#fff;" onclick="openPlayer(${m.id})">
+                                    ${m.progress && m.progress.positionSeconds > 5 ? `Продовжити (${formatTime(m.progress.positionSeconds)})` : 'Дивитись'}
+                                </button>
+                                <a class="c-tab" style="padding:6px 10px;text-decoration:none;" href="watch.html?mediaId=${m.id}" title="Створити кімнату спільного перегляду">Разом</a><button class="c-tab" style="padding:6px 10px;" onclick="toggleWl(${m.id})">${m.inWatchlist ? '★' : '☆'}</button>
+                            </div>
+                        </div>
+                    </article>`;
+            }).join('');
+        }
+
+        function cleanupExternalAudio() {
+            if (extAudio) {
+                extAudio.pause();
+                extAudio.src = '';
+                extAudio = null;
+            }
+        }
+
+        function saveCurrentTime() {
+            if (!activeVideo || !activeMedia) return;
+            const pos = activeVideo.currentTime || 0;
+            const dur = activeVideo.duration || 0;
+            if (pos < 2) return;
+            apiFetch('/api/cinema/progress', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: parseInt(uid), mediaItemId: activeMedia.id,
+                    episodeNumber: activeEpisode, positionSeconds: pos,
+                    durationSeconds: isFinite(dur) ? dur : 0
+                })
+            }).catch(() => {});
+        }
+
+        function toEmbed(url) {
+            const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+            return yt ? `https://www.youtube.com/embed/${yt[1]}?autoplay=1` : url;
+        }
+
+        function attachSubtitlesToVideo(video, subtitles) {
+            video.querySelectorAll('track').forEach(t => t.remove());
+            const sel = document.getElementById('sel-sub');
+            sel.innerHTML = `<option value="-1">Вимкнено</option>`;
+            let defaultIdx = -1;
+
+            (subtitles || []).forEach((s, idx) => {
+                const track = document.createElement('track');
+                track.kind = 'subtitles';
+                track.label = s.label;
+                track.srclang = s.languageCode;
+                track.src = s.url;
+                if (s.isDefault) { track.default = true; defaultIdx = idx; }
+                video.appendChild(track);
+                sel.innerHTML += `<option value="${idx}" ${s.isDefault ? 'selected' : ''}>${escapeHtml(s.label)}</option>`;
+            });
+
+            // Sync native textTracks mode
+            setTimeout(() => {
+                for (let i = 0; i < video.textTracks.length; i++) {
+                    video.textTracks[i].mode = (i === defaultIdx) ? 'showing' : 'disabled';
+                }
+            }, 150);
+        }
+
+        function mountVideoSource(url, startTime = 0, shouldPlay = true) {
+            if (activeHls) { activeHls.destroy(); activeHls = null; }
+            cleanupExternalAudio();
+
+            const stage = document.getElementById('stage');
+            const toolbar = document.getElementById('player-toolbar');
+            const qualWrap = document.getElementById('quality-wrap');
+            qualWrap.style.display = 'none';
+            stage.innerHTML = '';
+
+            if (!url) {
+                toolbar.style.display = 'none';
+                stage.innerHTML = '<div style="text-align:center;padding:24px;color:#a1a1aa;">Посилання на відео ще не додано в адмінці.</div>';
+                return;
+            }
+
+            const isDirectStream = /\.m3u8(\?|$)/i.test(url) || /\.(mp4|webm|m4v|ogg)(\?|$)/i.test(url) || url.startsWith('/uploads/');
+            if (!isDirectStream) {
+                toolbar.style.display = 'none';
+                stage.innerHTML = `<iframe src="${escapeHtml(toEmbed(url))}" style="width:100%;height:100%;border:0;" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+                return;
+            }
+
+            toolbar.style.display = 'flex';
+            const video = document.createElement('video');
+            video.controls = true;
+                        video.className = document.getElementById('sel-sub-size').value || 'sub-md';
+            video.style.width = '100%';
+            video.style.height = '100%';
+            video.onerror = () => { showToast('Не вдалося завантажити відеопотік (перевірте URL або формат файлу)', 'error'); };
+            stage.appendChild(video);
+            activeVideo = video;
+
+            attachSubtitlesToVideo(video, activeMedia.subtitles);
+
+            const seekAndPlay = () => {
+                if (startTime > 2 && (!video.duration || startTime < video.duration - 4)) {
+                    video.currentTime = startTime;
+                }
+                video.playbackRate = parseFloat(document.getElementById('sel-speed').value) || 1;
+                if (shouldPlay) video.play().catch(() => {});
+            };
+
+            if (/\.m3u8(\?|$)/i.test(url) && typeof Hls !== 'undefined' && Hls.isSupported()) {
+                activeHls = new Hls();
+                activeHls.loadSource(url);
+                activeHls.attachMedia(video);
+                activeHls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+                    // Populate HLS Quality Levels
+                    if (data.levels && data.levels.length > 1) {
+                        const qSel = document.getElementById('sel-quality');
+                        qSel.innerHTML = `<option value="-1">Авто</option>` +
+                            data.levels.map((lv, i) => `<option value="${i}">${lv.height ? lv.height + 'p' : 'Рівень ' + (i + 1)}</option>`).join('');
+                        qualWrap.style.display = 'flex';
+                    }
+                    // Append embedded HLS audio tracks if present
+                    if (activeHls.audioTracks && activeHls.audioTracks.length > 1) {
+                        const aSel = document.getElementById('sel-audio');
+                        aSel.innerHTML = activeHls.audioTracks.map((t, i) =>
+                            `<option value="hls:${i}" ${i === activeHls.audioTrack ? 'selected' : ''}>${escapeHtml(t.name || t.lang || 'Доріжка ' + (i + 1))}</option>`
+                        ).join('');
+                    }
+                    seekAndPlay();
+                });
+            } else {
+                video.src = url;
+                video.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+            }
+
+            clearInterval(saveTimer);
+            saveTimer = setInterval(saveCurrentTime, 5000);
+        }
+
+        function attachExternalSyncedAudio(audioUrl) {
+            if (!activeVideo) return;
+            cleanupExternalAudio();
+            activeVideo.muted = true;
+            extAudio = new Audio(audioUrl);
+            extAudio.currentTime = activeVideo.currentTime || 0;
+            extAudio.playbackRate = activeVideo.playbackRate || 1;
+            extAudio.volume = activeVideo.volume;
+
+            const syncPlay = () => { if (extAudio) { extAudio.currentTime = activeVideo.currentTime; extAudio.play().catch(() => {}); } };
+            const syncPause = () => { if (extAudio) extAudio.pause(); };
+            const syncSeek = () => { if (extAudio && Math.abs(extAudio.currentTime - activeVideo.currentTime) > 0.3) extAudio.currentTime = activeVideo.currentTime; };
+            const syncRate = () => { if (extAudio) extAudio.playbackRate = activeVideo.playbackRate; };
+            const syncVol = () => { if (extAudio) extAudio.volume = activeVideo.volume; };
+
+            activeVideo.onplay = syncPlay;
+            activeVideo.onpause = syncPause;
+            activeVideo.onseeking = syncSeek;
+            activeVideo.onratechange = syncRate;
+            activeVideo.onvolumechange = syncVol;
+
+            if (!activeVideo.paused) syncPlay();
+            showToast('Зовнішню звукову доріжку синхронізовано', 'success');
+        }
+
+        function populateAudioSelector(m) {
+            const sel = document.getElementById('sel-audio');
+            const tracks = m.audioTracks || [];
+            if (tracks.length) {
+                sel.innerHTML = tracks.map((t, idx) =>
+                    `<option value="db:${idx}" ${t.isDefault ? 'selected' : ''}>${escapeHtml(t.label)}${t.trackKind === 'ExternalAudio' ? ' (Аудіо)' : ''}</option>`
+                ).join('');
+            } else {
+                sel.innerHTML = `<option value="default">Оригінал</option>`;
+            }
+        }
+
+        function onAudioTrackChange() {
+            const val = document.getElementById('sel-audio').value;
+            if (val.startsWith('hls:') && activeHls) {
+                activeHls.audioTrack = parseInt(val.split(':')[1]);
+                showToast('Озвучку HLS перемкнуто', 'info');
+                return;
+            }
+            if (val.startsWith('db:') && activeMedia) {
+                const idx = parseInt(val.split(':')[1]);
+                const track = (activeMedia.audioTracks || [])[idx];
+                if (!track) return;
+                const curTime = activeVideo ? activeVideo.currentTime : 0;
+                const wasPlaying = activeVideo ? !activeVideo.paused : true;
+
+                if (track.trackKind === 'ExternalAudio') {
+                    attachExternalSyncedAudio(track.streamUrl);
+                } else {
+                    if (activeVideo) activeVideo.muted = false;
+                    cleanupExternalAudio();
+                    mountVideoSource(track.streamUrl, curTime, wasPlaying);
+                    showToast(`Озвучка: ${track.label}`, 'info');
+                }
+            }
+        }
+
+        function onSubtitleChange() {
+            if (!activeVideo) return;
+            const chosen = parseInt(document.getElementById('sel-sub').value);
+            for (let i = 0; i < activeVideo.textTracks.length; i++) {
+                activeVideo.textTracks[i].mode = (i === chosen) ? 'showing' : 'disabled';
+            }
+        }
+
+        function onSubSizeChange() {
+            if (!activeVideo) return;
+            activeVideo.className = document.getElementById('sel-sub-size').value;
+        }
+
+        function onQualityChange() {
+            if (!activeHls) return;
+            activeHls.currentLevel = parseInt(document.getElementById('sel-quality').value);
+        }
+
+        function onSpeedChange() {
+            const rate = parseFloat(document.getElementById('sel-speed').value) || 1;
+            if (activeVideo) activeVideo.playbackRate = rate;
+            if (extAudio) extAudio.playbackRate = rate;
+        }
+
+        function openPlayer(id) {
+            const m = allMedia.find(x => x.id === id);
+            if (!m) return;
+            activeMedia = m;
+            activeEpisode = m.progress?.episodeNumber || 1;
+            const startAt = m.progress?.positionSeconds || 0;
+
+            document.getElementById('pl-title').textContent = m.title;
+            document.getElementById('pl-meta').textContent = `${m.releaseYear} • ${m.genre} • рейтинг ${m.rating}`;
+            document.getElementById('pl-desc').textContent = m.description;
+            document.getElementById('sel-speed').value = '1';
+
+            populateAudioSelector(m);
+
+            // Pick initial video stream
+            const defaultVideoTrack = (m.audioTracks || []).find(t => t.trackKind === 'VideoDub' && t.isDefault)
+                                      || (m.audioTracks || []).find(t => t.trackKind === 'VideoDub');
+            const initialUrl = defaultVideoTrack ? defaultVideoTrack.streamUrl : (m.streamUrl || '');
+
+            mountVideoSource(initialUrl, startAt, true);
+
+            const epBar = document.getElementById('ep-bar');
+            if (m.episodesCount > 1) {
+                epBar.style.display = 'block';
+                document.getElementById('ep-list').innerHTML = Array.from({ length: Math.min(m.episodesCount, 24) }, (_, idx) => {
+                    const ep = idx + 1;
+                    return `<button class="c-tab ${ep === activeEpisode ? 'active' : ''}" onclick="activeEpisode=${ep};document.querySelectorAll('#ep-list .c-tab').forEach(b=>b.classList.remove('active'));this.classList.add('active');saveCurrentTime();">Серія ${ep}</button>`;
+                }).join('');
+            } else epBar.style.display = 'none';
+
+            document.getElementById('pl-bg').classList.add('open');
+        }
+
+        function closePlayer() {
+            saveCurrentTime();
+            clearInterval(saveTimer); saveTimer = null;
+            cleanupExternalAudio();
+            if (activeHls) { activeHls.destroy(); activeHls = null; }
+            activeVideo = null; activeMedia = null;
+            document.getElementById('pl-bg').classList.remove('open');
+            document.getElementById('stage').innerHTML = '';
+            loadMedia();
+        }
+
+        async function toggleWl(id) {
+            const target = allMedia.find(x => x.id === id);
+            const prev = target ? !!target.inWatchlist : false;
+            if (target) {
+                target.inWatchlist = !prev;
+                render();
+            }
+            try {
+                const res = await apiFetch(`/api/cinema/watchlist/toggle?userId=${uid}&mediaItemId=${id}`, { method: 'POST' });
+                const d = await res.json();
+                if (res.ok) {
+                    if (target) target.inWatchlist = !!d.inWatchlist;
+                    render();
+                    showToast(d.message, 'success');
+                } else {
+                    if (target) { target.inWatchlist = prev; render(); }
+                    showToast(d.message || 'Помилка', 'error');
+                }
+            } catch {
+                if (target) { target.inWatchlist = prev; render(); }
+                showToast('Немає зв’язку із сервером', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

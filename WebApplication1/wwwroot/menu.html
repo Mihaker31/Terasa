@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa Hub — Головна</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: #f7f5f0; }
+        .dash-top {
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px; margin-bottom: 18px;
+        }
+        .dash-top h1 { margin: 0; font-size: 25px; letter-spacing: -0.35px; }
+
+        .hub-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+        @media (max-width: 820px) { .hub-grid { grid-template-columns: 1fr; gap: 10px; } }
+
+        .hub-card {
+            border-radius: 12px; padding: 20px; border: 1px solid var(--border);
+            background: #fff; display: flex; flex-direction: column; justify-content: space-between;
+            gap: 14px; min-height: 140px; transition: border-color 0.15s, transform 0.15s;
+        }
+        .hub-card:hover { border-color: var(--ink); transform: translateY(-2px); }
+        .hub-card.dark { background: #16161b; border-color: #272732; color: #f4f4f5; }
+        .hub-card.dark p { color: #a1a1aa; }
+        .hub-card h2 { margin: 0 0 4px 0; font-size: 18px; }
+        .hub-card p { margin: 0; font-size: 13px; color: var(--muted); }
+        .hub-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; }
+
+        .small-links { margin-top: 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        @media (max-width: 800px) { .small-links { grid-template-columns: repeat(2, 1fr); } }
+        .small-link-card {
+            background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px;
+            display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 13.5px;
+        }
+        .small-link-card:hover { border-color: var(--ink); }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <div class="dash-top">
+            <h1 id="hello-h1">Привіт!</h1>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a class="btn btn-dark btn-sm" href="watch.html">🍿 Watch Together</a>
+                <a class="btn btn-outline btn-sm" href="tasks.html">План (<span id="plan-stat">…</span>)</a>
+            </div>
+        </div>
+
+        <div id="home-badges" class="badges-strip" style="display:none;"></div>
+
+        <section class="hub-grid">
+            <a class="hub-card dark" href="watch.html">
+                <div>
+                    <h2>🍿 Watch Together (Разом)</h2>
+                    <p>Спільний перегляд YouTube/HLS, голос P2P, курсори, лазерне малювання та опитування</p>
+                </div>
+                <div class="hub-meta"><span style="color:#4ade80;">100% Free</span><span>Увійти →</span></div>
+            </a>
+
+            <a class="hub-card dark" href="cinema.html">
+                <div>
+                    <h2>🎬 Кінозал</h2>
+                    <p>Каталог фільмів і серіалів, озвучки, субтитри та швидкий запуск у кімнаті</p>
+                </div>
+                <div class="hub-meta"><span style="color:#fda4af;"><span id="c-cnt">0</span> у каталозі</span><span>Відкрити →</span></div>
+            </a>
+
+            <a class="hub-card dark" href="mods.html">
+                <div>
+                    <h2>🧩 Моди ігор</h2>
+                    <p>Колекція модифікацій із перевіркою архівів та відгуками спільноти</p>
+                </div>
+                <div class="hub-meta"><span style="color:#d4d4d8;"><span id="m-cnt">0</span> модів</span><span>Відкрити →</span></div>
+            </a>
+        </section>
+
+        <div class="small-links">
+            <a class="small-link-card" href="calc.html"><span>Калькулятор</span><span id="calc-cnt" style="font-size:12px;color:var(--muted);font-weight:500;">—</span></a>
+            <a class="small-link-card" href="map.html"><span>Карта</span><span>→</span></a>
+            <a class="small-link-card" href="tasks.html"><span>План розвитку</span><span>→</span></a>
+            <a class="small-link-card" href="settings.html"><span>Налаштування</span><span>⚙</span></a>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        const uid = requireAuth();
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!uid) return;
+            const prof = await syncSessionAccess();
+            if (prof) {
+                document.getElementById('hello-h1').textContent = `Привіт, ${prof.username}!`;
+                document.getElementById('c-cnt').textContent = prof.stats?.cinemaCount ?? 0;
+                document.getElementById('m-cnt').textContent = prof.stats?.modsCount ?? 0;
+                document.getElementById('calc-cnt').textContent = `${prof.stats?.calcCount ?? 0} зап.`;
+                const pct = prof.stats?.tasksTotal ? Math.round((prof.stats.tasksDone / prof.stats.tasksTotal) * 100) : 0;
+                document.getElementById('plan-stat').textContent = `${pct}%`;
+                const earnedBadges = (prof.badges || []).filter(b => b.earned);
+                const hb = document.getElementById('home-badges');
+                if (hb && earnedBadges.length) {
+                    hb.style.display = 'flex';
+                    hb.innerHTML = earnedBadges.map(b => `<span class="badge-chip tone-${escapeHtml(b.tone || 'gray')}" title="${escapeHtml(b.description)}">${escapeHtml(b.icon)} ${escapeHtml(b.title)}</span>`).join('');
+                }
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa — Налаштування</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 820px) { .set-grid { grid-template-columns: 1fr; } }
+        .set-card h2 { margin: 0 0 14px 0; font-size: 17px; }
+        .toggle-row {
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            padding: 10px 0; border-bottom: 1px solid var(--border);
+        }
+        .toggle-row:last-child { border-bottom: none; }
+        .toggle-row label { font-size: 13.5px; font-weight: 500; cursor: pointer; }
+        .toggle-row small { display: block; font-size: 12px; color: var(--muted); }
+        .mic-meter-track { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+        .mic-meter-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.08s; }
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
+            <h1 style="margin:0;font-size:25px;">Налаштування сайту</h1>
+            <button class="btn btn-outline btn-sm" onclick="resetUserSettings()">Скинути локальні</button>
+        </div>
+
+        <div class="set-grid">
+            <!-- 1. APPEARANCE & LANGUAGE -->
+            <section class="card set-card">
+                <h2>Інтерфейс і мова</h2>
+
+                <div class="two">
+                    <div>
+                        <label class="label">Тема оформлення</label>
+                        <select id="s-theme" class="input" onchange="saveLocal()">
+                            <option value="light">Світла</option>
+                            <option value="dark">Темна</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="label">Мова Watch Together</label>
+                        <select id="s-wlang" class="input" onchange="saveLocal()">
+                            <option value="uk">Українська</option>
+                            <option value="en">English</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <label for="s-compact">Компактний режим</label>
+                        <small>Трохи менші відступи та щільніші картки</small>
+                    </div>
+                    <input type="checkbox" id="s-compact" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <label for="s-motion">Зменшити анімації</label>
+                        <small>Плавніша робота на слабких телефонах</small>
+                    </div>
+                    <input type="checkbox" id="s-motion" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <label for="s-alerts">Звукові сповіщення</label>
+                        <small>Сигнали входу в Watch Together</small>
+                    </div>
+                    <input type="checkbox" id="s-alerts" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                </div>
+            </section>
+
+            <!-- 2. VOICE & MICROPHONE -->
+            <section class="card set-card">
+                <h2>Мікрофон і голосовий чат</h2>
+
+                <label class="label">Мікрофон за замовчуванням</label>
+                <div style="display:flex;gap:8px;margin-bottom:12px;">
+                    <select id="s-mic" class="input" style="margin:0;flex:1;" onchange="saveLocal()">
+                        <option value="">Системний за замовчуванням</option>
+                    </select>
+                    <button class="btn btn-outline btn-sm" onclick="refreshMics()">Оновити</button>
+                </div>
+
+                <div style="padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;background:var(--surface-soft);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <strong style="font-size:13px;">Тест мікрофона</strong>
+                        <button id="btn-mic-test" class="btn btn-dark btn-sm" onclick="toggleMicTest()">Перевірити</button>
+                    </div>
+                    <div class="mic-meter-track"><div id="mic-meter" class="mic-meter-fill"></div></div>
+                    <div id="mic-status" style="font-size:12px;color:var(--muted);margin-top:6px;">Натисніть «Перевірити», щоб перевірити рівень голосу</div>
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <label for="s-jmuted">Заходити в голос із вимкненим мікрофоном</label>
+                    </div>
+                    <input type="checkbox" id="s-jmuted" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                </div>
+
+
+                <div class="toggle-row">
+                    <div>
+                        <label for="s-duck">Авто-приглушення фільму при розмові (Auto-Ducking)</label>
+                        <small>Плавно знижує гучність відео до 30%, коли хтось говорить у голосі</small>
+                    </div>
+                    <input type="checkbox" id="s-duck" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                </div>
+
+                <div class="toggle-row">
+                    <div>
+                        <label for="s-lowlat">Режим мінімальної затримки (Low-Latency Opus)</label>
+                        <small>Прибирає буферизацію голосу у WebRTC</small>
+                    </div>
+                    <input type="checkbox" id="s-lowlat" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                </div>
+            </section>
+
+            <!-- 3. ACCOUNT & PASSWORD -->
+            <section class="card set-card">
+                <h2>Акаунт і пароль</h2>
+                <div class="two">
+                    <div><label class="label">Ім'я</label><input type="text" id="a-name" class="input"></div>
+                    <div><label class="label">Телефон (+380...)</label><input type="tel" id="a-phone" class="input" maxlength="19" placeholder="+380991234567"></div>
+                </div>
+                <button class="btn btn-dark btn-sm" style="margin-bottom:16px;" onclick="saveAccount()">Зберегти профіль</button>
+
+                <div style="padding-top:14px;border-top:1px solid var(--border);">
+                    <strong style="font-size:14px;display:block;margin-bottom:10px;">Зміна пароля</strong>
+                    <label class="label">Поточний пароль</label>
+                    <input type="password" id="pw-cur" class="input" placeholder="••••••">
+                    <label class="label">Новий пароль (від 6 символів)</label>
+                    <input type="password" id="pw-new" class="input" placeholder="••••••">
+                    <button class="btn btn-primary btn-sm" onclick="changePassword()">Змінити пароль</button>
+                </div>
+            </section>
+
+            <!-- 4. ADMIN GLOBAL SITE SETTINGS (Confectioner Contacts + TURN Server) -->
+            <section id="admin-site-card" class="card set-card" style="display:none;">
+                <h2>Налаштування майстерні та сервера (Адмін)</h2>
+                <div class="two">
+                    <div><label class="label">Назва майстерні</label><input type="text" id="g-cname" class="input" placeholder="Майстерня Terasa"></div>
+                    <div><label class="label">Мін. днів на торт</label><input type="number" id="g-days" class="input" min="1" max="30" value="6"></div>
+                </div>
+                <div class="two">
+                    <div><label class="label">Телефон кондитера</label><input type="tel" id="g-phone" class="input" placeholder="+380991234567"></div>
+                    <div><label class="label">Графік роботи</label><input type="text" id="g-hours" class="input" placeholder="Пн–Нд, 10:00–20:00"></div>
+                </div>
+                <div class="two">
+                    <div><label class="label">Telegram (@username без @)</label><input type="text" id="g-tg" class="input" placeholder="terasa_cakes"></div>
+                    <div><label class="label">Instagram (нік без @)</label><input type="text" id="g-ig" class="input" placeholder="terasa.cakes"></div>
+                </div>
+                <label class="label">Короткий підпис у портфоліо тортів</label>
+                <input type="text" id="g-note" class="input" placeholder="Усі торти виготовляються індивідуально під вашу дату.">
+
+                <div style="padding-top:12px;border-top:1px solid var(--border);margin-top:6px;">
+                    <strong style="font-size:13px;display:block;margin-bottom:8px;">TURN-сервер для голосу (необов'язково, для жорсткого NAT)</strong>
+                    <input type="text" id="g-turn-url" class="input" placeholder="turn:global.relay.metered.ca:80">
+                    <div class="two">
+                        <input type="text" id="g-turn-u" class="input" placeholder="TURN username">
+                        <input type="password" id="g-turn-c" class="input" placeholder="TURN credential">
+                    </div>
+                </div>
+
+                <button class="btn btn-primary btn-full" onclick="saveAdminSettings()">Зберегти глобальні налаштування</button>
+            </section>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        const uid = requireAuth();
+        let testStream = null, testCtx = null, testTimer = null;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!uid) return;
+            loadLocalUI();
+            const prof = await syncSessionAccess();
+            if (prof) {
+                document.getElementById('a-name').value = prof.username || '';
+                document.getElementById('a-phone').value = prof.phone || '';
+                if (prof.canAccessAdmin) {
+                    document.getElementById('admin-site-card').style.display = 'block';
+                    loadAdminSettings();
+                }
+            }
+            refreshMics(false);
+        });
+
+        function loadLocalUI() {
+            const s = getTerasaSettings();
+            document.getElementById('s-theme').value = s.theme;
+            document.getElementById('s-wlang').value = s.watchLang;
+            document.getElementById('s-compact').checked = !!s.compact;
+            document.getElementById('s-motion').checked = !!s.reduceMotion;
+            document.getElementById('s-alerts').checked = !!s.soundAlerts;
+            document.getElementById('s-jmuted').checked = !!s.joinVoiceMuted;
+            document.getElementById('s-lowlat').checked = !!s.lowLatencyVoice;
+            document.getElementById('s-duck').checked = s.autoDucking !== false;
+        }
+
+        function saveLocal() {
+            saveTerasaSettings({
+                theme: document.getElementById('s-theme').value,
+                watchLang: document.getElementById('s-wlang').value,
+                compact: document.getElementById('s-compact').checked,
+                reduceMotion: document.getElementById('s-motion').checked,
+                soundAlerts: document.getElementById('s-alerts').checked,
+                preferredMicId: document.getElementById('s-mic').value,
+                joinVoiceMuted: document.getElementById('s-jmuted').checked,
+                lowLatencyVoice: document.getElementById('s-lowlat').checked,
+                autoDucking: document.getElementById('s-duck').checked
+            });
+            showToast('Збережено', 'success');
+        }
+
+        function resetUserSettings() {
+            localStorage.removeItem('terasa_settings');
+            applyTerasaSettings();
+            loadLocalUI();
+            showToast('Локальні налаштування скинуто', 'info');
+        }
+
+        async function refreshMics(askPerm = true) {
+            const sel = document.getElementById('s-mic');
+            if (!navigator.mediaDevices?.enumerateDevices) return;
+            try {
+                if (askPerm && navigator.mediaDevices.getUserMedia) {
+                    const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    tmp.getTracks().forEach(t => t.stop());
+                }
+                const devs = await navigator.mediaDevices.enumerateDevices();
+                const mics = devs.filter(d => d.kind === 'audioinput');
+                const saved = getTerasaSettings().preferredMicId || '';
+                sel.innerHTML = '<option value="">Системний за замовчуванням</option>' +
+                    mics.map((m, i) => `<option value="${escapeHtml(m.deviceId)}" ${m.deviceId === saved ? 'selected' : ''}>${escapeHtml(m.label || `Мікрофон #${i + 1}`)}</option>`).join('');
+            } catch { }
+        }
+
+        async function toggleMicTest() {
+            const btn = document.getElementById('btn-mic-test');
+            const st = document.getElementById('mic-status');
+            if (testStream) {
+                clearInterval(testTimer);
+                testStream.getTracks().forEach(t => t.stop());
+                testStream = null;
+                if (testCtx) { try { testCtx.close(); } catch { } testCtx = null; }
+                document.getElementById('mic-meter').style.width = '0%';
+                btn.textContent = 'Перевірити';
+                st.textContent = 'Тест зупинено';
+                return;
+            }
+            try {
+                const micId = document.getElementById('s-mic').value;
+                testStream = await navigator.mediaDevices.getUserMedia({
+                    audio: micId ? { deviceId: { ideal: micId } } : true
+                });
+                await refreshMics(false);
+                const AC = window.AudioContext || window.webkitAudioContext;
+                testCtx = new AC();
+                const src = testCtx.createMediaStreamSource(testStream);
+                const an = testCtx.createAnalyser();
+                an.fftSize = 256;
+                src.connect(an);
+                const buf = new Uint8Array(an.frequencyBinCount);
+                btn.textContent = 'Зупинити';
+                st.textContent = 'Говоріть у мікрофон — шкала реагує в реальному часі';
+                testTimer = setInterval(() => {
+                    an.getByteFrequencyData(buf);
+                    let sum = 0; for (let i = 0; i < 40; i++) sum += buf[i];
+                    const pct = Math.min(100, Math.round((sum / 40) * 1.6));
+                    document.getElementById('mic-meter').style.width = pct + '%';
+                }, 70);
+            } catch (err) {
+                st.textContent = `Помилка доступу (${err?.name || 'Error'}): дозвольте мікрофон у браузері`;
+            }
+        }
+
+        async function saveAccount() {
+            const username = document.getElementById('a-name').value.trim();
+            const phone = document.getElementById('a-phone').value.trim();
+            if (!username) return showToast("Вкажіть ім'я", 'warning');
+            if (phone) { const c = validateUaPhone(phone); if (!c.ok) return showToast(c.error, 'error'); }
+            const res = await apiFetch(`/api/auth/profile/${uid}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, phone })
+            });
+            const d = await res.json();
+            if (res.ok) { syncSessionAccess(); showToast(d.message, 'success'); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+
+        async function changePassword() {
+            const currentPassword = document.getElementById('pw-cur').value;
+            const newPassword = document.getElementById('pw-new').value;
+            if (!currentPassword || !newPassword) return showToast('Заповніть обидва поля', 'warning');
+            const res = await apiFetch('/api/auth/change-password', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ currentPassword, newPassword })
+            });
+            const d = await res.json();
+            if (res.ok) { document.getElementById('pw-cur').value = ''; document.getElementById('pw-new').value = ''; showToast(d.message, 'success'); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+
+        async function loadAdminSettings() {
+            const res = await apiFetch('/api/admin/site-settings');
+            if (!res.ok) return;
+            const d = await res.json();
+            document.getElementById('g-cname').value = d.confectionerName || '';
+            document.getElementById('g-days').value = d.minPrepDays || 6;
+            document.getElementById('g-phone').value = d.confectionerPhone || '';
+            document.getElementById('g-hours').value = d.confectionerHours || '';
+            document.getElementById('g-tg').value = d.confectionerTelegram || '';
+            document.getElementById('g-ig').value = d.confectionerInstagram || '';
+            document.getElementById('g-note').value = d.portfolioNote || '';
+            document.getElementById('g-turn-url').value = d.turnServerUrl || '';
+            document.getElementById('g-turn-u').value = d.turnUsername || '';
+            document.getElementById('g-turn-c').value = d.turnCredential || '';
+        }
+
+        async function saveAdminSettings() {
+            const res = await apiFetch('/api/admin/site-settings', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    siteTitle: 'Terasa',
+                    confectionerName: document.getElementById('g-cname').value.trim(),
+                    minPrepDays: parseInt(document.getElementById('g-days').value) || 6,
+                    confectionerPhone: document.getElementById('g-phone').value.trim(),
+                    confectionerHours: document.getElementById('g-hours').value.trim(),
+                    confectionerTelegram: document.getElementById('g-tg').value.trim(),
+                    confectionerInstagram: document.getElementById('g-ig').value.trim(),
+                    portfolioNote: document.getElementById('g-note').value.trim(),
+                    turnServerUrl: document.getElementById('g-turn-url').value.trim(),
+                    turnUsername: document.getElementById('g-turn-u').value.trim(),
+                    turnCredential: document.getElementById('g-turn-c').value.trim()
+                })
+            });
+            const d = await res.json();
+            showToast(d.message || 'Збережено', res.ok ? 'success' : 'error');
+        }
+    </script>
+</body>
+</html>

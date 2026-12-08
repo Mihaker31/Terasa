@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa Hub — Вхід</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: #f2efe9; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .login-wrap { width: min(400px, 100%); }
+        .login-brand { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; margin-bottom: 18px; display: flex; align-items: center; gap: 8px; }
+        .login-card { background: #fff; border: 1px solid #dfdbd2; border-radius: 12px; padding: 26px; box-shadow: 0 4px 18px rgba(0,0,0,0.04); }
+        .mode-tabs { display: flex; gap: 6px; background: #f3f1ec; padding: 4px; border-radius: 8px; margin-bottom: 20px; }
+        .mode-tab { flex: 1; padding: 8px; border: none; border-radius: 6px; background: transparent; font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+        .mode-tab.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .err-line { margin-top: 12px; font-size: 13px; font-weight: 600; color: var(--red); min-height: 18px; }
+    </style>
+</head>
+<body>
+    <div class="login-wrap">
+        <div class="login-brand"><span class="brand-dot"></span><span>Terasa Hub</span></div>
+        <div class="login-card">
+            <div class="mode-tabs">
+                <button id="t-in" class="mode-tab active" onclick="setMode('in')">Вхід</button>
+                <button id="t-up" class="mode-tab" onclick="setMode('up')">Реєстрація</button>
+            </div>
+
+            <form id="f-in" onsubmit="event.preventDefault(); doLogin();">
+                <label class="label">Пошта або телефон</label>
+                <input type="text" id="in-id" class="input" placeholder="name@gmail.com або +380..." required>
+                <label class="label">Пароль</label>
+                <input type="password" id="in-pass" class="input" required>
+                <button id="b-in" type="submit" class="btn btn-dark btn-full" style="margin-top:4px;padding:10px;">Увійти</button>
+            </form>
+
+            <form id="f-up" style="display:none;" onsubmit="event.preventDefault(); doRegister();">
+                <label class="label">Ім'я</label>
+                <input type="text" id="up-name" class="input" placeholder="Як до вас звертатись" required minlength="2">
+                <label class="label">Email</label>
+                <input type="email" id="up-email" class="input" placeholder="name@gmail.com" required>
+                <label class="label">Телефон (+380XXXXXXXXX, необов'язково)</label>
+                <input type="tel" id="up-phone" class="input" placeholder="+380991234567" maxlength="19" oninput="checkRegPhone()">
+                <div id="up-phone-err" class="field-error"></div>
+                <label class="label">Пароль (від 6 символів)</label>
+                <input type="password" id="up-pass" class="input" required minlength="6">
+                <button id="b-up" type="submit" class="btn btn-primary btn-full" style="margin-top:4px;padding:10px;">Створити акаунт</button>
+            </form>
+
+            <div id="err-line" class="err-line"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        if (localStorage.getItem('myUserId')) location.href = 'menu.html';
+        loadFeatureFlags().then(f => {
+            if (!isFeatureEnabled(f, 'Registration')) {
+                const upBtn = document.getElementById('t-up');
+                if (upBtn) { upBtn.disabled = true; upBtn.title = 'Реєстрацію тимчасово призупинено'; upBtn.style.opacity = '0.5'; }
+            }
+        });
+        const r = sessionStorage.getItem('logoutReason');
+        if (r) { sessionStorage.removeItem('logoutReason'); document.getElementById('err-line').textContent = r; }
+
+        function setMode(m) {
+            document.getElementById('f-in').style.display = m === 'in' ? 'block' : 'none';
+            document.getElementById('f-up').style.display = m === 'up' ? 'block' : 'none';
+            document.getElementById('t-in').classList.toggle('active', m === 'in');
+            document.getElementById('t-up').classList.toggle('active', m === 'up');
+            document.getElementById('err-line').textContent = '';
+        }
+
+        function checkRegPhone() {
+            const inp = document.getElementById('up-phone');
+            const err = document.getElementById('up-phone-err');
+            const val = inp.value.trim();
+            if (!val) { inp.classList.remove('invalid'); err.classList.remove('visible'); return true; }
+            const chk = validateUaPhone(val);
+            if (!chk.ok) { inp.classList.add('invalid'); err.textContent = chk.error; err.classList.add('visible'); return false; }
+            inp.classList.remove('invalid'); err.classList.remove('visible'); return true;
+        }
+
+        function saveSession(d) {
+            localStorage.setItem('myUserId', d.userId);
+            localStorage.setItem('myUsername', d.username || '');
+            localStorage.setItem('myEmail', d.email || '');
+            localStorage.setItem('myPhone', d.phone || '');
+            localStorage.setItem('myRole', d.role || 'User');
+            localStorage.setItem('myIsOwner', String(!!d.isOwner));
+            localStorage.setItem('myCanAccessAdmin', String(!!d.canAccessAdmin));
+            localStorage.setItem('myCanAccessBuilder3D', String(!!d.canAccessBuilder3D));
+            location.href = 'menu.html';
+        }
+
+        async function doLogin() {
+            const btn = document.getElementById('b-in'); btn.disabled = true;
+            try {
+                const res = await fetch('/api/auth/login', {
+                    credentials: 'same-origin',
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ identifier: document.getElementById('in-id').value.trim(), password: document.getElementById('in-pass').value })
+                });
+                const d = await res.json();
+                if (res.ok) saveSession(d);
+                else document.getElementById('err-line').textContent = d.message || 'Помилка входу';
+            } catch { document.getElementById('err-line').textContent = 'Немає зв’язку із сервером'; }
+            finally { btn.disabled = false; }
+        }
+
+        async function doRegister() {
+            if (!checkRegPhone()) return;
+            const btn = document.getElementById('b-up'); btn.disabled = true;
+            try {
+                const res = await fetch('/api/auth/register', {
+                    credentials: 'same-origin',
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: document.getElementById('up-name').value.trim(),
+                        email: document.getElementById('up-email').value.trim(),
+                        phone: document.getElementById('up-phone').value.trim(),
+                        password: document.getElementById('up-pass').value
+                    })
+                });
+                const d = await res.json();
+                if (res.ok) saveSession(d);
+                else document.getElementById('err-line').textContent = d.message || 'Помилка реєстрації';
+            } catch { document.getElementById('err-line').textContent = 'Немає зв’язку із сервером'; }
+            finally { btn.disabled = false; }
+        }
+    </script>
+</body>
+</html>

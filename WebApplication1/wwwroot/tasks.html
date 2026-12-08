@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa — План розвитку</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: #ffffff; }
+        .plan-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+        .bar-track { height: 7px; background: #ecebe8; border-radius: 99px; overflow: hidden; margin: 12px 0 14px 0; }
+        .bar-fill { height: 100%; background: var(--green); transition: width 0.3s; }
+
+        .filter-tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+        .f-tab {
+            padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border-strong);
+            background: #fff; color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        .f-tab.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+        .stg { margin-top: 20px; }
+        .stg-h { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; padding-bottom: 7px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+        .t-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #ecebe8; border-radius: 8px; margin-bottom: 6px; }
+        .t-row.done { background: #f8fbf9; }
+        .t-row.done .t-txt { text-decoration: line-through; color: var(--muted); }
+        .add-grid { display: grid; grid-template-columns: 1fr 240px 120px auto; gap: 8px; margin-top: 12px; padding: 12px; background: #f6f5f2; border-radius: 9px; }
+        @media (max-width: 820px) { .add-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <div class="plan-head">
+            <h1 style="margin:0;font-size:24px;">План розвитку</h1>
+            <div style="text-align:right;">
+                <strong id="p-pct" style="font-size:21px;color:var(--green);">0%</strong>
+                <div id="p-sub" style="font-size:12px;color:var(--muted);"></div>
+            </div>
+        </div>
+        <div class="bar-track"><div id="p-fill" class="bar-fill" style="width:0%"></div></div>
+
+        <div class="filter-tabs">
+            <button class="f-tab active" onclick="setFilter('future', this)">У планах (<span id="cnt-future">0</span>)</button>
+            <button class="f-tab" onclick="setFilter('done', this)">Виконано (<span id="cnt-done">0</span>)</button>
+            <button class="f-tab" onclick="setFilter('all', this)">Усі (<span id="cnt-all">0</span>)</button>
+        </div>
+
+        <div id="adm-add" class="add-grid" style="display:none;">
+            <input type="text" id="nt-title" class="input" style="margin:0;" placeholder="Додати ідею в план на майбутнє...">
+            <select id="nt-stage" class="input" style="margin:0;">
+                <option value="Майбутнє: Кіно та «Разом»">Майбутнє: Кіно та «Разом»</option>
+                <option value="Майбутнє: Бізнес і Маркет">Майбутнє: Бізнес і Маркет</option>
+                <option value="Майбутнє: Галерея тортів та 3D">Майбутнє: Галерея тортів та 3D</option>
+                <option value="Майбутнє: Моди і спільнота">Майбутнє: Моди і спільнота</option>
+                <option value="Майбутнє: Платформа та безпека">Майбутнє: Платформа та безпека</option>
+            </select>
+            <select id="nt-prio" class="input" style="margin:0;">
+                <option value="Важливо">Важливо</option><option value="Середній" selected>Середній</option><option value="Згодом">Згодом</option>
+            </select>
+            <button class="btn btn-dark" onclick="addTask()">Додати</button>
+        </div>
+
+        <div id="stages"></div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        const uid = requireAuth();
+        let isAdmin = false, tasks = [], activeFilter = 'future';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!uid) return;
+            const prof = await syncSessionAccess();
+            isAdmin = !!prof?.canAccessAdmin;
+            if (isAdmin) document.getElementById('adm-add').style.display = 'grid';
+            load();
+        });
+
+        function setFilter(f, btn) {
+            activeFilter = f;
+            document.querySelectorAll('.f-tab').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            render();
+        }
+
+        async function load() {
+            tasks = await (await fetch('/api/tasks')).json();
+            const total = tasks.length;
+            const done = tasks.filter(t => t.isCompleted).length;
+            const future = total - done;
+            const pct = total ? Math.round((done / total) * 100) : 0;
+
+            document.getElementById('p-pct').textContent = pct + '%';
+            document.getElementById('p-sub').textContent = `${done} виконано • ${future} у планах`;
+            document.getElementById('p-fill').style.width = pct + '%';
+            document.getElementById('cnt-future').textContent = future;
+            document.getElementById('cnt-done').textContent = done;
+            document.getElementById('cnt-all').textContent = total;
+            render();
+        }
+
+        function render() {
+            const visible = activeFilter === 'future'
+                ? tasks.filter(t => !t.isCompleted)
+                : activeFilter === 'done'
+                    ? tasks.filter(t => t.isCompleted)
+                    : tasks;
+
+            const box = document.getElementById('stages');
+            if (!visible.length) {
+                box.innerHTML = '<p style="color:var(--muted);padding:24px 0;">У цьому розділі записів немає.</p>';
+                return;
+            }
+
+            const groups = {};
+            visible.forEach(t => { (groups[t.stage] ||= []).push(t); });
+
+            box.innerHTML = Object.entries(groups).map(([st, list]) => `
+                <section class="stg">
+                    <div class="stg-h"><span>${escapeHtml(st)}</span><span>${list.length}</span></div>
+                    ${list.map(t => `
+                        <div class="t-row ${t.isCompleted ? 'done' : ''}">
+                            <label style="display:flex;align-items:center;gap:10px;flex:1;cursor:${isAdmin ? 'pointer' : 'default'};">
+                                <input type="checkbox" ${t.isCompleted ? 'checked' : ''} ${isAdmin ? `onchange="tgl(${t.id})"` : 'disabled'} style="width:17px;height:17px;accent-color:var(--green);flex-shrink:0;">
+                                <span class="t-txt">${escapeHtml(t.title)}</span>
+                            </label>
+                            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                                <span class="pill ${t.priority === 'Важливо' ? 'pill-red' : t.priority === 'Середній' ? 'pill-amber' : 'pill-gray'}">${escapeHtml(t.priority)}</span>
+                                ${isAdmin ? `<button class="btn btn-outline btn-sm" style="padding:2px 8px;" onclick="delT(${t.id})">×</button>` : ''}
+                            </div>
+                        </div>`).join('')}
+                </section>`).join('');
+        }
+
+        async function addTask() {
+            const title = document.getElementById('nt-title').value.trim(); if (!title) return;
+            const res = await apiFetch('/api/tasks', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, stage: document.getElementById('nt-stage').value, priority: document.getElementById('nt-prio').value })
+            });
+            if (res.ok) { document.getElementById('nt-title').value = ''; load(); }
+        }
+        async function tgl(id) { await apiFetch(`/api/tasks/${id}/toggle`, { method: 'PUT' }); load(); }
+        async function delT(id) { await apiFetch(`/api/tasks/${id}`, { method: 'DELETE' }); load(); }
+    </script>
+</body>
+</html>

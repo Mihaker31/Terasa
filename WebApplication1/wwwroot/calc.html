@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa — Калькулятор</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: #f4f5f7; }
+        .calc-grid { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
+        @media (max-width: 820px) { .calc-grid { grid-template-columns: 1fr; } }
+        .screen {
+            background: #f8f9fa; border: 1px solid var(--border-strong); border-radius: 8px;
+            padding: 12px 14px; text-align: right; margin-bottom: 14px;
+        }
+        .ops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+        .op-b {
+            padding: 9px 4px; border: 1px solid var(--border-strong); border-radius: 7px;
+            background: #fff; font-family: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
+        }
+        .op-b.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+        .h-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 6px; border-bottom: 1px solid #eceef1; font-size: 13px; cursor: pointer;
+        }
+        .h-row:hover { background: #f8f9fa; }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <div class="calc-grid">
+            <section class="card">
+                <h2 style="margin:0 0 12px 0;font-size:18px;">Калькулятор</h2>
+                <div class="screen">
+                    <div id="c-eq" style="font-size:12px;color:var(--muted);min-height:18px;"></div>
+                    <div id="c-val" style="font-size:26px;font-weight:700;">0</div>
+                </div>
+                <input type="number" step="any" id="n1" class="input" placeholder="Перше число" onkeydown="onCalcKey(event)">
+                <div id="n2-wrap"><input type="number" step="any" id="n2" class="input" placeholder="Друге число" onkeydown="onCalcKey(event)"></div>
+                <div id="ops" class="ops"></div>
+                <button class="btn btn-dark btn-full" onclick="runCalc()">Обчислити</button>
+            </section>
+
+            <div>
+                <section class="card" style="margin-bottom:16px;">
+                    <h3 style="margin:0 0 12px 0;font-size:16px;">Перерахунок ваги торта та форми</h3>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <div><label class="label">Ціна за 1 кг (грн)</label><input type="number" id="pk" class="input" value="880" oninput="pastry()"></div>
+                        <div><label class="label">Вага (г)</label><input type="number" id="pg" class="input" value="1500" oninput="pastry()"></div>
+                    </div>
+                    <div style="margin-bottom:14px;font-size:14px;">Вартість: <strong id="p-out" style="color:var(--accent);">1 320 грн</strong></div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <div><label class="label">Діаметр у рецепті (см)</label><input type="number" id="d1" class="input" value="16" oninput="pan()"></div>
+                        <div><label class="label">Потрібний діаметр (см)</label><input type="number" id="d2" class="input" value="20" oninput="pan()"></div>
+                    </div>
+                    <div style="font-size:13.5px;">Множник інгредієнтів: <strong id="d-out" style="color:var(--green);">×1.56</strong></div>
+                </section>
+
+                <section class="card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                        <h3 style="margin:0;font-size:16px;">Історія</h3>
+                        <button class="btn btn-outline btn-sm" onclick="clearHist()">Очистити</button>
+                    </div>
+                    <div id="h-list" style="max-height:240px;overflow-y:auto;"></div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        (() => {
+            const calcUid = requireAuth();
+            const OPS = [
+                { id: 'add', l: '+', u: false }, { id: 'sub', l: '−', u: false }, { id: 'mul', l: '×', u: false }, { id: 'div', l: '÷', u: false },
+                { id: 'pow', l: 'xʸ', u: false }, { id: 'sqrt', l: '√x', u: true }, { id: 'percent', l: '%', u: false }, { id: 'mod', l: 'mod', u: false },
+                { id: 'sin', l: 'sin', u: true }, { id: 'cos', l: 'cos', u: true }, { id: 'log', l: 'log', u: true }
+            ];
+            let op = 'add';
+
+            function drawOps() {
+                const opsEl = document.getElementById('ops');
+                const n2Wrap = document.getElementById('n2-wrap');
+                if (opsEl) {
+                    opsEl.innerHTML = OPS.map(o => `<button class="op-b ${o.id === op ? 'active' : ''}" onclick="setCalcOp('${o.id}')">${o.l}</button>`).join('');
+                }
+                if (n2Wrap) {
+                    n2Wrap.style.display = OPS.find(x => x.id === op)?.u ? 'none' : 'block';
+                }
+            }
+
+            window.setCalcOp = (nextOp) => { op = nextOp; drawOps(); };
+            window.onCalcKey = (e) => { if (e && e.key === 'Enter') window.runCalc(); };
+
+            window.runCalc = async () => {
+                const n1 = document.getElementById('n1');
+                const n2 = document.getElementById('n2');
+                const a = n1 ? n1.value : '';
+                const u = OPS.find(x => x.id === op)?.u;
+                const b = u ? 0 : (n2 ? n2.value : '');
+                if (a === '' || (!u && b === '')) return;
+                const res = await apiFetch(`/api/calc/calculate?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&op=${op}&userId=${calcUid}`);
+                const d = await res.json();
+                if (res.ok) {
+                    const eqEl = document.getElementById('c-eq');
+                    const valEl = document.getElementById('c-val');
+                    if (eqEl) eqEl.textContent = d.equation;
+                    if (valEl) valEl.textContent = d.answer;
+                    loadHist();
+                } else {
+                    showToast(d.error || 'Помилка', 'error');
+                }
+            };
+
+            window.pastry = () => {
+                const pk = document.getElementById('pk');
+                const pg = document.getElementById('pg');
+                const out = document.getElementById('p-out');
+                if (out) out.textContent = formatPrice(Math.round((+(pk?.value) || 0) * ((+(pg?.value) || 0) / 1000)));
+            };
+
+            window.pan = () => {
+                const d1 = document.getElementById('d1');
+                const d2 = document.getElementById('d2');
+                const out = document.getElementById('d-out');
+                const a = +(d1?.value) || 1;
+                const b = +(d2?.value) || 1;
+                if (out) out.textContent = `×${((b * b) / (a * a)).toFixed(2)}`;
+            };
+
+            window.useHistoryVal = (eq) => {
+                const v = parseFloat(String(eq || '').split('=')[1]);
+                const n1 = document.getElementById('n1');
+                if (!isNaN(v) && n1) n1.value = String(v);
+            };
+
+            async function loadHist() {
+                const hRes = await apiFetch(`/api/calc/history/${calcUid}`);
+                const rows = hRes.ok ? await hRes.json() : [];
+                const listEl = document.getElementById('h-list');
+                if (!listEl) return;
+                listEl.innerHTML = rows.map(r => `
+                    <div class="h-row" onclick="useHistoryVal('${escapeJsArg(r.equation)}')">
+                        <span>${escapeHtml(r.equation)}</span>
+                        <button class="btn btn-outline btn-sm" style="padding:2px 7px;" onclick="event.stopPropagation();delH(${r.id})">×</button>
+                    </div>`).join('') || '<p style="color:var(--muted);font-size:13px;">Порожньо</p>';
+            }
+
+            window.delH = async (id) => { await apiFetch(`/api/calc/history/item/${id}`, { method: 'DELETE' }); loadHist(); };
+            window.clearHist = async () => { await apiFetch(`/api/calc/history/${calcUid}`, { method: 'DELETE' }); loadHist(); };
+
+            document.addEventListener('DOMContentLoaded', () => {
+                if (!calcUid) return;
+                drawOps();
+                window.pastry();
+                window.pan();
+                loadHist();
+            });
+        })();
+    </script>
+</body>
+</html>

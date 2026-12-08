@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa — Адмін-панель</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: #f4f5f7; }
+        #adm-root { display: none; }
+        .adm-layout { display: grid; grid-template-columns: 230px 1fr; gap: 18px; align-items: start; }
+        @media (max-width: 860px) {
+            .adm-layout { grid-template-columns: 1fr; gap: 12px; }
+            .adm-nav {
+                display: flex;
+                gap: 6px;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                padding: 8px;
+                scrollbar-width: none;
+            }
+            .adm-nav::-webkit-scrollbar { display: none; }
+            .adm-nav button {
+                width: auto;
+                white-space: nowrap;
+                margin-bottom: 0;
+                padding: 7px 12px;
+                flex-shrink: 0;
+            }
+            .kpis { grid-template-columns: repeat(2, 1fr); }
+        }
+        .adm-nav { background: #1c1e22; border-radius: 10px; padding: 12px; }
+        .adm-nav button { width: 100%; text-align: left; padding: 9px 12px; margin-bottom: 4px; border: none; border-radius: 7px; background: transparent; color: #a1a8b3; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .adm-nav button:hover { background: rgba(255,255,255,0.08); color: #fff; }
+        .adm-nav button.active { background: var(--accent); color: #fff; }
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 16px; }
+        .kpi { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; }
+        .kpi strong { font-size: 19px; display: block; }
+        .kpi span { font-size: 11.5px; color: var(--muted); }
+        .pane { display: none; }
+        .pane.active { display: block; }
+        .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th { text-align: left; padding: 8px; border-bottom: 1px solid var(--border-strong); color: var(--muted); font-size: 11.5px; }
+        .tbl td { padding: 8px; border-bottom: 1px solid #eceef1; }
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        @media (max-width: 650px) { .two, .three { grid-template-columns: 1fr; } }
+
+        /* Batch photo uploader cards */
+        .drop-zone {
+            border: 2px dashed var(--border-strong);
+            border-radius: 10px;
+            padding: 26px;
+            text-align: center;
+            background: #faf9f6;
+            cursor: pointer;
+            margin-bottom: 16px;
+        }
+        .drop-zone:hover { border-color: var(--accent); background: #fdf6f2; }
+        .batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
+        .batch-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fff; }
+        .batch-card img { width: 100%; height: 155px; object-fit: cover; border-radius: 7px; margin-bottom: 8px; background: #efece6; }
+
+        .gal-row { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: #faf9f7; }
+        .gal-row img { width: 58px; height: 58px; object-fit: cover; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <main id="adm-root" class="container">
+        <section class="kpis">
+            <div class="kpi"><strong id="k-p">—</strong><span>Тортів на вітрині</span></div>
+            <div class="kpi"><strong id="k-ph">—</strong><span>Фото готових робіт</span></div>
+            <div class="kpi"><strong id="k-3d">—</strong><span>3D-макетів</span></div>
+            <div class="kpi"><strong id="k-o">—</strong><span>Замовлень</span></div>
+            <div class="kpi"><strong id="k-r">—</strong><span>Виручка</span></div>
+            <div class="kpi"><strong id="k-m">—</strong><span>Фільмів у базі</span></div>
+        </section>
+
+        <div class="adm-layout">
+            <aside class="adm-nav">
+                                                                                <button onclick="tab('access', this)">Користувачі та доступи</button>
+                <button class="active" onclick="tab('cinema', this)">Кінозал (база фільмів)</button>
+                <button onclick="tab('mods', this)">Моди ігор</button>
+                <button onclick="tab('security', this)">Безпека, DDoS і Антивірус</button>
+                <button onclick="tab('telegram', this)">Telegram-сповіщення</button>
+                <button onclick="location.href='settings.html'">⚙ Налаштування сайту →</button>
+            </aside>
+
+            <div>
+                <!-- 1. BULK MULTI-PHOTO FINISHED CAKES UPLOADER -->
+                <section id="p-access" class="pane">
+                    <div class="card" style="margin-bottom:16px;">
+                        <h2 style="margin:0 0 6px 0;font-size:18px;">Правила доступу за Email або телефоном</h2>
+                        
+                        <div class="two">
+                            <div><label class="label">Email або телефон (+380XXXXXXXXX)</label><input type="text" id="r-id" class="input" placeholder="mail@gmail.com або +380991234567"></div>
+                            <div><label class="label">Примітка (хто це)</label><input type="text" id="r-note" class="input" placeholder="Наприклад: Мама (кондитер)"></div>
+                        </div>
+                        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;font-weight:600;">
+                            <label><input type="checkbox" id="r-admin"> Дозволити Адмінку</label>
+                            <label id="r-3d-wrap" style="display:none;color:var(--accent);"><input type="checkbox" id="r-3d"> Кондитер (доступ до 3D Студії)</label>
+                            <label style="color:var(--red);"><input type="checkbox" id="r-ban"> Заблокувати сайт</label>
+                        </div>
+                        <button class="btn btn-dark" onclick="saveRule()">Зберегти правило</button>
+                        <div style="overflow-x:auto;margin-top:14px;">
+                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Контакт</th><th>Тип</th><th>Адмінка</th><th>3D Студія</th><th>Сайт</th><th>Примітка</th><th></th></tr></thead><tbody id="rules-tb"></tbody></table></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3 style="margin:0 0 12px 0;font-size:16px;">Зареєстровані користувачі</h3>
+                        <div style="overflow-x:auto;">
+                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ім'я</th><th>Email / Телефон</th><th>Роль</th><th>Кондитер (3D Студія)</th><th>Адмінка</th><th>Сайт</th><th></th></tr></thead><tbody id="users-tb"></tbody></table></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 6. CINEMA + BULK JSON IMPORT -->
+                <section id="p-cinema" class="pane active">
+                    <div class="card" style="margin-bottom:16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                            <h2 style="margin:0;font-size:17px;">Автозаповнення з TMDB</h2>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="password" id="tmdb-key" class="input" style="margin:0;width:210px;padding:6px 9px;" placeholder="TMDB API Key">
+                                <button class="btn btn-outline btn-sm" onclick="saveTmdbKey()">Зберегти ключ</button>
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:8px;">
+                            <input type="text" id="tmdb-q" class="input" style="margin:0;flex:1;" placeholder="Пошук фільму чи серіалу (напр. Дюна, Марсіанин)..." onkeydown="if(event.key==='Enter')searchTmdb()">
+                            <button class="btn btn-dark" onclick="searchTmdb()">Знайти</button>
+                        </div>
+                        <div id="tmdb-results" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:10px;"></div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:16px;">
+                        <h2 style="margin:0 0 12px 0;font-size:18px;">Додати фільм або серіал</h2>
+                        <div class="two">
+                            <div><label class="label">Назва</label><input type="text" id="m-title" class="input"></div>
+                            <div><label class="label">Оригінальна назва</label><input type="text" id="m-orig" class="input"></div>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;">
+                            <div><label class="label">Тип</label><select id="m-type" class="input"><option>Фільм</option><option>Серіал</option><option>Мультфільм</option></select></div>
+                            <div><label class="label">Рік</label><input type="number" id="m-year" class="input" value="2024"></div>
+                            <div><label class="label">Рейтинг</label><input type="number" step="0.1" id="m-rat" class="input" value="8.0"></div>
+                            <div><label class="label">Серій</label><input type="number" id="m-eps" class="input" value="1"></div>
+                        </div>
+                        <div class="two">
+                            <div><label class="label">Жанр</label><input type="text" id="m-gen" class="input"></div>
+                            <div><label class="label">Тривалість</label><input type="text" id="m-dur" class="input" placeholder="1 год 45 хв"></div>
+                        </div>
+                        <label class="label">Відео (.m3u8 HLS / .mp4 URL або завантажити MP4 до 300 МБ)</label>
+                        <div style="display:flex;gap:6px;">
+                            <input type="text" id="m-url" class="input" placeholder="Посилання на сторінку фільму, .mp4 або .m3u8"><button type="button" class="btn btn-outline btn-sm" style="height:38px;white-space:nowrap;" onclick="extractCinemaPageUrl()">🔍 Витягти відео</button>
+                            <input type="file" id="m-vfile" accept=".mp4,.webm,.m4v" style="display:none;" onchange="uploadCinemaFile('video','m-vfile','m-url')">
+                            <button type="button" class="btn btn-outline btn-sm" style="height:38px;white-space:nowrap;" onclick="document.getElementById('m-vfile').click()">Завантажити MP4</button>
+                        </div>
+                        <label class="label">URL постера</label><input type="text" id="m-poster" class="input">
+                        <label class="label">Опис</label><input type="text" id="m-desc" class="input">
+                        <button class="btn btn-dark" onclick="addMedia()">Додати в Кінозал</button>
+                    </div>
+
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin:0 0 10px 0;font-size:16px;">Звукові доріжки та субтитри (.srt / .vtt)</h3>
+                        <label class="label">Оберіть фільм</label>
+                        <select id="trk-media" class="input"></select>
+                        <div class="two">
+                            <div style="padding:12px;border:1px solid var(--border);border-radius:8px;">
+                                <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Нова звукова доріжка</div>
+                                <input type="text" id="at-lbl" class="input" placeholder="Український дубляж">
+                                <div class="two">
+                                    <input type="text" id="at-lang" class="input" value="uk" placeholder="Код (uk/en)">
+                                    <select id="at-kind" class="input">
+                                        <option value="VideoDub">Відеопотік (.mp4/.m3u8)</option>
+                                        <option value="ExternalAudio">Зовнішнє аудіо (.mp3/.m4a)</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex;gap:6px;">
+                                    <input type="text" id="at-url" class="input" placeholder="URL або завантажити MP3">
+                                    <input type="file" id="at-file" accept=".mp3,.m4a,.ogg,.wav" style="display:none;" onchange="uploadCinemaFile('audio','at-file','at-url')">
+                                    <button type="button" class="btn btn-outline btn-sm" style="height:38px;" onclick="document.getElementById('at-file').click()">MP3</button>
+                                </div>
+                                <button class="btn btn-dark btn-sm" onclick="addAudioTrack()">+ Додати озвучку</button>
+                            </div>
+
+                            <div style="padding:12px;border:1px solid var(--border);border-radius:8px;">
+                                <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Субтитри (.srt → автоконверт у .vtt)</div>
+                                <div class="two">
+                                    <input type="text" id="sb-lbl" class="input" placeholder="Українська">
+                                    <input type="text" id="sb-lang" class="input" value="uk">
+                                </div>
+                                <input type="file" id="sb-file" accept=".srt,.vtt,.txt" class="input">
+                                <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="sb-def"> За замовчуванням</label>
+                                <button class="btn btn-dark btn-sm" onclick="uploadSubtitleTrack()">+ Завантажити субтитри</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin:0 0 6px 0;font-size:16px;">Масовий імпорт бази фільмів (JSON)</h3>
+                        
+                        <textarea id="bulk-json" class="input" rows="5" style="font-family:Consolas,monospace;font-size:12px;" placeholder='[{"title":"Назва","releaseYear":2024,"genre":"Драма","posterUrl":"https://...","streamUrl":"https://.../video.m3u8"}]'></textarea>
+                        <button class="btn btn-dark btn-sm" onclick="runBulkImport()">Імпортувати JSON</button>
+                    </div>
+
+                    <div class="card"><h3 style="margin:0 0 10px 0;font-size:16px;">Фільми в базі</h3><div id="adm-cinema-list"></div></div>
+                </section>
+
+                <!-- 7. MODS -->
+                <section id="p-mods" class="pane">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                            <h2 style="margin:0;font-size:18px;">Моди ігор</h2>
+                            <a class="btn btn-primary btn-sm" href="mods.html">+ Додати мод</a>
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Мод / Гра</th><th>Автор</th><th>Ціна</th><th>Антивірус</th><th>Завантажень</th><th></th></tr></thead><tbody id="mods-tb"></tbody></table></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 8. SECURITY -->
+                <section id="p-security" class="pane">
+                    <div class="card" style="margin-bottom:16px;border-color:#c8decb;background:#fbfefb;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+                            <h2 style="margin:0;font-size:18px;">Хмарне сховище (Railway Volume) та бекап БД</h2>
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                <button id="btn-backup-tg" class="btn btn-primary btn-sm" style="display:none;" onclick="sendBackupToTelegram()">Бекап у Telegram зараз</button>
+                                <button id="btn-backup-db" class="btn btn-dark btn-sm" style="display:none;" onclick="downloadDbBackup()">Завантажити users.db</button>
+                            </div>
+                        </div>
+                        <div id="storage-info-box" style="font-size:13px;color:var(--muted);">Перевірка стану сховища...</div>
+                    </div>
+
+                    <div class="kpis" style="margin-bottom:14px;">
+                        <div class="kpi"><strong id="sec-tot">—</strong><span>Запитів усього</span></div>
+                        <div class="kpi"><strong id="sec-min">—</strong><span>За хвилину</span></div>
+                        <div class="kpi"><strong id="sec-blk" style="color:var(--red);">—</strong><span>Заблоковано DDoS</span></div>
+                    </div>
+                    <div class="card" style="margin-bottom:16px;">
+                        <h2 style="margin:0 0 12px 0;font-size:18px;">Захист від DDoS та Антивірус</h2>
+                        <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;margin-bottom:12px;"><input type="checkbox" id="sec-en" checked> Увімкнути DDoS Rate-Limiting</label>
+                        <div class="two">
+                            <div><label class="label">Макс. запитів / хв з IP</label><input type="number" id="sec-gen" class="input" value="150"></div>
+                            <div><label class="label">Макс. спроб входу / хв</label><input type="number" id="sec-auth" class="input" value="15"></div>
+                            <div><label class="label">Поріг автобану (зап./хв)</label><input type="number" id="sec-flood" class="input" value="260"></div>
+                            <div><label class="label">Тривалість автобану (хв)</label><input type="number" id="sec-banmin" class="input" value="10"></div>
+                        </div>
+                        <label class="label">VirusTotal API Key v3 (необов'язково)</label><input type="text" id="sec-vt" class="input">
+                        <button class="btn btn-dark" onclick="saveSecurity()">Зберегти</button>
+                    </div>
+                    <div class="card" style="margin-bottom:16px;">
+                        <h3 style="margin:0 0 10px 0;font-size:16px;">Блокування IP</h3>
+                        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:12px;">
+                            <input type="text" id="blk-ip" class="input" style="margin:0;" placeholder="IP-адреса">
+                            <input type="text" id="blk-rsn" class="input" style="margin:0;" placeholder="Причина">
+                            <button class="btn btn-danger" onclick="blockIp()">Заблокувати</button>
+                        </div>
+                        <div id="banned-ips-box"></div>
+                    </div>
+                    <div class="card"><h3 style="margin:0 0 10px 0;font-size:16px;">Останні спрацювання DDoS-фільтра</h3><div id="ddos-log-box" style="font-size:12.5px;color:var(--muted);">Поки чисто.</div></div>
+                    <div class="card" style="margin-top:16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                            <h3 style="margin:0;font-size:16px;">Модулі сайту (Feature Flags)</h3>
+                            <button class="btn btn-dark btn-sm" onclick="saveFeatureFlags()">Зберегти прапори</button>
+                        </div>
+                        <div id="feature-flags-box" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;font-size:13px;">Завантаження...</div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                            <h3 style="margin:0;font-size:16px;">Журнал аудиту дій адміністраторів (Audit Log)</h3>
+                            <button class="btn btn-outline btn-sm" onclick="loadAuditLogs()">Оновити</button>
+                        </div>
+                        <div class="tbl-wrap">
+                            <table class="tbl">
+                                <thead><tr><th>Час</th><th>Адмін</th><th>Дія</th><th>Об'єкт</th><th>Деталі</th></tr></thead>
+                                <tbody id="audit-tb"><tr><td colspan="5" style="color:var(--muted);">Завантаження...</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </section>
+
+                <!-- 9. TELEGRAM -->
+                <section id="p-telegram" class="pane">
+                    <div class="card">
+                        <h2 style="margin:0 0 6px 0;font-size:18px;">Telegram-сповіщення</h2>
+                        
+                        <label class="label">Bot Token</label><input type="text" id="tg-token" class="input">
+                        <label class="label">Chat ID</label><input type="text" id="tg-chat" class="input">
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <button class="btn btn-dark" onclick="saveTg()">Зберегти</button>
+                            <button class="btn btn-outline" onclick="testTg()">Надіслати тест</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        const uid = requireAuth();
+        let cakes = [];
+        let batchItems = [];
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!uid) return;
+            const prof = await syncSessionAccess();
+            if (!prof || !prof.canAccessAdmin) {
+                showToast('Доступ лише для адміністраторів', 'error');
+                setTimeout(() => location.href = 'menu.html', 500);
+                return;
+            }
+            document.getElementById('adm-root').style.display = 'block';
+            document.getElementById('bd-date').min = new Date().toISOString().split('T')[0];
+
+            const hash = location.hash.replace('#', '');
+            if (hash === 'cinema') tab('cinema', document.querySelectorAll('.adm-nav button')[5]);
+            else if (hash === 'batch') tab('batch', document.querySelectorAll('.adm-nav button')[0]);
+            else if (hash === 'cakes') tab('cakes', document.querySelectorAll('.adm-nav button')[1]);
+            await loadAll();
+        });
+
+        function tab(name, btn) {
+            document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.adm-nav button').forEach(b => b.classList.remove('active'));
+            document.getElementById('p-' + name).classList.add('active');
+            if (btn) btn.classList.add('active');
+            if (name === 'security') loadSecurity();
+        }
+
+
+        function initBatchDragDrop() {
+            const dz = document.getElementById('drop-zone');
+            if (!dz) return;
+            ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => {
+                e.preventDefault(); e.stopPropagation();
+                dz.style.borderColor = 'var(--accent)'; dz.style.background = '#fdf6f2';
+            }));
+            ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => {
+                e.preventDefault(); e.stopPropagation();
+                dz.style.borderColor = ''; dz.style.background = '';
+            }));
+            dz.addEventListener('drop', e => {
+                if (e.dataTransfer?.files?.length) handleBatchUpload({ files: e.dataTransfer.files, value: '' });
+            });
+        }
+
+        async function loadTmdbKey() {
+            const res = await apiFetch('/api/cinema/tmdb-key'); if (!res.ok) return;
+            const d = await res.json();
+            const inp = document.getElementById('tmdb-key');
+            if (inp) inp.value = d.apiKey || '';
+        }
+        async function saveTmdbKey() {
+            const apiKey = document.getElementById('tmdb-key').value.trim();
+            const res = await apiFetch('/api/cinema/tmdb-key', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({apiKey}) });
+            const d = await res.json();
+            showToast(d.message || 'Збережено', res.ok ? 'success' : 'error');
+        }
+        async function searchTmdb() {
+            const q = document.getElementById('tmdb-q').value.trim();
+            if (!q) return;
+            const box = document.getElementById('tmdb-results');
+            box.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">Пошук...</div>';
+            const res = await apiFetch(`/api/cinema/tmdb/search?q=${encodeURIComponent(q)}`);
+            const d = await res.json();
+            if (!res.ok) { box.innerHTML = ''; return showToast(d.message || 'Помилка TMDB', 'error'); }
+            if (!d.length) { box.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">Нічого не знайдено.</div>'; return; }
+            box.innerHTML = d.map(x => `
+                <div style="display:flex;gap:8px;padding:8px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:#faf9f7;" onclick="fillFromTmdb('${x.mediaType}', ${x.id})">
+                    ${x.posterUrl ? `<img src="${escapeHtml(x.posterUrl)}" style="width:42px;height:62px;object-fit:cover;border-radius:5px;">` : ''}
+                    <div style="min-width:0;font-size:12.5px;">
+                        <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(x.title)}</div>
+                        <div style="color:var(--muted);">${x.releaseYear} • ${escapeHtml(x.labelType)} • ★ ${x.rating}</div>
+                    </div>
+                </div>`).join('');
+        }
+        async function fillFromTmdb(type, id) {
+            const res = await apiFetch(`/api/cinema/tmdb/details?type=${encodeURIComponent(type)}&id=${id}`);
+            const d = await res.json();
+            if (!res.ok) return showToast(d.message || 'Помилка', 'error');
+            document.getElementById('m-title').value = d.title || '';
+            document.getElementById('m-orig').value = d.originalTitle || '';
+            document.getElementById('m-type').value = d.mediaType || 'Фільм';
+            document.getElementById('m-year').value = d.releaseYear || 2024;
+            document.getElementById('m-rat').value = d.rating || 8.0;
+            document.getElementById('m-eps').value = d.episodesCount || 1;
+            document.getElementById('m-gen').value = d.genre || '';
+            document.getElementById('m-dur').value = d.duration || '';
+            document.getElementById('m-poster').value = d.posterUrl || '';
+            document.getElementById('m-desc').value = d.description || '';
+            document.getElementById('tmdb-results').innerHTML = '';
+            showToast(`Заповнено: ${d.title}`, 'success');
+        }
+
+        async function loadAll() {
+            initBatchDragDrop();
+            await Promise.all([loadStats(), loadAccess(), loadCinema(), loadTmdbKey(), loadModsAdmin(), loadSecurity(), loadTg()]);
+        }
+
+        async function loadStats() {
+            const res = await apiFetch('/api/admin/hub-stats'); if (!res.ok) return;
+            const s = await res.json();
+            document.getElementById('k-p').textContent = s.totalProducts;
+            document.getElementById('k-ph').textContent = s.photosCount;
+            document.getElementById('k-3d').textContent = s.projects3dCount;
+            document.getElementById('k-o').textContent = s.totalOrders;
+            document.getElementById('k-r').textContent = formatPrice(s.totalRevenue);
+            document.getElementById('k-m').textContent = s.mediaCount;
+        }
+
+        // === BULK MULTI-PHOTO FINISHED CAKES UPLOADER ===
+        async function handleBatchUpload(input) {
+            const files = input.files;
+            if (!files || !files.length) return;
+            const fd = new FormData();
+            for (const f of files) fd.append('files', f);
+
+            showToast(`Перевіряємо та завантажуємо ${files.length} фото...`, 'info');
+            const res = await apiFetch('/api/market/upload-images', { method: 'POST', body: fd });
+            const d = await res.json();
+            if (!res.ok) return showToast(d.message || 'Помилка завантаження', 'error');
+
+            (d.uploaded || []).forEach(u => {
+                batchItems.push({
+                    imageUrl: u.url,
+                    name: u.fileName.replace(/[_-]+/g, ' '),
+                    description: '',
+                    flavor: '',
+                    section: 'Cakes',
+                    category: 'Святкові торти',
+                    listingType: 'Promo',
+                    price: 0,
+                    weightGrams: 1500
+                });
+            });
+            if (d.rejected && d.rejected.length) showToast(`Відхилено: ${d.rejected.join('; ')}`, 'warning');
+            else showToast(d.message, 'success');
+
+            input.value = '';
+            renderBatchCards();
+        }
+
+        function toggleBatchDest() {
+            const mode = document.getElementById('batch-dest').value;
+            document.getElementById('batch-target-wrap').style.display = mode === 'attach' ? 'block' : 'none';
+            renderBatchCards();
+        }
+
+        function renderBatchCards() {
+            const ctrl = document.getElementById('batch-controls');
+            const grid = document.getElementById('batch-grid');
+            document.getElementById('batch-cnt').textContent = batchItems.length;
+            ctrl.style.display = batchItems.length ? 'block' : 'none';
+
+            const attachMode = document.getElementById('batch-dest').value === 'attach';
+            grid.innerHTML = batchItems.map((it, idx) => `
+                <div class="batch-card">
+                    <img src="${escapeHtml(it.imageUrl)}" alt="">
+                    ${attachMode ? `
+                        <label class="label">Опис / підпис цього фото</label>
+                        <input type="text" class="input" value="${escapeHtml(it.description)}" placeholder="Наприклад: Декор живими ягодами, вага 2 кг" oninput="batchItems[${idx}].description=this.value">
+                    ` : `
+                        <label class="label">Назва торта</label>
+                        <input type="text" class="input" value="${escapeHtml(it.name)}" oninput="batchItems[${idx}].name=this.value">
+                        <label class="label">Опис</label>
+                        <input type="text" class="input" value="${escapeHtml(it.description)}" placeholder="Склад, декор, деталі..." oninput="batchItems[${idx}].description=this.value">
+                        <div class="two">
+                            <div><label class="label">Ціна від (грн)</label><input type="number" class="input" value="${it.price}" oninput="batchItems[${idx}].price=+this.value"></div>
+                            <div><label class="label">Вага (г)</label><input type="number" class="input" value="${it.weightGrams}" oninput="batchItems[${idx}].weightGrams=+this.value"></div>
+                        </div>
+                        <div class="two">
+                            <div><label class="label">Начинка</label><input type="text" class="input" value="${escapeHtml(it.flavor)}" placeholder="Фісташка-малина" oninput="batchItems[${idx}].flavor=this.value"></div>
+                            <div>
+                                <label class="label">Режим</label>
+                                <select class="input" onchange="batchItems[${idx}].section=this.value">
+                                    <option value="Cakes" ${it.section==='Cakes'?'selected':''}>Торти</option>
+                                    <option value="Goods" ${it.section==='Goods'?'selected':''}>Товари</option>
+                                    <option value="Services" ${it.section==='Services'?'selected':''}>Послуги</option>
+                                </select>
+                            </div>
+                        </div>
+                    `}
+                    <button class="btn btn-outline btn-sm btn-full" onclick="batchItems.splice(${idx},1);renderBatchCards()">Прибрати фото</button>
+                </div>`).join('');
+        }
+
+        function clearBatch() { batchItems = []; renderBatchCards(); }
+
+        async function publishBatch() {
+            if (!batchItems.length) return;
+            const mode = document.getElementById('batch-dest').value;
+            if (mode === 'attach') {
+                const targetId = document.getElementById('batch-target-prod').value;
+                if (!targetId) return showToast('Оберіть торт', 'warning');
+                const res = await apiFetch(`/api/market/products/${targetId}/photos`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ photos: batchItems.map(x => ({ imageUrl: x.imageUrl, caption: x.description || x.name })) })
+                });
+                const d = await res.json();
+                if (res.ok) { showToast(d.message, 'success'); clearBatch(); loadCakes(); loadStats(); }
+                else showToast(d.message || 'Помилка', 'error');
+            } else {
+                const res = await apiFetch('/api/market/products/batch', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items: batchItems })
+                });
+                const d = await res.json();
+                if (res.ok) { showToast(d.message, 'success'); clearBatch(); loadCakes(); loadStats(); }
+                else showToast(d.message || 'Помилка', 'error');
+            }
+        }
+
+        // === CAKES & GALLERY ===
+        async function loadCakes() {
+            cakes = await (await fetch('/api/market/products')).json();
+            const sel = document.getElementById('batch-target-prod');
+            sel.innerHTML = cakes.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+
+            document.getElementById('cakes-tb').innerHTML = cakes.map(p => `
+                <tr>
+                    <td><strong>${escapeHtml(p.name)}</strong><div style="font-size:11.5px;color:var(--muted);">${escapeHtml(p.category)} • ${escapeHtml(p.prepDays || 'від 6 днів')}</div></td>
+                    <td><span class="pill ${p.section === 'Goods' ? 'pill-green' : p.section === 'Services' ? 'pill-gray' : 'pill-amber'}">${p.section === 'Goods' ? 'Товар' : p.section === 'Services' ? 'Послуга' : 'Торт'}</span></td>
+                    <td>${p.price > 0 ? 'від ' + formatPrice(p.price) : 'Договірна'}</td>
+                    <td>${p.photosCount || (p.imageUrl ? 1 : 0)} фото</td>
+                    <td style="white-space:nowrap;">
+                        <button class="btn btn-outline btn-sm" onclick="editCake(${p.id})">Ред. / Фото</button>
+                        <button class="btn btn-danger btn-sm" onclick="delCake(${p.id})">×</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        async function uploadPhoto() {
+            const f = document.getElementById('c-file').files[0]; if (!f) return;
+            const fd = new FormData(); fd.append('file', f);
+            const res = await apiFetch('/api/market/upload-image', { method: 'POST', body: fd });
+            const d = await res.json();
+            if (res.ok) { document.getElementById('c-img').value = d.url; showToast('Фото завантажено', 'success'); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+
+        async function editCake(id) {
+            const res = await fetch(`/api/market/products/${id}`);
+            if (!res.ok) return;
+            const p = await res.json();
+            document.getElementById('c-id').value = p.id;
+            document.getElementById('cf-title').textContent = `Редагування: ${p.name}`;
+            document.getElementById('c-sec').value = p.section || 'Cakes';
+            document.getElementById('c-name').value = p.name;
+            document.getElementById('c-type').value = p.listingType || 'Sale';
+            document.getElementById('c-desc').value = p.description;
+            document.getElementById('c-flavor').value = p.flavor || '';
+            document.getElementById('c-cat').value = p.category;
+            document.getElementById('c-price').value = p.price;
+            document.getElementById('c-weight').value = p.weightGrams || 0;
+            document.getElementById('c-diam').value = p.diameterCm || 18;
+            document.getElementById('c-kcal').value = p.caloriesPer100g || 320;
+            document.getElementById('c-prep').value = p.prepDays || 'від 6 днів';
+            document.getElementById('c-ingr').value = p.ingredients || '';
+            document.getElementById('c-allg').value = p.allergens || '';
+            document.getElementById('c-shelf').value = p.shelfLife || '72 години при +2…+6 °C';
+            document.getElementById('c-opts').value = p.customOptions || '';
+            document.getElementById('c-img').value = p.imageUrl || '';
+            document.getElementById('c-contact').value = p.contactInfo || '';
+            document.getElementById('c-feat').checked = !!p.isFeatured;
+            document.getElementById('c-cancel').style.display = 'inline-flex';
+
+            renderEditedGallery(p.photos || []);
+            document.getElementById('edit-gallery-box').style.display = 'block';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderEditedGallery(photos) {
+            document.getElementById('edit-gallery-list').innerHTML = photos.map(ph => `
+                <div class="gal-row">
+                    <img src="${escapeHtml(ph.imageUrl)}" alt="">
+                    <input type="text" class="input" style="margin:0;flex:1;" value="${escapeHtml(ph.caption || '')}" placeholder="Опис цього фото..." onchange="savePhotoCap(${ph.id}, this.value)">
+                    <button type="button" class="btn btn-danger btn-sm" onclick="delGalleryPhoto(${ph.id})">×</button>
+                </div>`).join('') || '<p style="font-size:12.5px;color:var(--muted);">Додаткових фото ще немає.</p>';
+        }
+
+        async function addPhotosToEditedCake(input) {
+            const id = document.getElementById('c-id').value;
+            if (!id || !input.files.length) return;
+            const fd = new FormData();
+            for (const f of input.files) fd.append('files', f);
+            const upRes = await apiFetch('/api/market/upload-images', { method: 'POST', body: fd });
+            const upData = await upRes.json();
+            if (!upRes.ok) return showToast(upData.message || 'Помилка', 'error');
+
+            const addRes = await apiFetch(`/api/market/products/${id}/photos`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ photos: (upData.uploaded || []).map(u => ({ imageUrl: u.url, caption: '' })) })
+            });
+            if (addRes.ok) { showToast('Фото додано в галерею', 'success'); input.value = ''; editCake(id); loadCakes(); loadStats(); }
+        }
+
+        async function savePhotoCap(photoId, caption) {
+            await apiFetch(`/api/market/photos/${photoId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caption }) });
+            showToast('Опис фото збережено', 'success');
+        }
+
+        async function delGalleryPhoto(photoId) {
+            await apiFetch(`/api/market/photos/${photoId}`, { method: 'DELETE' });
+            const id = document.getElementById('c-id').value;
+            if (id) editCake(id);
+            loadCakes(); loadStats();
+        }
+
+        function onAdminSectionChange() {
+            const sec = document.getElementById('c-sec').value;
+            const prep = document.getElementById('c-prep');
+            if (sec === 'Cakes') prep.value = 'від 6 днів';
+            else if (sec === 'Goods') prep.value = '1–2 дні';
+            else prep.value = 'За домовленістю';
+        }
+        function resetCake() {
+            document.getElementById('c-id').value = '';
+            document.getElementById('cf-title').textContent = 'Додати позицію (торт / товар / послугу)';
+            document.getElementById('c-sec').value = 'Cakes';
+            ['c-name','c-desc','c-flavor','c-ingr','c-allg','c-opts','c-img','c-contact'].forEach(i => document.getElementById(i).value = '');
+            document.getElementById('c-cancel').style.display = 'none';
+            document.getElementById('edit-gallery-box').style.display = 'none';
+        }
+
+        async function saveCake() {
+            const id = document.getElementById('c-id').value;
+            const res = await apiFetch(id ? `/api/market/products/${id}` : '/api/market/products/add', {
+                method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    section: document.getElementById('c-sec').value,
+                    name: document.getElementById('c-name').value.trim(),
+                    listingType: document.getElementById('c-type').value,
+                    description: document.getElementById('c-desc').value.trim(),
+                    flavor: document.getElementById('c-flavor').value.trim(),
+                    category: document.getElementById('c-cat').value,
+                    price: parseFloat(document.getElementById('c-price').value) || 0,
+                    weightGrams: parseInt(document.getElementById('c-weight').value) || 0,
+                    diameterCm: parseInt(document.getElementById('c-diam').value) || 18,
+                    caloriesPer100g: parseInt(document.getElementById('c-kcal').value) || 0,
+                    prepDays: document.getElementById('c-prep').value.trim(),
+                    ingredients: document.getElementById('c-ingr').value.trim(),
+                    allergens: document.getElementById('c-allg').value.trim(),
+                    shelfLife: document.getElementById('c-shelf').value.trim(),
+                    customOptions: document.getElementById('c-opts').value.trim(),
+                    imageUrl: document.getElementById('c-img').value.trim(),
+                    contactInfo: document.getElementById('c-contact').value.trim(),
+                    isFeatured: document.getElementById('c-feat').checked
+                })
+            });
+            const d = await res.json();
+            if (res.ok) { showToast(d.message, 'success'); resetCake(); loadCakes(); loadStats(); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+        async function delCake(id) { if (!confirm('Видалити позицію та її фото?')) return; await apiFetch(`/api/market/products/${id}`, { method: 'DELETE' }); loadCakes(); loadStats(); }
+
+        // === ORDERS ===
+        let _customOrdersCache = [];
+        let _ordersViewMode = 'kanban';
+        const KANBAN_COLS = [
+            { status: 'Нова заявка', label: '🆕 Нові', match: ['Нова заявка', 'Нове'] },
+            { status: 'Узгоджено', label: '🤝 Узгоджено', match: ['Узгоджено'] },
+            { status: 'Готується', label: '👩‍🍳 У роботі', match: ['Готується'] },
+            { status: 'Виконано', label: '✅ Готово / Виконано', match: ['Готово', 'Виконано'] }
+        ];
+
+        function computeSlaBadge(dateStr, status) {
+            if (!dateStr || ['Виконано', 'Скасовано', 'Готово'].includes(status)) return '';
+            const target = new Date(dateStr + 'T00:00:00');
+            if (isNaN(target.getTime())) return '';
+            const today = new Date(); today.setHours(0,0,0,0);
+            const diff = Math.round((target - today) / 86400000);
+            if (diff < 0) return `<span class="sla-pill sla-urgent">⚠️ Прострочено (${Math.abs(diff)} дн.)</span>`;
+            if (diff === 0) return `<span class="sla-pill sla-urgent">🔥 Сьогодні!</span>`;
+            if (diff === 1) return `<span class="sla-pill sla-urgent">🔥 Завтра!</span>`;
+            if (diff === 2) return `<span class="sla-pill sla-soon">⏰ Через 2 дн.</span>`;
+            return `<span class="sla-pill sla-ok">📅 Через ${diff} дн.</span>`;
+        }
+
+        function setOrdersView(mode) {
+            _ordersViewMode = mode;
+            document.getElementById('btn-view-kanban').className = mode === 'kanban' ? 'btn btn-dark btn-sm' : 'btn btn-outline btn-sm';
+            document.getElementById('btn-view-list').className = mode === 'list' ? 'btn btn-dark btn-sm' : 'btn btn-outline btn-sm';
+            document.getElementById('custom-kanban-box').style.display = mode === 'kanban' ? 'grid' : 'none';
+            document.getElementById('custom-orders-box').style.display = mode === 'list' ? 'block' : 'none';
+        }
+
+        function renderCustomOrdersUI() {
+            const clist = _customOrdersCache || [];
+            // Count urgent SLA orders (<= 2 days & active)
+            const today = new Date(); today.setHours(0,0,0,0);
+            const urgentCount = clist.filter(c => {
+                if (!c.deliveryDate || ['Виконано', 'Скасовано', 'Готово'].includes(c.status)) return false;
+                const d = Math.round((new Date(c.deliveryDate + 'T00:00:00') - today) / 86400000);
+                return !isNaN(d) && d <= 2;
+            }).length;
+            const up = document.getElementById('kanban-urgent-pill');
+            if (up) {
+                up.style.display = urgentCount > 0 ? 'inline-flex' : 'none';
+                up.textContent = `🔥 Терміново (≤2 дн.): ${urgentCount}`;
+            }
+
+            // 1. Kanban view
+            const kBox = document.getElementById('custom-kanban-box');
+            if (kBox) {
+                kBox.innerHTML = KANBAN_COLS.map((col, colIdx) => {
+                    const cards = clist.filter(c => col.match.includes(c.status));
+                    const prevSt = colIdx > 0 ? KANBAN_COLS[colIdx - 1].status : null;
+                    const nextSt = colIdx < KANBAN_COLS.length - 1 ? KANBAN_COLS[colIdx + 1].status : null;
+                    return `
+                        <div class="kanban-col" data-status="${escapeHtml(col.status)}"
+                             ondragover="event.preventDefault();this.classList.add('drag-over');"
+                             ondragleave="this.classList.remove('drag-over');"
+                             ondrop="onKanbanDrop(event, '${escapeJsArg(col.status)}', this)">
+                            <div class="kanban-col-head">
+                                <span>${col.label}</span>
+                                <span class="pill pill-gray">${cards.length}</span>
+                            </div>
+                            ${cards.map(c => `
+                                <div class="kanban-card" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${c.id}');this.classList.add('dragging');" ondragend="this.classList.remove('dragging');">
+                                    <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:5px;">
+                                        <strong>#${c.id} · ${escapeHtml(c.customerName)}</strong>
+                                        ${computeSlaBadge(c.deliveryDate, c.status)}
+                                    </div>
+                                    <div style="color:var(--muted);font-size:11.5px;margin-bottom:4px;">
+                                        <a href="tel:${escapeHtml(c.customerPhone)}" style="text-decoration:underline;">${escapeHtml(c.customerPhone)}</a> • ${escapeHtml(c.deliveryDate || '—')}
+                                    </div>
+                                    <div style="font-weight:600;margin-bottom:3px;">${c.weightKg} кг • ${c.tiers} яр.${c.flavor ? ' • ' + escapeHtml(c.flavor) : ''}</div>
+                                    ${c.referenceCakeName ? `<div style="font-size:11.5px;color:var(--accent);">Зразок: ${escapeHtml(c.referenceCakeName)}</div>` : ''}
+                                    ${c.comment ? `<div style="font-size:11.5px;color:var(--muted);margin-top:3px;">${escapeHtml(c.comment)}</div>` : ''}
+                                    ${c.referenceImageUrl ? `<a href="${escapeHtml(c.referenceImageUrl)}" target="_blank"><img src="${escapeHtml(c.referenceImageUrl)}" style="margin-top:6px;width:100%;height:78px;object-fit:cover;border-radius:6px;border:1px solid var(--border);"></a>` : ''}
+                                    <div style="display:flex;justify-content:space-between;gap:4px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border);">
+                                        <div style="display:flex;gap:4px;">
+                                            ${prevSt ? `<button class="btn btn-outline btn-sm" style="padding:2px 7px;font-size:11px;" onclick="moveKanbanCard(${c.id}, '${escapeJsArg(prevSt)}')" title="Назад">←</button>` : ''}
+                                            ${nextSt ? `<button class="btn btn-dark btn-sm" style="padding:2px 7px;font-size:11px;" onclick="moveKanbanCard(${c.id}, '${escapeJsArg(nextSt)}')" title="Далі">→</button>` : ''}
+                                        </div>
+                                        <button class="btn btn-outline btn-sm" style="padding:2px 7px;font-size:11px;color:var(--red);" onclick="delCustomOrd(${c.id})" title="Видалити">×</button>
+                                    </div>
+                                </div>`).join('') || '<div style="font-size:12px;color:var(--muted);text-align:center;padding:24px 6px;">Перетягніть картку сюди</div>'}
+                        </div>`;
+                }).join('');
+            }
+
+            // 2. Flat list view
+            const lBox = document.getElementById('custom-orders-box');
+            if (lBox) {
+                lBox.innerHTML = clist.map(c => `
+                    <div style="border:1px solid var(--border);border-radius:9px;padding:12px;margin-bottom:9px;background:var(--surface-soft);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <strong>Заявка #${c.id} — ${escapeHtml(c.customerName)} (${escapeHtml(c.customerPhone)})</strong>
+                                ${computeSlaBadge(c.deliveryDate, c.status)}
+                            </div>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <select class="input" style="width:155px;margin:0;padding:5px;" onchange="moveKanbanCard(${c.id}, this.value)">
+                                    ${['Нова заявка','Узгоджено','Готується','Готово','Виконано','Скасовано'].map(s=>`<option ${c.status===s?'selected':''}>${s}</option>`).join('')}
+                                </select>
+                                <button class="btn btn-danger btn-sm" onclick="delCustomOrd(${c.id})">×</button>
+                            </div>
+                        </div>
+                        <div style="font-size:12.5px;color:var(--muted);margin:5px 0;">
+                            Дата: <b>${escapeHtml(c.deliveryDate)}</b> • ${c.weightKg} кг • ${c.tiers} яр.${c.flavor ? ' • Начинка: ' + escapeHtml(c.flavor) : ''}${c.inscription ? ' • Напис: «' + escapeHtml(c.inscription) + '»' : ''}
+                        </div>
+                        ${c.referenceCakeName ? `<div style="font-size:12.5px;">Зразок із портфоліо: <b>${escapeHtml(c.referenceCakeName)}</b></div>` : ''}
+                        ${c.comment ? `<div style="font-size:13px;margin-top:4px;">${escapeHtml(c.comment)}</div>` : ''}
+                        ${c.referenceImageUrl ? `<div style="margin-top:8px;"><a href="${escapeHtml(c.referenceImageUrl)}" target="_blank"><img src="${escapeHtml(c.referenceImageUrl)}" style="width:84px;height:84px;object-fit:cover;border-radius:7px;border:1px solid var(--border);"></a></div>` : ''}
+                    </div>`).join('') || '<p style="color:var(--muted);font-size:13px;">Заявок на індивідуальні торти поки немає.</p>';
+            }
+            setOrdersView(_ordersViewMode);
+        }
+
+        function onKanbanDrop(ev, newStatus, colEl) {
+            ev.preventDefault();
+            if (colEl) colEl.classList.remove('drag-over');
+            const id = parseInt(ev.dataTransfer.getData('text/plain'), 10);
+            if (id > 0) moveKanbanCard(id, newStatus);
+        }
+
+        async function moveKanbanCard(id, newStatus) {
+            const target = _customOrdersCache.find(x => x.id === id);
+            const prev = target ? target.status : null;
+            if (target) {
+                target.status = newStatus;
+                renderCustomOrdersUI();
+            }
+            try {
+                const res = await apiFetch(`/api/market/custom-orders/${id}/status`, {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: newStatus })
+                });
+                if (res.ok) showToast(`Заявку #${id} перенесено в «${newStatus}»`, 'success');
+                else if (target && prev) { target.status = prev; renderCustomOrdersUI(); showToast('Помилка оновлення', 'error'); }
+            } catch {
+                if (target && prev) { target.status = prev; renderCustomOrdersUI(); }
+                showToast('Немає зв’язку із сервером', 'error');
+            }
+        }
+
+        async function runSlaCheckNow() {
+            const btn = document.getElementById('btn-sla-run');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/admin/sla-check', { method: 'POST' });
+                const d = await res.json();
+                showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
+            } finally { if (btn) btn.disabled = false; }
+        }
+
+        async function loadOrders() {
+            const cRes = await apiFetch('/api/market/custom-orders/all');
+            if (cRes.ok) {
+                _customOrdersCache = await cRes.json();
+                renderCustomOrdersUI();
+            }
+
+            const oRes = await apiFetch('/api/market/orders/all');
+            if (!oRes.ok) return;
+            const list = await oRes.json();
+            document.getElementById('shop-orders-box').innerHTML = list.map(o => `
+                <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                        <strong>#${o.id} — ${escapeHtml(o.customerName)} (${escapeHtml(o.customerPhone || o.customerEmail)})</strong>
+                        <select class="input" style="width:155px;margin:0;padding:5px;" onchange="setOrderSt(${o.id}, this.value)">
+                            ${['Нове','Підтверджено','Готується','Готово до видачі','Виконано','Скасовано'].map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div style="font-size:13px;margin:6px 0;">${o.items.map(i => `• ${escapeHtml(i.productName)} ×${i.quantity}${i.options ? ' (' + escapeHtml(i.options) + ')' : ''}`).join('<br>')}</div>
+                    ${o.customerNote ? `<div style="font-size:12.5px;color:var(--green);">Коментар: ${escapeHtml(o.customerNote)}</div>` : ''}
+                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">Дата видачі: <b>${escapeHtml(o.deliveryDate || '—')}</b> • ${escapeHtml(o.deliveryMethod)} • <strong style="color:var(--accent);">${formatPrice(o.totalAmount)}</strong></div>
+                </div>`).join('') || '<p style="color:var(--muted);">Замовлень поки немає.</p>';
+        }
+        
+        async function setCustomSt(id, status) {
+            await apiFetch(`/api/market/custom-orders/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+            showToast('Статус заявки оновлено', 'success');
+        }
+        async function delCustomOrd(id) {
+            if (!confirm('Видалити заявку?')) return;
+            await apiFetch(`/api/market/custom-orders/${id}`, { method: 'DELETE' });
+            loadOrders();
+        }
+
+        async function setOrderSt(id, status) { await apiFetch(`/api/market/orders/${id}/status`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status}) }); showToast('Статус оновлено','success'); }
+
+        // === CALENDAR ===
+        async function loadBusyDates() {
+            const list = await (await fetch('/api/market/busy-dates')).json();
+            document.getElementById('busy-list').innerHTML = list.map(b => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
+                    <span><strong>${escapeHtml(b.dateIso)}</strong> — ${escapeHtml(b.reason)}</span>
+                    <button class="btn btn-outline btn-sm" onclick="delBusy(${b.id})">Відкрити</button>
+                </div>`).join('') || '<p style="color:var(--muted);font-size:13px;">Закритих дат немає.</p>';
+        }
+        async function addBusyDate() {
+            const dateIso = document.getElementById('bd-date').value, reason = document.getElementById('bd-reason').value.trim();
+            if (!dateIso) return showToast('Оберіть дату','warning');
+            const res = await apiFetch('/api/admin/busy-dates', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dateIso, reason}) });
+            if (res.ok) { showToast('Дату закрито','success'); loadBusyDates(); }
+        }
+        async function delBusy(id) { await apiFetch(`/api/admin/busy-dates/${id}`, { method:'DELETE' }); loadBusyDates(); }
+
+        // === ACCESS (OWNER GRANTS 3D STUDIO TO CONFECTIONERS) ===
+        async function loadAccess() {
+            const isOwner = AppState.isOwner();
+            document.getElementById('r-3d-wrap').style.display = isOwner ? 'inline-flex' : 'none';
+            const [uRes, rRes] = await Promise.all([apiFetch('/api/admin/users'), apiFetch('/api/admin/rules')]);
+
+            if (rRes.ok) {
+                const rules = await rRes.json();
+                document.getElementById('rules-tb').innerHTML = rules.map(r => `
+                    <tr><td><code>${escapeHtml(r.identifier)}</code></td><td>${escapeHtml(r.identifierType)}</td>
+                    <td>${r.allowAdmin ? '<span class="pill pill-green">Так</span>' : '—'}</td>
+                    <td>${r.allowBuilder3D ? '<span class="pill pill-amber">Кондитер</span>' : '—'}</td>
+                    <td>${r.blockSite ? '<span class="pill pill-red">Бан</span>' : 'Ок'}</td>
+                    <td>${escapeHtml(r.note)}</td>
+                    <td><button class="btn btn-outline btn-sm" onclick="delRule(${r.id})">×</button></td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted);">Правил немає</td></tr>';
+            }
+            if (uRes.ok) {
+                const users = await uRes.json();
+                document.getElementById('users-tb').innerHTML = users.map(u => `
+                    <tr><td><strong>${escapeHtml(u.username)}</strong></td>
+                    <td><div>${escapeHtml(u.email)}</div><div style="font-size:11.5px;color:var(--muted);">${escapeHtml(u.phone || '—')}</div></td>
+                    <td><span class="pill ${u.isOwner ? 'pill-amber' : u.canAccessAdmin ? 'pill-green' : 'pill-gray'}">${escapeHtml(u.effectiveRole)}</span></td>
+                    <td>${u.isOwner ? '<span class="pill pill-amber">Власник</span>' : (isOwner ? `<button class="btn btn-sm ${u.canAccessBuilder3D ? 'btn-primary' : 'btn-outline'}" onclick="toggleUser3D(${u.id}, ${!u.canAccessBuilder3D})">${u.canAccessBuilder3D ? '✓ Кондитер (3D)' : 'Надати 3D'}</button>` : (u.canAccessBuilder3D ? '<span class="pill pill-green">Так</span>' : '—'))}</td>
+                    <td>${u.isOwner ? 'Власник' : `<button class="btn btn-sm ${u.canAccessAdmin ? 'btn-green' : 'btn-outline'}" onclick="updUser(${u.id},${!u.canAccessAdmin},${u.isBanned})">${u.canAccessAdmin ? 'Забрати' : 'Надати'}</button>`}</td>
+                    <td>${u.isOwner ? '—' : `<button class="btn btn-sm ${u.isBanned ? 'btn-danger' : 'btn-outline'}" onclick="updUser(${u.id},${u.canAccessAdmin},${!u.isBanned})">${u.isBanned ? 'Розблокувати' : 'Заблокувати'}</button>`}</td>
+                    <td>${(!u.isOwner && isOwner) ? `<button class="btn btn-danger btn-sm" onclick="deleteUserAccount(${u.id}, '${escapeJsArg(u.username)}', '${escapeJsArg(u.email)}')" title="Видалити акаунт назавжди">Видалити</button>` : ''}</td></tr>`).join('');
+            }
+        }
+        async function toggleUser3D(id, allow) {
+            const res = await apiFetch(`/api/admin/users/${id}/builder-access`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ canAccessBuilder3D: allow }) });
+            const d = await res.json();
+            showToast(d.message || 'Оновлено', res.ok ? 'success' : 'error');
+            if (res.ok) loadAccess();
+        }
+        async function saveRule() {
+            const res = await apiFetch('/api/admin/rules', {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({ identifier: document.getElementById('r-id').value.trim(), note: document.getElementById('r-note').value.trim(), allowAdmin: document.getElementById('r-admin').checked, allowBuilder3D: document.getElementById('r-3d').checked, blockSite: document.getElementById('r-ban').checked })
+            });
+            const d = await res.json();
+            if (res.ok) { showToast(d.message,'success'); document.getElementById('r-id').value=''; loadAccess(); loadStats(); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+        async function delRule(id) { await apiFetch(`/api/admin/rules/${id}`, { method:'DELETE' }); loadAccess(); }
+        async function deleteUserAccount(id, username, email) {
+            if (!confirm(`Видалити акаунт «${username}» (${email}) назавжди? Його телефон і пошта стануть вільними.`)) return;
+            const res = await apiFetch(`/api/admin/users/${id}`, { method: 'DELETE' });
+            const d = await res.json();
+            showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
+            if (res.ok) { loadAccess(); loadStats(); }
+        }
+        async function updUser(id, canAccessAdmin, isBanned) {
+            const res = await apiFetch(`/api/admin/users/${id}/access`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({canAccessAdmin, isBanned}) });
+            const d = await res.json();
+            if (res.ok) { showToast(d.message,'success'); loadAccess(); loadStats(); }
+        }
+
+        // === CINEMA + BULK IMPORT ===
+        async function uploadCinemaFile(kind, inputId, targetId) {
+            const f = document.getElementById(inputId).files[0]; if (!f) return;
+            const fd = new FormData(); fd.append('file', f); fd.append('kind', kind);
+            showToast('Завантаження файлу...', 'info');
+            const res = await apiFetch('/api/cinema/upload-media', { method:'POST', body:fd });
+            const d = await res.json();
+            if (res.ok) { document.getElementById(targetId).value = d.url; showToast('Файл завантажено!', 'success'); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+        async function loadCinema() {
+            const list = await (await fetch('/api/cinema/items')).json();
+            const sel = document.getElementById('trk-media');
+            sel.innerHTML = list.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`).join('') || '<option value="">Спочатку додайте фільм</option>';
+            document.getElementById('adm-cinema-list').innerHTML = list.map(m => `
+                <div style="padding:10px 0;border-bottom:1px solid #eceef1;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <span><strong>${escapeHtml(m.title)}</strong> (${m.releaseYear}) • ${escapeHtml(m.mediaType)}</span>
+                        <button class="btn btn-danger btn-sm" onclick="delMedia(${m.id})">Видалити</button>
+                    </div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+                        Озвучки: ${(m.audioTracks || []).map(a => `<span class="pill pill-gray">${escapeHtml(a.label)} <a href="#" onclick="event.preventDefault();delAudio(${a.id})" style="color:var(--red);">×</a></span>`).join(' ') || '—'}
+                        &nbsp;|&nbsp;
+                        Субтитри: ${(m.subtitles || []).map(s => `<span class="pill pill-green">${escapeHtml(s.label)} <a href="#" onclick="event.preventDefault();delSub(${s.id})" style="color:var(--red);">×</a></span>`).join(' ') || '—'}
+                    </div>
+                </div>`).join('') || '<p style="color:var(--muted);font-size:13px;">База фільмів порожня.</p>';
+        }
+        async function addMedia() {
+            const res = await apiFetch('/api/cinema/items', {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({
+                    title: document.getElementById('m-title').value.trim(), originalTitle: document.getElementById('m-orig').value.trim(),
+                    mediaType: document.getElementById('m-type').value, releaseYear: +document.getElementById('m-year').value || 2024,
+                    rating: +document.getElementById('m-rat').value || 8.0, episodesCount: +document.getElementById('m-eps').value || 1,
+                    genre: document.getElementById('m-gen').value.trim(), duration: document.getElementById('m-dur').value.trim(),
+                    streamUrl: document.getElementById('m-url').value.trim(), posterUrl: document.getElementById('m-poster').value.trim(),
+                    description: document.getElementById('m-desc').value.trim()
+                })
+            });
+            const d = await res.json();
+            if (res.ok) { showToast(d.message,'success'); document.getElementById('m-title').value=''; document.getElementById('m-url').value=''; loadCinema(); loadStats(); }
+            else showToast(d.message||'Помилка','error');
+        }
+        async function runBulkImport() {
+            let arr;
+            try { arr = JSON.parse(document.getElementById('bulk-json').value); }
+            catch { return showToast('Некоректний JSON-формат', 'error'); }
+            const res = await apiFetch('/api/cinema/import', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(arr) });
+            const d = await res.json();
+            showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
+            if (res.ok) { document.getElementById('bulk-json').value=''; loadCinema(); loadStats(); }
+        }
+        async function addAudioTrack() {
+            const mid = document.getElementById('trk-media').value; if (!mid) return;
+            const res = await apiFetch(`/api/cinema/items/${mid}/audio`, {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({ label: document.getElementById('at-lbl').value.trim(), languageCode: document.getElementById('at-lang').value.trim()||'uk', trackKind: document.getElementById('at-kind').value, streamUrl: document.getElementById('at-url').value.trim() })
+            });
+            const d = await res.json();
+            if (res.ok) { showToast(d.message,'success'); document.getElementById('at-lbl').value=''; document.getElementById('at-url').value=''; loadCinema(); }
+            else showToast(d.message||'Помилка','error');
+        }
+        async function delAudio(id) { await apiFetch(`/api/cinema/audio/${id}`, { method:'DELETE' }); loadCinema(); }
+        async function uploadSubtitleTrack() {
+            const mid = document.getElementById('trk-media').value, f = document.getElementById('sb-file').files[0];
+            if (!mid || !f) return showToast('Оберіть фільм та файл .srt/.vtt','warning');
+            const fd = new FormData();
+            fd.append('label', document.getElementById('sb-lbl').value.trim() || 'Українська');
+            fd.append('languageCode', document.getElementById('sb-lang').value.trim() || 'uk');
+            fd.append('isDefault', document.getElementById('sb-def').checked ? 'true' : 'false');
+            fd.append('subtitleFile', f);
+            const res = await apiFetch(`/api/cinema/items/${mid}/subtitles`, { method:'POST', body:fd });
+            const d = await res.json();
+            if (res.ok) { showToast(d.message,'success'); document.getElementById('sb-file').value=''; loadCinema(); }
+            else showToast(d.message||'Помилка','error');
+        }
+        async function delSub(id) { await apiFetch(`/api/cinema/subtitles/${id}`, { method:'DELETE' }); loadCinema(); }
+        async function delMedia(id) { if (!confirm('Видалити?')) return; await apiFetch(`/api/cinema/items/${id}`, { method:'DELETE' }); loadCinema(); loadStats(); }
+
+        // === MODS, SECURITY, TELEGRAM ===
+        async function loadModsAdmin() {
+            const list = await (await apiFetch('/api/mods?includePending=true')).json();
+            document.getElementById('mods-tb').innerHTML = list.map(m => `
+                <tr><td><strong>${escapeHtml(m.title)}</strong><div style="font-size:11.5px;color:var(--muted);">${escapeHtml(m.gameName)}</div></td>
+                <td>${escapeHtml(m.authorName)}</td><td>${m.price > 0 ? formatPrice(m.price) : 'Безк.'}</td>
+                <td><span class="pill pill-green">${escapeHtml(m.scanStatus)}</span></td><td>${m.downloadsCount}</td>
+                <td><button class="btn btn-danger btn-sm" onclick="delModAdmin(${m.id})">×</button></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted);">Модів немає</td></tr>';
+        }
+        async function delModAdmin(id) { if (!confirm('Видалити мод?')) return; await apiFetch(`/api/mods/${id}`, { method:'DELETE' }); loadModsAdmin(); loadStats(); }
+
+
+        async function loadStorageStatus() {
+            const res = await apiFetch('/api/admin/storage-status'); if (!res.ok) return;
+            const s = await res.json();
+            const b = document.getElementById('btn-backup-db');
+            if (b) b.style.display = AppState.isOwner() ? 'inline-flex' : 'none';
+            document.getElementById('storage-info-box').innerHTML = `
+                <div style="margin-bottom:6px;">
+                    <strong>Статус Volume:</strong>
+                    <span class="pill ${s.isPersistentCloudVolume ? 'pill-green' : 'pill-amber'}">
+                        ${s.isPersistentCloudVolume ? 'Постійний хмарний диск активний (' + escapeHtml(s.persistentDataDir) + ')' : 'Локальний режим (без Volume /data)'}
+                    </span>
+                </div>
+                <div><strong>База SQLite:</strong> <code>${escapeHtml(s.dbPath)}</code> (${formatBytes(s.dbSizeBytes)})</div>
+                <div style="margin-top:4px;"><strong>Папка завантажень:</strong> <code>${escapeHtml(s.uploadsRoot)}</code> (${s.uploadFilesCount} файлів)</div>`;
+        }
+
+        async function downloadDbBackup() {
+            const res = await apiFetch('/api/admin/backup-db');
+            if (!res.ok) { const d = await res.json().catch(()=>({})); return showToast(d.message || 'Помилка', 'error'); }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `terasa_backup_${new Date().toISOString().slice(0,10)}.db`; a.click();
+            URL.revokeObjectURL(url);
+            showToast('Резервну копію бази збережено', 'success');
+        }
+
+        
+        async function loadFeatureFlagsAdmin() {
+            const box = document.getElementById('feature-flags-box');
+            if (!box) return;
+            const res = await apiFetch('/api/admin/features');
+            if (!res.ok) return;
+            const list = await res.json();
+            box.innerHTML = list.map(f => `
+                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface-soft);">
+                    <input type="checkbox" class="ff-chk" data-key="${escapeHtml(f.key)}" ${f.enabled ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--accent);">
+                    <span>${escapeHtml(f.label)}</span>
+                </label>`).join('');
+        }
+        async function saveFeatureFlags() {
+            const payload = {};
+            document.querySelectorAll('.ff-chk').forEach(el => { payload[el.dataset.key] = el.checked; });
+            const res = await apiFetch('/api/admin/features', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const d = await res.json();
+            showToast(d.message || 'Оновлено', res.ok ? 'success' : 'error');
+            if (res.ok) loadAuditLogs();
+        }
+        async function loadAuditLogs() {
+            const tb = document.getElementById('audit-tb');
+            if (!tb) return;
+            const res = await apiFetch('/api/admin/audit-logs?limit=60');
+            if (!res.ok) return;
+            const logs = await res.json();
+            tb.innerHTML = logs.map(a => `
+                <tr>
+                    <td style="white-space:nowrap;font-size:12px;color:var(--muted);">${new Date(a.createdAt).toLocaleString('uk-UA')}</td>
+                    <td><strong>${escapeHtml(a.actorName)}</strong></td>
+                    <td><span class="pill pill-gray">${escapeHtml(a.action)}</span></td>
+                    <td><code>${escapeHtml(a.target)}</code></td>
+                    <td style="font-size:12px;color:var(--muted);">${escapeHtml(a.details || a.ipAddress)}</td>
+                </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted);">Записів аудиту поки немає.</td></tr>';
+        }
+        async function sendBackupToTelegram() {
+            const btn = document.getElementById('btn-backup-tg');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/admin/backup-telegram', { method: 'POST' });
+                const d = await res.json();
+                showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
+                loadAuditLogs();
+            } finally { if (btn) btn.disabled = false; }
+        }
+
+        async function loadSecurity() {
+            loadStorageStatus();
+            loadFeatureFlagsAdmin();
+            loadAuditLogs();
+            const res = await apiFetch('/api/admin/security'); if (!res.ok) return;
+            const d = await res.json(), s = d.ddos;
+            document.getElementById('sec-tot').textContent = s.totalRequests;
+            document.getElementById('sec-min').textContent = s.requestsLastMinute;
+            document.getElementById('sec-blk').textContent = s.blockedRequests;
+            document.getElementById('sec-en').checked = s.enabled;
+            document.getElementById('sec-gen').value = s.maxGeneralPerMinute;
+            document.getElementById('sec-auth').value = s.maxAuthPerMinute;
+            document.getElementById('sec-flood').value = s.floodBanThreshold;
+            document.getElementById('sec-banmin').value = s.autoBanMinutes;
+            document.getElementById('sec-vt').value = d.virusTotalApiKey || '';
+            const allBans = [...(s.manualBlockedIps||[]).map(x=>({ip:x.ip,info:'Вручну: '+x.reason})), ...(s.tempBannedIps||[]).map(x=>({ip:x.ip,info:'Автобан'}))];
+            document.getElementById('banned-ips-box').innerHTML = allBans.map(b => `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:7px;margin-bottom:6px;font-size:13px;"><span><code>${escapeHtml(b.ip)}</code> — ${escapeHtml(b.info)}</span><button class="btn btn-outline btn-sm" onclick="unblockIp('${escapeJsArg(b.ip)}')">Розблокувати</button></div>`).join('') || '<p style="font-size:12.5px;color:var(--muted);">Заблокованих IP немає.</p>';
+            document.getElementById('ddos-log-box').innerHTML = (s.recentEvents||[]).map(e => `<div style="padding:5px 0;border-bottom:1px solid #eceef1;"><code>${escapeHtml(e.ip)}</code> • ${escapeHtml(e.path)} — <strong style="color:var(--red);">${escapeHtml(e.reason)}</strong></div>`).join('') || 'Поки чисто.';
+        }
+        async function saveSecurity() {
+            const res = await apiFetch('/api/admin/security/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ enabled:document.getElementById('sec-en').checked, maxGeneralPerMinute:+document.getElementById('sec-gen').value||150, maxAuthPerMinute:+document.getElementById('sec-auth').value||15, floodBanThreshold:+document.getElementById('sec-flood').value||260, autoBanMinutes:+document.getElementById('sec-banmin').value||10, virusTotalApiKey:document.getElementById('sec-vt').value.trim() }) });
+            if (res.ok) { showToast('Збережено','success'); loadSecurity(); }
+        }
+        async function blockIp() { const ip = document.getElementById('blk-ip').value.trim(); if (!ip) return; await apiFetch('/api/admin/security/block-ip', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip, reason:document.getElementById('blk-rsn').value.trim()}) }); document.getElementById('blk-ip').value=''; loadSecurity(); }
+        async function unblockIp(ip) { await apiFetch('/api/admin/security/unblock-ip', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip}) }); loadSecurity(); }
+
+        async function loadTg() { const res = await apiFetch('/api/admin/telegram'); if (!res.ok) return; const d = await res.json(); document.getElementById('tg-token').value=d.botToken||''; document.getElementById('tg-chat').value=d.chatId||''; }
+        async function saveTg() { const res = await apiFetch('/api/admin/telegram', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ botToken:document.getElementById('tg-token').value.trim(), chatId:document.getElementById('tg-chat').value.trim() }) }); if (res.ok) showToast('Збережено','success'); }
+        async function testTg() { const res = await apiFetch('/api/admin/telegram/test', { method:'POST' }); const d = await res.json(); showToast(d.message, res.ok?'success':'error'); }
+    </script>
+</body>
+</html>

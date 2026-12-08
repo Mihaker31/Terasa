@@ -1,0 +1,16 @@
+{
+  "name": "Terasa Hub — Кіно, Watch Together та Моди",
+  "short_name": "Terasa Hub",
+  "start_url": "/menu.html",
+  "display": "standalone",
+  "background_color": "#111114",
+  "theme_color": "#18181b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

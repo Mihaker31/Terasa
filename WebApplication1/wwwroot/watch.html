@@ -1,0 +1,1927 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa — Спільний перегляд</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+    <style>
+        body { background: #0e0e12; color: #f4f4f5; }
+        .wt-hero {
+            padding: 24px 26px; border-radius: 16px; margin-bottom: 18px;
+            background: radial-gradient(circle at 82% 15%, rgba(225, 29, 72, 0.18), transparent 52%),
+                        radial-gradient(circle at 12% 90%, rgba(245, 158, 11, 0.09), transparent 48%),
+                        #15151b;
+            border: 1px solid #262632;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;
+        }
+        .wt-hero h1 { margin: 0 0 6px 0; font-size: 28px; letter-spacing: -0.5px; color: #fff; }
+        .wt-sub { font-size: 13.5px; color: #a1a1aa; max-width: 560px; }
+        .wt-badges { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+        .wt-badge {
+            font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px;
+            background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #e4e4e7;
+        }
+        .lang-seg {
+            display: inline-flex; background: #18181f; border: 1px solid #2a2a36; border-radius: 8px; padding: 3px; gap: 2px;
+        }
+        .lang-btn {
+            padding: 4px 10px; border: none; border-radius: 6px; background: transparent;
+            color: #a1a1aa; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        .lang-btn.active { background: #2d2d3a; color: #fff; }
+        .ping-pill {
+            font-family: Consolas, monospace; font-size: 11.5px; padding: 3px 8px;
+            border-radius: 99px; background: #1c2420; color: #4ade80; border: 1px solid #284134;
+            display: none;
+        }
+        .ping-pill.warn { background: #2c2314; color: #fbbf24; border-color: #543e1b; }
+        .ping-pill.bad { background: #2d1618; color: #f87171; border-color: #572227; }
+        .vote-btn {
+            display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
+            border-radius: 6px; border: 1px solid #343442; background: #1e1e27;
+            color: #d4d4d8; font-family: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+        }
+        .vote-btn.voted { border-color: #e11d48; background: rgba(225,29,72,0.18); color: #fda4af; }
+
+        /* LOBBY */
+        .lobby-grid {
+            display: grid;
+            grid-template-columns: 1.15fr 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+        @media (max-width: 860px) { .lobby-grid { grid-template-columns: 1fr; } }
+
+        .d-card {
+            background: #15151b;
+            border: 1px solid #252531;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .d-card h2, .d-card h3 { margin: 0 0 12px 0; color: #fff; }
+        .d-label { display: block; font-size: 12.5px; font-weight: 600; color: #a1a1aa; margin-bottom: 5px; }
+        .d-input {
+            width: 100%; padding: 9px 12px; margin-bottom: 12px;
+            border: 1px solid #32323d; border-radius: 7px;
+            background: #121216; color: #f4f4f5; font-family: inherit; font-size: 13.5px; outline: none;
+        }
+        .d-input:focus { border-color: #e11d48; }
+
+        .src-tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+        .src-tab {
+            padding: 6px 12px; border-radius: 7px; border: 1px solid #32323d;
+            background: #121216; color: #a1a1aa; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+        }
+        .src-tab.active { background: #e11d48; border-color: #e11d48; color: #fff; }
+
+        .room-item {
+            display: flex; justify-content: space-between; align-items: center; gap: 10px;
+            padding: 12px; border-radius: 9px; border: 1px solid #2b2b34;
+            background: #141418; margin-bottom: 8px;
+        }
+        .room-item:hover { border-color: #52525b; }
+
+        /* ACTIVE ROOM */
+        #room-view { display: none; }
+        .room-top {
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+            padding: 12px 16px; background: #18181d; border: 1px solid #2a2a33; border-radius: 10px;
+        }
+        .code-badge {
+            font-family: Consolas, monospace; font-size: 13px; font-weight: 700;
+            padding: 3px 9px; border-radius: 6px; background: #272730; color: #fda4af;
+            border: 1px solid #3f3f4a;
+        }
+
+        .room-layout {
+            display: grid;
+            grid-template-columns: 1fr 340px;
+            gap: 16px;
+            align-items: start;
+        }
+        @media (max-width: 980px) { .room-layout { grid-template-columns: 1fr; } }
+
+        @media (max-width: 720px) {
+            .room-top { padding: 10px 12px; gap: 8px; }
+            .room-top-actions { width: 100%; overflow-x: auto; flex-wrap: nowrap !important; padding-bottom: 2px; }
+            .room-top-actions > * { flex-shrink: 0; }
+            .voice-bar { padding: 9px 11px; }
+            .side-card { height: 400px; }
+            .d-card { padding: 14px; }
+        }
+
+        .room-layout.theater { grid-template-columns: 1fr; }
+        .room-layout.theater .side-card { height: 320px; }
+        .tc-link { display:inline-block; padding:1px 6px; border-radius:4px; background:#2b2b36; color:#fda4af; font-family:Consolas,monospace; font-size:12px; cursor:pointer; border:none; }
+        .tc-link:hover { background:#e11d48; color:#fff; }
+
+        .stage-card {
+            background: #18181d; border: 1px solid #2a2a33; border-radius: 12px; overflow: hidden;
+        }
+        .video-box {
+            position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000;
+            display: grid; place-items: center; overflow: hidden;
+        }
+        .video-box video, .video-box iframe, #yt-player-host {
+            width: 100%; height: 100%; border: 0;
+        }
+        .reactions-layer {
+            position: absolute; right: 16px; bottom: 52px; top: 16px; width: 120px;
+            pointer-events: none; overflow: hidden; z-index: 20;
+        }
+        .float-react {
+            position: absolute; bottom: 0; font-size: 28px;
+            animation: floatUp 2.3s ease-out forwards;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.8); opacity: 1; }
+            70% { opacity: 1; }
+            100% { transform: translateY(-230px) scale(1.25); opacity: 0; }
+        }
+
+        .player-bar {
+            padding: 10px 14px; border-top: 1px solid #272730;
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px;
+        }
+        .react-strip { display: flex; gap: 5px; flex-wrap: wrap; }
+        .react-btn {
+            padding: 5px 9px; border-radius: 7px; border: 1px solid #2f2f39;
+            background: #202027; color: #fff; font-size: 15px; cursor: pointer;
+            transition: transform 0.12s, border-color 0.12s;
+        }
+        .react-btn:hover { transform: scale(1.1); border-color: #e11d48; }
+
+        .sub-bar {
+            padding: 8px 14px; border-top: 1px solid #23232b; background: #141418;
+            display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 12.5px; color: #a1a1aa;
+        }
+        .sub-sel {
+            padding: 4px 8px; border-radius: 6px; border: 1px solid #32323d;
+            background: #1b1b22; color: #f4f4f5; font-family: inherit; font-size: 12.5px;
+        }
+
+        /* CHAT & PARTICIPANTS SIDEBAR */
+        .side-card {
+            background: #18181d; border: 1px solid #2a2a33; border-radius: 12px;
+            display: flex; flex-direction: column; height: 560px; overflow: hidden;
+        }
+        .side-tabs { display: flex; border-bottom: 1px solid #2a2a33; }
+        .side-tab {
+            flex: 1; padding: 11px; border: none; background: transparent;
+            color: #a1a1aa; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+            border-bottom: 2px solid transparent;
+        }
+        .side-tab.active { color: #fff; border-bottom-color: #e11d48; }
+
+        .chat-feed {
+            flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+        }
+        .chat-msg {
+            padding: 8px 10px; border-radius: 8px; background: #202028; font-size: 13px; word-break: break-word;
+        }
+        .chat-msg.sys {
+            background: transparent; border: 1px dashed #2e2e38; color: #a1a1aa;
+            font-size: 12px; text-align: center; padding: 6px 8px;
+        }
+        .chat-meta { display: flex; justify-content: space-between; font-size: 11.5px; color: #a1a1aa; margin-bottom: 3px; }
+        .chat-input-row {
+            padding: 10px; border-top: 1px solid #2a2a33; display: flex; gap: 6px; background: #141418;
+        }
+
+        .part-list { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+        .part-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 9px 10px; border-radius: 8px; background: #202028; margin-bottom: 7px; font-size: 13.5px;
+        }
+        .d-btn-outline {
+            padding: 6px 11px; border-radius: 7px; border: 1px solid #353540;
+            background: #202028; color: #f4f4f5; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+        }
+        .d-btn-outline:hover { border-color: #71717a; background: #282832; }
+        .d-btn-accent {
+            padding: 8px 14px; border-radius: 7px; border: none;
+            background: #e11d48; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        .d-btn-accent:hover { background: #be123c; }
+
+        /* VOICE CHAT BAR */
+        .voice-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px;
+            padding: 10px 14px; margin-bottom: 14px;
+            background: #18181d; border: 1px solid #2a2a33; border-radius: 10px;
+        }
+        .voice-bar.active { border-color: #16a34a; background: #141c17; }
+        .voice-peers { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+        .voice-chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 99px;
+            background: #22222b; border: 1.5px solid #32323f;
+            font-size: 12px; font-weight: 600; color: #e4e4e7;
+            transition: border-color 0.12s, box-shadow 0.12s;
+        }
+        .voice-chip.speaking {
+            border-color: #22c55e;
+            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.28);
+            color: #fff;
+        }
+        .voice-chip.muted { opacity: 0.65; border-color: #52525b; }
+        .voice-dot { width: 7px; height: 7px; border-radius: 50%; background: #52525b; }
+        .voice-chip.speaking .voice-dot { background: #22c55e; }
+        .voice-chip.muted .voice-dot { background: #ef4444; }
+        .d-btn-green {
+            padding: 6px 12px; border-radius: 7px; border: none;
+            background: #16a34a; color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+        }
+        .d-btn-green:hover { background: #15803d; }
+
+        /* V15: ROULETTE, MOMENTS, SUMMARY & AUTO-DUCKING */
+        .duck-badge {
+            display: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+            background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4);
+        }
+        .duck-badge.active { display: inline-flex; align-items: center; gap: 4px; }
+        .tinder-card {
+            padding: 24px 20px; border-radius: 14px; text-align: center;
+            background: radial-gradient(circle at 50% 0%, rgba(225,29,72,0.18), transparent 65%), #1b1b24;
+            border: 1px solid #323244; margin: 12px 0;
+        }
+        .tinder-card h4 { margin: 0 0 6px 0; font-size: 20px; color: #fff; }
+        .tinder-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+        .tinder-no {
+            padding: 12px; border-radius: 10px; border: 1px solid #4c2329; background: #261518;
+            color: #fca5a5; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+        }
+        .tinder-no:hover { background: #3b1c22; }
+        .tinder-yes {
+            padding: 12px; border-radius: 10px; border: 1px solid #1f5c39; background: #143020;
+            color: #86efac; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+        }
+        .tinder-yes:hover { background: #1a472e; }
+        .moment-card {
+            padding: 9px; border-radius: 9px; background: #1e1e27; border: 1px solid #2d2d3b;
+            margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px;
+        }
+        .moment-card img { width: 100%; max-height: 115px; object-fit: cover; border-radius: 6px; background: #0d0d10; }
+        .score-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; margin: 10px 0 14px 0; }
+        @media (max-width: 520px) { .score-grid { grid-template-columns: repeat(5, 1fr); } }
+        .score-btn {
+            padding: 8px 0; border-radius: 7px; border: 1px solid #343444; background: #1a1a23;
+            color: #e4e4e7; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+        }
+        .score-btn:hover { border-color: #e11d48; }
+        .score-btn.active { background: #e11d48; border-color: #e11d48; color: #fff; }
+        .emoji-pick {
+            padding: 5px 9px; border-radius: 7px; border: 1px solid #323240; background: #17171f;
+            font-size: 16px; cursor: pointer;
+        }
+        .emoji-pick.active { border-color: #e11d48; background: rgba(225,29,72,0.2); }
+
+
+
+        /* V23: Live Collaborative Cursors, Click Ping, Laser Canvas & Room Polls */
+        .laser-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 12; pointer-events: none; }
+        .laser-canvas.interactive { pointer-events: auto; cursor: crosshair; }
+        .cursors-layer { position: absolute; inset: 0; z-index: 14; pointer-events: none; overflow: hidden; }
+        .remote-cursor {
+            position: absolute; top: 0; left: 0;
+            transform: translate(-2px, -2px);
+            transition: left 65ms linear, top 65ms linear, opacity 0.25s ease;
+            display: flex; align-items: flex-start; gap: 3px;
+            pointer-events: none; will-change: left, top;
+        }
+        .remote-cursor-tag {
+            margin-top: 12px; padding: 2px 7px; border-radius: 99px;
+            font-size: 10.5px; font-weight: 700; color: #09090d;
+            white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+        }
+        .cursor-ping-ring {
+            position: absolute; width: 18px; height: 18px;
+            transform: translate(-50%, -50%);
+            border: 3px solid #f43f5e; border-radius: 50%;
+            animation: cursorPingPop 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            pointer-events: none;
+        }
+        .cursor-ping-lbl {
+            position: absolute; left: 50%; top: -22px; transform: translateX(-50%);
+            padding: 1px 7px; border-radius: 99px; font-size: 10px; font-weight: 700; color: #09090d;
+            white-space: nowrap;
+        }
+        @keyframes cursorPingPop {
+            0% { width: 14px; height: 14px; opacity: 1; }
+            100% { width: 88px; height: 88px; opacity: 0; }
+        }
+
+
+        .room-top-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .room-top-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .code-badge { cursor: pointer; }
+        .code-badge:hover { border-color: #e11d48; color: #fff; }
+        .room-more-wrap { position: relative; }
+        .room-more-menu {
+            display: none; position: absolute; right: 0; top: calc(100% + 6px);
+            min-width: 225px; padding: 6px; border-radius: 10px;
+            background: #181820; border: 1px solid #2e2e3d;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55); z-index: 90;
+            flex-direction: column; gap: 2px;
+        }
+        .room-more-menu.open { display: flex; }
+        .rm-menu-sec {
+            font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.05em; color: #71717a; padding: 6px 8px 3px;
+        }
+        .rm-menu-item {
+            width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 7px 10px; border-radius: 7px; border: 0;
+            background: transparent; color: #e4e4e7; font-family: inherit;
+            font-size: 13px; text-align: left; cursor: pointer;
+        }
+        .rm-menu-item:hover { background: #262634; color: #ffffff; }
+
+        .laser-tools {
+            display: none; align-items: center; gap: 5px;
+            padding: 3px 7px; border-radius: 99px;
+            background: #1a1a24; border: 1px solid #2e2e3d;
+        }
+        .laser-tools.open { display: inline-flex; }
+        .laser-swatch {
+            width: 16px; height: 16px; border-radius: 50%;
+            border: 2px solid transparent; padding: 0; cursor: pointer;
+            transition: transform 0.12s ease, border-color 0.12s ease;
+        }
+        .laser-swatch:hover { transform: scale(1.18); }
+        .laser-swatch.active { border-color: #ffffff; box-shadow: 0 0 0 1px rgba(255,255,255,0.45); transform: scale(1.15); }
+
+        .room-poll-box {
+            display: none; padding: 10px 12px; background: #191922;
+            border-bottom: 1px solid #2b2b38;
+        }
+        .poll-opt-btn {
+            position: relative; overflow: hidden; width: 100%;
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+            padding: 6px 10px; border-radius: 7px;
+            border: 1px solid #2e2e3d; background: #121218; color: #e4e4e7;
+            font-family: inherit; font-size: 12px; cursor: pointer; text-align: left;
+        }
+        .poll-opt-btn:hover { border-color: #e11d48; }
+        .poll-opt-btn.voted { border-color: #22c55e; }
+        .poll-opt-fill {
+            position: absolute; left: 0; top: 0; bottom: 0;
+            background: rgba(225, 29, 72, 0.22); transition: width 0.25s ease;
+        }
+        .poll-opt-btn.voted .poll-opt-fill { background: rgba(34, 197, 94, 0.25); }
+
+
+        /* V23.5: Compact Voice Bar & Mobile Room Layout */
+        .voice-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 8px; flex-wrap: wrap;
+            padding: 7px 12px; margin-bottom: 12px;
+            background: #16161c; border: 1px solid #262632; border-radius: 10px;
+        }
+        .voice-bar-controls {
+            display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+        }
+        .voice-bar button {
+            padding: 5px 10px; font-size: 12.5px; line-height: 1.25;
+        }
+        .voice-peers {
+            display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+            min-height: 26px;
+        }
+        @media (max-width: 768px) {
+            .room-top {
+                padding: 9px 10px; gap: 8px; margin-bottom: 10px;
+            }
+            .room-top-meta {
+                width: 100%; justify-content: space-between; gap: 6px;
+            }
+            .room-top-actions {
+                width: 100%; gap: 5px;
+            }
+            .room-top-actions button {
+                padding: 5px 8px; font-size: 12px;
+            }
+            .room-more-menu {
+                right: 0; left: auto; max-width: calc(100vw - 24px);
+            }
+            .voice-bar {
+                padding: 7px 9px; gap: 6px; margin-bottom: 10px;
+            }
+            .voice-bar-controls {
+                width: 100%; gap: 5px;
+            }
+            .voice-bar button {
+                padding: 5px 8px; font-size: 12px;
+            }
+            .voice-peers {
+                width: 100%; flex-wrap: nowrap; overflow-x: auto;
+                padding-bottom: 2px; scrollbar-width: thin;
+            }
+            .room-layout {
+                grid-template-columns: 1fr; gap: 10px;
+            }
+            .side-card {
+                height: 360px;
+            }
+            .player-bar {
+                padding: 7px 9px; gap: 6px; flex-wrap: wrap;
+            }
+            .react-strip {
+                display: flex; gap: 4px; overflow-x: auto; flex-wrap: nowrap;
+                max-width: 100%; scrollbar-width: none;
+            }
+            .react-strip::-webkit-scrollbar { display: none; }
+            .react-btn {
+                padding: 4px 7px; font-size: 15px; flex: 0 0 auto;
+            }
+        }
+
+
+        /* V23.6: Mobile Collapsible Chat Panel */
+        .mob-chat-toggle { display: none; }
+        .mob-unread-badge {
+            display: none; align-items: center; justify-content: center;
+            min-width: 17px; height: 17px; padding: 0 5px; margin-left: 4px;
+            border-radius: 99px; background: #e11d48; color: #fff;
+            font-size: 10.5px; font-weight: 700; line-height: 1;
+        }
+        .mob-unread-badge.show { display: inline-flex; }
+        @media (max-width: 768px) {
+            .mob-chat-toggle {
+                display: inline-flex !important;
+                align-items: center; justify-content: center;
+                flex: 0 0 auto !important;
+                min-width: 40px; padding: 6px 10px !important;
+                border-left: 1px solid #262632;
+                color: #fda4af; font-size: 14px; font-weight: 700;
+            }
+            .side-card.mob-collapsed {
+                height: auto !important;
+                min-height: 0 !important;
+            }
+            .side-card.mob-collapsed > :not(.side-tabs) {
+                display: none !important;
+            }
+            .side-card.mob-collapsed .side-tabs {
+                border-bottom: 0;
+            }
+        }
+
+    </style>
+</head>
+<body class="dark-header">
+    <main class="container">
+        <div class="cinema-subnav">
+            <div class="cinema-pills">
+                <a class="cinema-pill" href="cinema.html" data-i18n="tab_catalog">Каталог фільмів</a>
+                <a class="cinema-pill active" href="watch.html">Watch Together <span class="live-badge">FREE</span></a>
+            </div>
+            <div class="lang-seg">
+                <button type="button" id="lg-uk" class="lang-btn active" onclick="setWatchLang('uk')">UA</button>
+                <button type="button" id="lg-en" class="lang-btn" onclick="setWatchLang('en')">EN</button>
+            </div>
+        </div>
+
+        <!-- LOBBY VIEW -->
+        <section id="lobby-view">
+            <div class="wt-hero">
+                <div>
+                    <h1>Watch Together</h1>
+                    <div class="wt-sub" data-i18n="hero_sub">Безкоштовний спільний перегляд фільмів і YouTube у реальному часі з голосовим чатом, чергою та голосуванням — без реклами й підписок.</div>
+                    <div class="wt-badges">
+                        <span class="wt-badge">100% Free</span>
+                        <span class="wt-badge">Low-Latency P2P Voice</span>
+                        <span class="wt-badge">YouTube · MP4 · HLS</span>
+                        <span class="wt-badge">Queue Voting</span>
+                    </div>
+                </div>
+                <a class="d-btn-outline" href="settings.html" style="text-decoration:none;" data-i18n="mic_settings">⚙ Налаштування мікрофона</a>
+            </div>
+
+            <div class="lobby-grid">
+                <!-- CREATE ROOM -->
+                <div class="d-card">
+                    <h2 style="font-size:18px;" data-i18n="create_room">Створити кімнату</h2>
+
+                    <label class="d-label">Назва кімнати</label>
+                    <input type="text" id="cr-name" class="d-input" placeholder="Наприклад: Вечірнє кіно з друзями">
+
+                    <label class="d-label">Джерело відео</label>
+                    <div class="src-tabs" id="cr-src-tabs">
+                        <button type="button" class="src-tab active" onclick="setCreateSource('youtube', this)">YouTube посилання</button>
+                        <button type="button" class="src-tab" onclick="setCreateSource('direct', this)">Посилання на фільм / MP4 / HLS</button>
+                        <button type="button" class="src-tab" onclick="setCreateSource('catalog', this)">Із нашого Кінозалу</button>
+                    </div>
+
+                    <div id="cr-src-url-wrap">
+                        <label class="d-label" id="cr-url-lbl">Посилання на YouTube</label>
+                        <input type="text" id="cr-url" class="d-input" placeholder="https://www.youtube.com/watch?v=...">
+                        <label class="d-label">Назва відео (необов'язково)</label>
+                        <input type="text" id="cr-vtitle" class="d-input" placeholder="Назва фільму або ролика">
+                    </div>
+
+                    <div id="cr-src-cat-wrap" style="display:none;">
+                        <label class="d-label">Оберіть фільм із бази Кінозалу</label>
+                        <select id="cr-cat-sel" class="d-input"></select>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <div>
+                            <label class="d-label">Пароль кімнати (необов'язково)</label>
+                            <input type="text" id="cr-pass" class="d-input" placeholder="Без пароля">
+                        </div>
+                        <div style="padding-top:20px;">
+                            <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer;margin-bottom:6px;">
+                                <input type="checkbox" id="cr-pub" checked> Показувати у списку кімнат
+                            </label>
+                            <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer;">
+                                <input type="checkbox" id="cr-allctrl"> Усі можуть ставити на паузу
+                            </label>
+                        </div>
+                    </div>
+
+                    <button id="cr-btn" class="d-btn-accent" style="width:100%;padding:11px;margin-top:6px;" onclick="createAndEnterRoom()" data-i18n="create_btn">Створити та увійти в кімнату</button>
+                </div>
+
+                <!-- JOIN BY CODE + PUBLIC ROOMS -->
+                <div>
+                    <div class="d-card" style="margin-bottom:16px;">
+                        <h3 style="font-size:17px;" data-i18n="join_code">Увійти за кодом</h3>
+                        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;">
+                            <input type="text" id="jn-code" class="d-input" style="margin:0;text-transform:uppercase;" placeholder="Код (напр. AB12CD)" maxlength="8">
+                            <input type="text" id="jn-pass" class="d-input" style="margin:0;" placeholder="Пароль (якщо є)">
+                            <button class="d-btn-accent" onclick="joinByCode()">Увійти</button>
+                        </div>
+                    </div>
+
+                    <div class="d-card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                            <h3 style="margin:0;font-size:17px;" data-i18n="public_rooms">Активні публічні кімнати</h3>
+                            <button class="d-btn-outline" onclick="loadPublicRooms()">Оновити</button>
+                        </div>
+                        <div id="public-rooms-list" style="color:#a1a1aa;font-size:13px;"><div class="skel-block skel-line w-80" style="margin-bottom:8px;"></div><div class="skel-block skel-line w-60"></div></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ACTIVE ROOM VIEW -->
+        <section id="room-view">
+            <div class="room-top">
+                <div class="room-top-meta">
+                    <strong id="rm-name" style="font-size:16px;">Кімната</strong>
+                    <button type="button" id="rm-code" class="code-badge" onclick="copyInviteLink()" title="Натисніть, щоб скопіювати посилання-запрошення">------</button>
+                    <span id="rm-sync-badge" style="font-size:12px;color:#4ade80;font-weight:600;">● Підключено</span>
+                </div>
+
+                <div class="room-top-actions">
+                    <button type="button" class="d-btn-outline" onclick="copyInviteLink()" title="Скопіювати посилання на кімнату">🔗 Запросити</button>
+                    <button type="button" id="btn-change-vid" class="d-btn-outline" onclick="openVideoModal('change')" title="Змінити поточне відео">🎬 Відео</button>
+                    <button type="button" class="d-btn-outline" onclick="manualResync()" title="Примусово синхронізувати таймкод">🔄 Синхрон.</button>
+                    <button type="button" id="btn-pointer-mode" class="d-btn-outline" onclick="togglePointerMode()" title="Вказівник і лазерне малювання поверх відео (клавіша P або затисніть Shift)">🎯 Вказівник / Малювати</button>
+                    <div id="laser-tools" class="laser-tools" aria-label="Колір лазера та очищення">
+                        <span id="laser-swatches" style="display:inline-flex;align-items:center;gap:4px;">
+                            <button type="button" class="laser-swatch" data-color="#f43f5e" style="background:#f43f5e;" title="Рожевий" onclick="setLaserColor('#f43f5e')"></button>
+                            <button type="button" class="laser-swatch" data-color="#38bdf8" style="background:#38bdf8;" title="Блакитний" onclick="setLaserColor('#38bdf8')"></button>
+                            <button type="button" class="laser-swatch" data-color="#22c55e" style="background:#22c55e;" title="Зелений" onclick="setLaserColor('#22c55e')"></button>
+                            <button type="button" class="laser-swatch" data-color="#f59e0b" style="background:#f59e0b;" title="Жовтий" onclick="setLaserColor('#f59e0b')"></button>
+                            <button type="button" class="laser-swatch" data-color="#a855f7" style="background:#a855f7;" title="Фіолетовий" onclick="setLaserColor('#a855f7')"></button>
+                            <button type="button" class="laser-swatch" data-color="#ffffff" style="background:#ffffff;" title="Білий" onclick="setLaserColor('#ffffff')"></button>
+                        </span>
+                        <button type="button" id="btn-clear-laser" class="d-btn-outline" style="padding:2px 8px;font-size:11.5px;" onclick="clearRoomDrawings()" title="Очистити малюнок для всіх (клавіша X)">🧹 Очистити</button>
+                    </div>
+
+                    <div class="room-more-wrap" id="room-more-wrap">
+                        <button type="button" id="btn-room-more" class="d-btn-outline" onclick="toggleRoomMoreMenu(event)">⋯ Ще</button>
+                        <div class="room-more-menu" id="room-more-menu">
+                            <div class="rm-menu-sec">Екран і курсори</div>
+                            <button type="button" id="btn-theater" class="rm-menu-item" onclick="toggleTheaterMode(); closeRoomMoreMenu();">🖥️ Широкий екран</button>
+                            <button type="button" id="btn-doc-pip" class="rm-menu-item" onclick="toggleDocumentPiP(); closeRoomMoreMenu();">🪟 Міні-вікно</button>
+                            <button type="button" id="btn-cursors" class="rm-menu-item" onclick="toggleCursorsVisibility()">🖱 Курсори: ВКЛ</button>
+
+                            <div class="rm-menu-sec">Інтерактив і черга</div>
+                            <button type="button" class="rm-menu-item" onclick="openPollModal(); closeRoomMoreMenu();">📊 Опитування</button>
+                            <button type="button" id="btn-roulette" class="rm-menu-item" onclick="openRouletteModal(); closeRoomMoreMenu();">🎲 Рулетка <span id="rl-btn-badge"></span></button>
+                            <button type="button" id="btn-add-queue" class="rm-menu-item" onclick="openVideoModal('queue'); closeRoomMoreMenu();">➕ Додати в чергу</button>
+                            <button type="button" id="btn-next-queue" class="rm-menu-item" style="display:none;" onclick="playNextInQueue(); closeRoomMoreMenu();">⏭ Наступне відео</button>
+
+                            <div class="rm-menu-sec" id="rm-menu-host-sec" style="display:none;">Керування кімнатою</div>
+                            <button type="button" id="btn-ctrl-mode" class="rm-menu-item" style="display:none;" onclick="toggleHostControlMode(); closeRoomMoreMenu();">Керує: Тільки хост</button>
+                        </div>
+                    </div>
+
+                    <button type="button" class="d-btn-accent" onclick="leaveRoom()">Вийти</button>
+                </div>
+            </div>
+
+            
+            <!-- REAL-TIME VOICE CHAT BAR -->
+            <div id="voice-bar" class="voice-bar">
+                <div class="voice-bar-controls">
+                    <button id="btn-voice-join" class="d-btn-green" onclick="toggleVoiceChat(false)">🎙 Увійти в голос</button>
+                    <button id="btn-voice-listen" class="d-btn-outline" onclick="toggleVoiceChat(true)" title="Чути друзів без мікрофона">🎧 Тільки слухати</button>
+                    <button id="btn-voice-mute" class="d-btn-outline" style="display:none;" onclick="toggleVoiceMute()">Мікрофон: Увімк.</button>
+                    <button id="btn-voice-deafen" class="d-btn-outline" style="display:none;" onclick="toggleVoiceDeafen()">Звук: Увімк.</button>
+                    <button id="btn-voice-duck" class="d-btn-outline" style="display:none;" onclick="toggleAutoDucking()" title="Автоматично приглушати фільм, коли хтось говорить">🔉 Авто-приглуш.: Увімк.</button>
+                    <button id="btn-voice-reconn" class="d-btn-outline" style="display:none;" onclick="reconnectVoice()" title="Перепідключити голос">↻</button>
+                    <span id="voice-ping-pill" class="ping-pill">P2P · — ms</span>
+                </div>
+                <div id="voice-peers" class="voice-peers">
+                    <span style="font-size:12px;color:#a1a1aa;">У голосовому чаті нікого немає</span>
+                </div>
+            </div>
+            <div id="voice-audio-sink" style="display:none;"></div>
+
+            <div class="room-layout">
+                <!-- VIDEO STAGE -->
+                <div id="stage-card" class="stage-card">
+                    <div style="padding:10px 14px;border-bottom:1px solid #26262f;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                        <strong id="rm-vtitle" style="font-size:15px;">Відео</strong>
+                        <span id="rm-role-hint" style="font-size:12px;color:#a1a1aa;"></span>
+                    </div>
+
+                    <div class="video-box" id="video-box">
+                        <div id="player-mount" style="width:100%;height:100%;display:grid;place-items:center;"></div>
+                        <canvas id="laser-canvas" class="laser-canvas"></canvas>
+                        <div id="cursors-layer" class="cursors-layer"></div>
+                        <div id="reactions-layer" class="reactions-layer"></div>
+                    </div>
+
+                    <div id="sub-bar" class="sub-bar" style="display:none;">
+                        <span>Озвучка:</span>
+                        <select id="rm-audio-sel" class="sub-sel" onchange="onRoomAudioChange()"></select>
+                        <span>Субтитри:</span>
+                        <select id="rm-sub-sel" class="sub-sel" onchange="onRoomSubChange()"></select>
+                        <label class="d-btn-outline" style="padding:3px 8px;cursor:pointer;font-size:11.5px;">
+                            + Свої .srt/.vtt
+                            <input type="file" accept=".srt,.vtt" style="display:none;" onchange="loadLocalSubtitle(this)">
+                        </label>
+                    </div>
+
+                    <div class="player-bar">
+                        <div class="react-strip">
+                            <button class="react-btn" onclick="sendReaction('🔥')">🔥</button>
+                            <button class="react-btn" onclick="sendReaction('😂')">😂</button>
+                            <button class="react-btn" onclick="sendReaction('😮')">😮</button>
+                            <button class="react-btn" onclick="sendReaction('❤️')">❤️</button>
+                            <button class="react-btn" onclick="sendReaction('👏')">👏</button>
+                            <button class="react-btn" onclick="sendReaction('🍿')">🍿</button>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span id="duck-pill" class="duck-badge">🔉 Приглушено</span>
+                            <button class="d-btn-outline" style="padding:4px 9px;font-size:12px;" onclick="openMomentModal()">📸 Момент</button>
+                            <button class="d-btn-outline" style="padding:4px 9px;font-size:12px;" onclick="openSummaryModal()">🏆 Підсумок</button>
+                            <span id="last-sync-note" style="font-size:11.5px;color:#a1a1aa;">Синхрон.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LIVE CHAT & PARTICIPANTS -->
+                <aside id="side-card" class="side-card">
+                    <div class="side-tabs">
+                        <button id="stab-chat" class="side-tab active" onclick="switchSideTab('chat')">Чат <span id="mob-unread-badge" class="mob-unread-badge"></span></button>
+                        <button id="stab-queue" class="side-tab" onclick="switchSideTab('queue')">Черга (<span id="queue-cnt">0</span>)</button>
+                        <button id="stab-moments" class="side-tab" onclick="switchSideTab('moments')">Моменти (<span id="mom-cnt">0</span>)</button>
+                        <button id="stab-users" class="side-tab" onclick="switchSideTab('users')">Глядачі (<span id="part-cnt">0</span>)</button>
+                        <button type="button" id="btn-mob-chat-toggle" class="side-tab mob-chat-toggle" onclick="toggleMobileChat()" title="Згорнути / розгорнути чат" aria-expanded="true">▾</button>
+                    </div>
+
+                    <div id="room-poll-box" class="room-poll-box"></div>
+                    <div id="chat-feed" class="chat-feed"></div>
+                    <div id="queue-list" class="part-list"></div>
+                    <div id="moments-list" class="part-list"></div>
+                    <div id="part-list" class="part-list"></div>
+
+                    <div id="typing-bar" style="padding:3px 12px;font-size:11.5px;color:#a1a1aa;min-height:18px;background:#141418;"></div>
+                    <form id="chat-form" class="chat-input-row" onsubmit="event.preventDefault(); sendChat();">
+                        <input type="text" id="chat-input" class="d-input" oninput="emitTyping()" style="margin:0;flex:1;" placeholder="Написати в чат..." maxlength="400" autocomplete="off">
+                        <button type="submit" class="d-btn-accent">→</button>
+                    </form>
+                </aside>
+            </div>
+        </section>
+    </main>
+
+    
+    <!-- MOVIE TINDER / BLIND ROULETTE MODAL -->
+    <div id="roulette-bg" class="modal-bg" onclick="if(event.target===this) closeRouletteModal()">
+        <div class="modal-panel" style="background:#15151b;color:#f4f4f5;border-color:#2a2a38;width:min(540px,100%);">
+            <div class="modal-top">
+                <h3 style="color:#fff;">🎲 Сліпа рулетка на вечір (Movie Tinder)</h3>
+                <button class="d-btn-outline" onclick="closeRouletteModal()">Закрити</button>
+            </div>
+
+            <!-- PHASE 1: COLLECT CANDIDATES -->
+            <div id="rl-phase-lobby">
+                <div style="font-size:12.5px;color:#a1a1aa;margin-bottom:10px;">
+                    Кожен може запропонувати 2–3 фільми або відео з YouTube. Потім усі свайпають наосліп — перемагає 100% збіг!
+                </div>
+                <div class="src-tabs" id="rl-src-tabs">
+                    <button type="button" class="src-tab active" onclick="setRlSource('youtube', this)">YouTube</button>
+                    <button type="button" class="src-tab" onclick="setRlSource('direct', this)">MP4 / HLS</button>
+                    <button type="button" class="src-tab" onclick="setRlSource('catalog', this)">Із Кінозалу</button>
+                </div>
+                <div id="rl-url-wrap">
+                    <input type="text" id="rl-title" class="d-input" placeholder="Назва фільму чи ролика">
+                    <input type="text" id="rl-url" class="d-input" placeholder="https://www.youtube.com/watch?v=...">
+                </div>
+                <div id="rl-cat-wrap" style="display:none;">
+                    <select id="rl-cat-sel" class="d-input"></select>
+                </div>
+                <button class="d-btn-outline" style="width:100%;padding:8px;margin-bottom:12px;" onclick="addRouletteItem()">+ Додати варіант у рулетку</button>
+
+                <div id="rl-list" style="max-height:200px;overflow-y:auto;margin-bottom:12px;"></div>
+
+                <div style="display:flex;gap:8px;">
+                    <button id="rl-start-btn" class="d-btn-accent" style="flex:1;padding:10px;" onclick="startRouletteSwipe()">Запустити сліпий свайп 🔥</button>
+                    <button id="rl-clear-btn" class="d-btn-outline" onclick="resetRoulette(true)">Очистити</button>
+                </div>
+            </div>
+
+            <!-- PHASE 2: BLIND SWIPE -->
+            <div id="rl-phase-swipe" style="display:none;">
+                <div id="rl-swipe-stage"></div>
+            </div>
+
+            <!-- PHASE 3: MATCH / RESULT -->
+            <div id="rl-phase-result" style="display:none;">
+                <div id="rl-result-stage"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SAVE MOMENT MODAL -->
+    <div id="moment-bg" class="modal-bg" onclick="if(event.target===this) closeMomentModal()">
+        <div class="modal-panel" style="background:#15151b;color:#f4f4f5;border-color:#2a2a38;width:min(440px,100%);">
+            <div class="modal-top">
+                <h3 style="color:#fff;">📸 Зберегти момент</h3>
+                <button class="d-btn-outline" onclick="closeMomentModal()">Закрити</button>
+            </div>
+            <div id="mom-time-info" style="font-size:12.5px;color:#fda4af;font-weight:700;margin-bottom:8px;"></div>
+            <img id="mom-frame-prev" src="" alt="" style="display:none;width:100%;max-height:175px;object-fit:cover;border-radius:8px;margin-bottom:10px;border:1px solid #2b2b38;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+                <button type="button" class="emoji-pick active" onclick="pickMomEmoji('😂', this)">😂</button>
+                <button type="button" class="emoji-pick" onclick="pickMomEmoji('🔥', this)">🔥</button>
+                <button type="button" class="emoji-pick" onclick="pickMomEmoji('😱', this)">😱</button>
+                <button type="button" class="emoji-pick" onclick="pickMomEmoji('❤️', this)">❤️</button>
+                <button type="button" class="emoji-pick" onclick="pickMomEmoji('💀', this)">💀</button>
+                <button type="button" class="emoji-pick" onclick="pickMomEmoji('🎬', this)">🎬</button>
+            </div>
+            <input type="text" id="mom-caption" class="d-input" maxlength="160" placeholder="Короткий підпис або мем до моменту..." onkeydown="if(event.key==='Enter')submitMoment()">
+            <button class="d-btn-accent" style="width:100%;padding:10px;" onclick="submitMoment()">Зберегти в стрічку кімнати</button>
+        </div>
+    </div>
+
+    <!-- POST-WATCH SUMMARY MODAL -->
+    <div id="summary-bg" class="modal-bg" onclick="if(event.target===this) closeSummaryModal()">
+        <div class="modal-panel" style="background:#15151b;color:#f4f4f5;border-color:#2a2a38;width:min(540px,100%);">
+            <div class="modal-top">
+                <h3 style="color:#fff;">🏆 Підсумок вечора</h3>
+                <button class="d-btn-outline" onclick="closeSummaryModal()">Закрити</button>
+            </div>
+
+            <div style="font-size:13px;color:#a1a1aa;margin-bottom:4px;">Ваша оцінка фільму «<strong id="sum-title" style="color:#fff;"></strong>» (1–10):</div>
+            <div id="sum-score-grid" class="score-grid"></div>
+
+            <div id="sum-ratings-box" style="padding:10px 12px;border-radius:9px;background:#1b1b24;border:1px solid #2b2b38;margin-bottom:12px;font-size:13px;"></div>
+
+            <canvas id="summary-canvas" width="900" height="1080" style="width:100%;border-radius:10px;border:1px solid #2d2d3b;display:block;margin-bottom:12px;"></canvas>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="d-btn-accent" style="flex:1;padding:10px;" onclick="downloadSummaryPng()">⬇ Завантажити PNG-картку</button>
+                <button class="d-btn-outline" style="padding:10px;" onclick="copySummaryTelegram()">Скопіювати для Telegram</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CHANGE VIDEO MODAL -->
+    <div id="chg-vid-bg" class="modal-bg" onclick="if(event.target===this) closeChangeVideoModal()">
+        <div class="modal-panel" style="background:#18181d;color:#f4f4f5;border-color:#2e2e38;width:min(500px,100%);">
+            <div class="modal-top">
+                <h3 id="vid-modal-title" style="color:#fff;">Змінити відео для всієї кімнати</h3>
+                <button class="d-btn-outline" onclick="closeChangeVideoModal()">Закрити</button>
+            </div>
+            <div class="src-tabs" id="ch-src-tabs">
+                <button type="button" class="src-tab active" onclick="setChangeSource('youtube', this)">YouTube</button>
+                <button type="button" class="src-tab" onclick="setChangeSource('direct', this)">MP4 / HLS (.m3u8)</button>
+                <button type="button" class="src-tab" onclick="setChangeSource('catalog', this)">Із Кінозалу</button>
+            </div>
+            <div id="ch-url-wrap">
+                <label class="d-label">Посилання</label>
+                <input type="text" id="ch-url" class="d-input" placeholder="https://...">
+                <label class="d-label">Назва</label>
+                <input type="text" id="ch-title" class="d-input" placeholder="Назва відео">
+            </div>
+            <div id="ch-cat-wrap" style="display:none;">
+                <label class="d-label">Оберіть фільм</label>
+                <select id="ch-cat-sel" class="d-input"></select>
+            </div>
+            <button id="vid-modal-btn" class="d-btn-accent" style="width:100%;padding:10px;" onclick="applyVideoChange()">Запустити для всіх</button>
+        </div>
+    </div>
+
+
+    <!-- QUICK POLL MODAL -->
+    <div id="poll-bg" class="modal-bg" onclick="if(event.target===this) closePollModal()">
+        <div class="modal-panel" style="width:min(420px,100%);background:#16161c;border-color:#2c2c38;color:#f4f4f5;">
+            <div class="modal-top" style="border-bottom-color:#262632;">
+                <h3 style="margin:0;">📊 Швидке опитування</h3>
+                <button class="d-btn-outline" onclick="closePollModal()">Закрити</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+                <button type="button" class="d-btn-outline" style="font-size:11.5px;" onclick="fillPollPreset('Робимо паузу на 5 хв?', ['Так, перерва', 'Ні, дивимося далі'])">☕ Пауза 5 хв?</button>
+                <button type="button" class="d-btn-outline" style="font-size:11.5px;" onclick="fillPollPreset('Дивимося наступну серію?', ['Так!', 'На сьогодні досить'])">🎬 Наступна серія?</button>
+            </div>
+            <label class="d-label">Питання</label>
+            <input type="text" id="poll-q" class="d-input" placeholder="Наприклад: Який фільм дивимося далі?" maxlength="120">
+            <label class="d-label">Варіант 1</label>
+            <input type="text" id="poll-o1" class="d-input" placeholder="Так" maxlength="60">
+            <label class="d-label">Варіант 2</label>
+            <input type="text" id="poll-o2" class="d-input" placeholder="Ні" maxlength="60">
+            <label class="d-label">Варіант 3 (необов'язково)</label>
+            <input type="text" id="poll-o3" class="d-input" placeholder="Свій варіант..." maxlength="60">
+            <button type="button" class="d-btn-accent" style="width:100%;padding:10px;" onclick="submitNewPoll()">Запустити опитування</button>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        // @ts-nocheck
+        const uid = requireAuth();
+        let catalogMedia = [];
+        let createSourceType = 'youtube';
+        let changeSourceType = 'youtube';
+
+        // Room & SignalR state
+        let conn = null;
+        let currentRoom = null;
+        let roomQueue = [];
+        let videoModalMode = 'change';
+        let roomParticipants = [];
+        let roomRoulette = { phase: 'lobby', winnerId: '', exactMatch: false, participantsCount: 1, candidates: [] };
+        let roomMoments = [];
+        let roomRatings = { average: 0, count: 0, entries: [] };
+        let rlSourceType = 'youtube';
+        let momEmoji = '😂', momTimeSec = 0, momFrameData = '';
+
+        // Auto-Ducking state
+        let autoDuckEnabled = getTerasaSettings().autoDucking !== false;
+        let isDucked = false;
+        let duckBaselineHtmlVol = 1.0;
+        let duckBaselineYtVol = 100;
+        let duckReleaseTimer = null;
+
+        // === WEBRTC VOICE CHAT STATE ===
+        let VOICE_ICE_CONFIG = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun.cloudflare.com:3478' }
+            ],
+            bundlePolicy: 'max-bundle',
+            rtcpMuxPolicy: 'require',
+            iceCandidatePoolSize: 4
+        };
+        let voiceStatsTimer = null;
+
+        async function loadIceConfig() {
+            try {
+                const res = await fetch('/api/watchparty/ice-config');
+                if (res.ok) {
+                    const d = await res.json();
+                    if (Array.isArray(d.iceServers) && d.iceServers.length) {
+                        VOICE_ICE_CONFIG.iceServers = d.iceServers;
+                    }
+                }
+            } catch { }
+        }
+
+        // Low-Latency Opus SDP tuning (kills buffering & reduces latency to ~25-60ms)
+        function tuneOpusLowLatency(sdp) {
+            if (!sdp) return sdp;
+            const s = getTerasaSettings();
+            if (!s.lowLatencyVoice) return sdp;
+            return sdp.replace(/a=fmtp:(\d+)\s+([^\r\n]+)/g, (match, pt, params) => {
+                if (!sdp.includes(`a=rtpmap:${pt} opus/`)) return match;
+                let p = params;
+                if (!p.includes('minptime=')) p += ';minptime=10';
+                if (!p.includes('useinbandfec=')) p += ';useinbandfec=1';
+                if (!p.includes('usedtx=')) p += ';usedtx=1';
+                if (!p.includes('maxaveragebitrate=')) p += ';maxaveragebitrate=36000';
+                return `a=fmtp:${pt} ${p}`;
+            });
+        }
+
+        // Bilingual UI dictionary (UA / EN)
+        const WT_I18N = {
+            uk: {
+                tab_catalog: 'Каталог фільмів',
+                hero_sub: 'Безкоштовний спільний перегляд фільмів і YouTube у реальному часі з голосовим чатом, чергою та голосуванням — без реклами й підписок.',
+                mic_settings: '⚙ Налаштування мікрофона',
+                create_room: 'Створити кімнату',
+                join_code: 'Увійти за кодом',
+                public_rooms: 'Активні публічні кімнати',
+                create_btn: 'Створити та увійти в кімнату',
+                voice_join: '🎙 Увійти в голос',
+                voice_listen: '🎧 Тільки слухати',
+                voice_leave: 'Вийти з голосу'
+            },
+            en: {
+                tab_catalog: 'Movie Catalog',
+                hero_sub: 'Free real-time Movie & YouTube Watch Party with low-latency P2P voice chat, live queue voting, and synced subtitles — zero ads, zero paywalls.',
+                mic_settings: '⚙ Mic & Audio Settings',
+                create_room: 'Create a Room',
+                join_code: 'Join by Room Code',
+                public_rooms: 'Live Public Rooms',
+                create_btn: 'Create & Enter Room',
+                voice_join: '🎙 Join Voice',
+                voice_listen: '🎧 Listen Only',
+                voice_leave: 'Leave Voice'
+            }
+        };
+
+        function applyWatchLang(lang) {
+            const l = lang === 'en' ? 'en' : 'uk';
+            document.getElementById('lg-uk')?.classList.toggle('active', l === 'uk');
+            document.getElementById('lg-en')?.classList.toggle('active', l === 'en');
+            const dict = WT_I18N[l];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const k = el.getAttribute('data-i18n');
+                if (dict[k]) el.textContent = dict[k];
+            });
+            updateVoiceButtons();
+        }
+
+        function setWatchLang(lang) {
+            saveTerasaSettings({ watchLang: lang });
+            applyWatchLang(lang);
+        }
+        let inVoice = false;
+        let voiceMuted = false;
+        let voiceDeafened = false;
+        let localStream = null;
+        let voiceAudioCtx = null;
+        let voicePeers = {};       // connId -> { pc, audioEl, volume, iceQueue, analyser, speaking }
+        let localAnalyser = null;
+        let voiceMeterTimer = null;
+        let isHost = false;
+        let allowEveryone = false;
+
+        // Player state
+        let htmlVideo = null;
+        let hlsInst = null;
+        let ytPlayer = null;
+        let ytSeekTimer = null;
+        let lastYtTime = 0;
+        let lastYtStamp = 0;
+        let ytApiLoaded = false;
+        let ytReadyCallbacks = [];
+        let activeCatalogMedia = null;
+        let ignoreSyncUntil = 0;
+
+        function isIgnoring() { return Date.now() < ignoreSyncUntil; }
+        function suppressEvents(ms = 900) { ignoreSyncUntil = Date.now() + ms; }
+        function canControlPlayer() { return isHost || allowEveryone; }
+
+        // YouTube API loader
+        window.onYouTubeIframeAPIReady = () => {
+            ytApiLoaded = true;
+            ytReadyCallbacks.forEach(cb => cb());
+            ytReadyCallbacks = [];
+        };
+        function ensureYouTubeApi(cb) {
+            if (ytApiLoaded && window.YT && window.YT.Player) return cb();
+            ytReadyCallbacks.push(cb);
+            if (!document.getElementById('yt-api-script')) {
+                const s = document.createElement('script');
+                s.id = 'yt-api-script';
+                s.src = 'https://www.youtube.com/iframe_api';
+                document.head.appendChild(s);
+            }
+        }
+        function extractYouTubeId(url) {
+            if (!url) return null;
+            const m = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+            return m ? m[1] : null;
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                if (localStorage.getItem('terasa_mob_chat_collapsed') === '1') {
+                    setMobileChatCollapsed(true, false);
+                }
+            } catch { }
+            if (!uid) return;
+            await syncSessionAccess();
+            applyWatchLang(getTerasaSettings().watchLang);
+            const [, , flags] = await Promise.all([loadIceConfig(), loadCatalogOptions(), loadFeatureFlags()]);
+            if (!isFeatureEnabled(flags, 'VoiceChat')) {
+                const vb = document.getElementById('voice-bar'); if (vb) vb.style.display = 'none';
+            }
+            if (!isFeatureEnabled(flags, 'MovieTinder')) {
+                const rb = document.getElementById('btn-roulette'); if (rb) rb.style.display = 'none';
+            }
+            await loadPublicRooms();
+
+            const urlParams = new URLSearchParams(location.search);
+            const roomCode = urlParams.get('room');
+            const autoMediaId = urlParams.get('mediaId');
+
+            if (roomCode) {
+                await enterRoom(roomCode.toUpperCase(), '');
+            } else if (autoMediaId) {
+                // Came from cinema.html "Дивитись разом"
+                await quickCreateFromCatalog(parseInt(autoMediaId));
+            }
+        });
+
+        async function loadCatalogOptions() {
+            try {
+                catalogMedia = await (await fetch(`/api/cinema/items?userId=${uid}`)).json();
+            } catch { catalogMedia = []; }
+
+            const opts = catalogMedia.length
+                ? catalogMedia.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`).join('')
+                : '<option value="">База Кінозалу порожня — додайте фільми в Адмінці</option>';
+            document.getElementById('cr-cat-sel').innerHTML = opts;
+            document.getElementById('ch-cat-sel').innerHTML = opts;
+            const rlSel = document.getElementById('rl-cat-sel'); if (rlSel) rlSel.innerHTML = opts;
+        }
+
+        function setCreateSource(src, btn) {
+            createSourceType = src;
+            document.querySelectorAll('#cr-src-tabs .src-tab').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('cr-src-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
+            document.getElementById('cr-src-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
+            document.getElementById('cr-url-lbl').textContent = src === 'youtube' ? 'Посилання на YouTube' : 'Посилання на сторінку фільму, .mp4 або .m3u8';
+            document.getElementById('cr-url').placeholder = src === 'youtube' ? 'https://www.youtube.com/watch?v=...' : 'https://uaserials... / https://.../video.mp4 або .m3u8';
+        }
+
+        function setChangeSource(src, btn) {
+            changeSourceType = src;
+            document.querySelectorAll('#ch-src-tabs .src-tab').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('ch-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
+            document.getElementById('ch-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
+        }
+
+        async function loadPublicRooms() {
+            const box = document.getElementById('public-rooms-list');
+            try {
+                const rooms = await (await fetch('/api/watchparty/rooms')).json();
+                if (!rooms.length) {
+                    box.innerHTML = '<div style="padding:18px 0;text-align:center;">Активних публічних кімнат поки немає. Створіть першу ліворуч!</div>';
+                    return;
+                }
+                box.innerHTML = rooms.map(r => `
+                    <div class="room-item">
+                        <div>
+                            <div style="font-weight:700;color:#fff;font-size:14.5px;">${escapeHtml(r.name)} ${r.hasPassword ? '🔒' : ''}</div>
+                            <div style="font-size:12px;color:#a1a1aa;margin-top:2px;">
+                                ${escapeHtml(r.videoTitle)} • Хост: ${escapeHtml(r.hostName)} • Глядачів: ${r.participantsCount}${r.voiceCount > 0 ? ` • 🎙 ${r.voiceCount}` : ""}
+                            </div>
+                        </div>
+                        <button class="d-btn-accent" style="padding:6px 12px;" onclick="promptJoin('${escapeJsArg(r.code)}', ${r.hasPassword})">Увійти</button>
+                    </div>`).join('');
+            } catch {
+                box.innerHTML = 'Помилка завантаження кімнат.';
+            }
+        }
+
+        async function quickCreateFromCatalog(mediaId) {
+            const m = catalogMedia.find(x => x.id === mediaId);
+            const res = await apiFetch('/api/watchparty/rooms', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: m ? `Перегляд: ${m.title}` : 'Спільний перегляд',
+                    isPublic: true,
+                    allowEveryoneControl: false,
+                    sourceType: 'catalog',
+                    mediaItemId: mediaId
+                })
+            });
+            const d = await res.json();
+            if (res.ok) {
+                history.replaceState(null, '', `watch.html?room=${d.code}`);
+                await enterRoom(d.code, '');
+            } else showToast(d.message || 'Помилка створення кімнати', 'error');
+        }
+
+        
+        async function resolveSmartVideoInput(rawUrl, rawTitle, sourceTypeHint) {
+            const url = (rawUrl || '').trim();
+            if (!url || sourceTypeHint === 'catalog') {
+                return { ok: true, resolvedUrl: url, sourceType: sourceTypeHint, title: rawTitle };
+            }
+            if (extractYouTubeId(url)) {
+                return { ok: true, resolvedUrl: url, sourceType: 'youtube', title: rawTitle || 'YouTube відео' };
+            }
+            if (/\.(?:mp4|webm|m4v|mov)(?:[\?#].*)?$/i.test(url)) {
+                return { ok: true, resolvedUrl: url, sourceType: 'direct', title: rawTitle || 'Відео' };
+            }
+            showToast('🔍 Шукаємо відео на сторінці та чистимо рекламу...', 'info');
+            const res = await apiFetch('/api/watchparty/resolve-url', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url, title: rawTitle })
+            });
+            const d = await res.json();
+            if (!res.ok) {
+                showToast(d.message || 'Не вдалося знайти відео за цим посиланням', 'error');
+                return { ok: false };
+            }
+            if (d.note) showToast(d.note, 'success');
+            return {
+                ok: true,
+                resolvedUrl: d.resolvedUrl,
+                sourceType: d.sourceType || 'direct',
+                title: rawTitle || d.title || 'Відео'
+            };
+        }
+
+        async function createAndEnterRoom() {
+            const btn = document.getElementById('cr-btn');
+            const payload = {
+                name: document.getElementById('cr-name').value.trim(),
+                password: document.getElementById('cr-pass').value.trim(),
+                isPublic: document.getElementById('cr-pub').checked,
+                allowEveryoneControl: document.getElementById('cr-allctrl').checked,
+                sourceType: createSourceType,
+                mediaItemId: createSourceType === 'catalog' ? (parseInt(document.getElementById('cr-cat-sel').value) || null) : null,
+                videoUrl: createSourceType === 'catalog' ? '' : document.getElementById('cr-url').value.trim(),
+                videoTitle: createSourceType === 'catalog' ? '' : document.getElementById('cr-vtitle').value.trim()
+            };
+
+            if (createSourceType === 'catalog' && !payload.mediaItemId)
+                return showToast('У Кінозалі ще немає фільмів — оберіть YouTube або пряме посилання', 'warning');
+            if (createSourceType !== 'catalog' && !payload.videoUrl)
+                return showToast('Вставте посилання на відео', 'warning');
+            if (createSourceType === 'youtube' && !extractYouTubeId(payload.videoUrl))
+                return showToast('Некоректне посилання на YouTube', 'warning');
+
+            btn.disabled = true;
+            try {
+                if (createSourceType !== 'catalog') {
+                    const resolved = await resolveSmartVideoInput(payload.videoUrl, payload.videoTitle, createSourceType);
+                    if (!resolved.ok) return;
+                    payload.sourceType = resolved.sourceType;
+                    payload.videoUrl = resolved.resolvedUrl;
+                    payload.videoTitle = resolved.title;
+                }
+                const res = await apiFetch('/api/watchparty/rooms', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': generateIdempotencyKey() },
+                    body: JSON.stringify(payload)
+                });
+                const d = await res.json();
+                if (res.ok) {
+                    history.replaceState(null, '', `watch.html?room=${d.code}`);
+                    await enterRoom(d.code, payload.password);
+                } else showToast(d.message || 'Помилка', 'error');
+            } finally { btn.disabled = false; }
+        }
+
+        function promptJoin(code, hasPass) {
+            let pass = '';
+            if (hasPass) {
+                pass = prompt(`Кімната ${code} захищена паролем. Введіть пароль:`);
+                if (pass === null) return;
+            }
+            history.replaceState(null, '', `watch.html?room=${code}`);
+            enterRoom(code, pass);
+        }
+
+        function joinByCode() {
+            const code = document.getElementById('jn-code').value.trim().toUpperCase();
+            const pass = document.getElementById('jn-pass').value.trim();
+            if (!code) return showToast('Введіть код кімнати', 'warning');
+            history.replaceState(null, '', `watch.html?room=${code}`);
+            enterRoom(code, pass);
+        }
+
+        // === SIGNALR CONNECTION ===
+        async function enterRoom(code, password) {
+            if (typeof signalR === 'undefined') {
+                return showToast('Не вдалося завантажити бібліотеку SignalR (перевірте інтернет)', 'error');
+            }
+
+            if (conn) { try { await conn.stop(); } catch { } }
+
+            conn = new signalR.HubConnectionBuilder()
+                .withUrl('/hubs/watchparty', {
+                    transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling
+                })
+                .withAutomaticReconnect()
+                .build();
+
+            conn.on('RoomError', (msg) => {
+                showToast(msg, 'error');
+                if (msg.includes('пароль')) {
+                    const p = prompt('Введіть пароль кімнати:');
+                    if (p !== null) conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), p);
+                    else leaveRoom();
+                } else {
+                    leaveRoom();
+                }
+            });
+
+            conn.on('RoomToast', (msg) => showToast(msg, 'warning'));
+
+            conn.on('RoomState', (state) => {
+                currentRoom = state;
+                isHost = String(state.hostUserId) === String(uid);
+                allowEveryone = !!state.allowEveryoneControl;
+
+                document.getElementById('lobby-view').style.display = 'none';
+                document.getElementById('room-view').style.display = 'block';
+                document.getElementById('rm-name').textContent = state.name;
+                document.getElementById('rm-code').textContent = state.code;
+                updateRoleUI();
+
+                renderParticipants(state.participants || []);
+                renderQueue(state.queue || []);
+                renderRoulette(state.roulette);
+                renderMoments(state.moments || []);
+                renderRatings(state.ratings);
+                if (window.renderRoomPoll) window.renderRoomPoll(state.activePoll || null);
+                if (window.startDriftHeartbeat) window.startDriftHeartbeat();
+                const feed = document.getElementById('chat-feed');
+                feed.innerHTML = '';
+                (state.chat || []).forEach(appendChatMessage);
+
+                mountRoomPlayer(state.sourceType, state.mediaItemId, state.videoTitle, state.videoUrl, state.positionSeconds, state.isPlaying, state.playbackRate);
+            });
+
+            conn.on('PlaybackSynced', (p) => {
+                applyRemoteSync(p);
+                document.getElementById('last-sync-note').textContent =
+                    `${p.actor}: ${p.action === 'play' ? 'Відтворення' : p.action === 'pause' ? 'Пауза' : 'Перемотка'} (${formatTime(p.positionSeconds)})`;
+            });
+
+            conn.on('VideoChanged', (v) => {
+                if (currentRoom) {
+                    currentRoom.sourceType = v.sourceType;
+                    currentRoom.mediaItemId = v.mediaItemId;
+                    currentRoom.videoTitle = v.videoTitle;
+                    currentRoom.videoUrl = v.videoUrl;
+                }
+                mountRoomPlayer(v.sourceType, v.mediaItemId, v.videoTitle, v.videoUrl, 0, false, v.playbackRate || 1);
+                showToast(`Відео змінено: ${v.videoTitle}`, 'info');
+            });
+
+            conn.on('ChatMessage', (msg) => appendChatMessage(msg));
+            conn.on('UserTyping', (name) => showTypingHint(name));
+            conn.on('ParticipantsUpdated', (list) => renderParticipants(list));
+
+            conn.on('VoicePeersList', async (peers) => {
+                for (const peer of (peers || [])) {
+                    await createVoicePeerConnection(peer.connectionId, true);
+                }
+            });
+            conn.on('VoiceUserJoined', (u) => {
+                if (inVoice && u?.connectionId) showToast(`${u.username} зайшов у голос`, 'info');
+            });
+            conn.on('VoiceUserLeft', (peerId) => closeVoicePeer(peerId));
+            conn.on('VoiceSignal', async (sig) => await handleVoiceSignal(sig));
+
+            conn.on('QueueUpdated', (list) => renderQueue(list));
+            conn.on('RouletteUpdated', (r) => renderRoulette(r));
+            conn.on('MomentsUpdated', (list) => renderMoments(list));
+            conn.on('RatingsUpdated', (r) => renderRatings(r));
+            conn.on('CursorMoved', (d) => window.handleRemoteCursorMoved && window.handleRemoteCursorMoved(d));
+            conn.on('CursorLeft', (id) => window.handleRemoteCursorLeft && window.handleRemoteCursorLeft(id));
+            conn.on('CursorPing', (d) => window.handleRemoteCursorPing && window.handleRemoteCursorPing(d));
+            conn.on('DrawSegment', (s) => window.handleRemoteDrawSegment && window.handleRemoteDrawSegment(s));
+            conn.on('DrawCleared', (d) => window.handleRemoteDrawCleared && window.handleRemoteDrawCleared(d));
+            conn.on('DriftCheck', (d) => window.handleDriftCheck && window.handleDriftCheck(d));
+            conn.on('PollUpdated', (p) => window.renderRoomPoll && window.renderRoomPoll(p));
+            conn.on('ReactionReceived', (r) => spawnFloatingReaction(r.emoji));
+            conn.on('ControlModeChanged', (allowAll) => {
+                allowEveryone = !!allowAll;
+                updateRoleUI();
+            });
+            conn.on('HostChanged', (newHostId) => {
+                isHost = String(newHostId) === String(uid);
+                if (currentRoom) currentRoom.hostUserId = newHostId;
+                updateRoleUI();
+            });
+
+            conn.onreconnecting(() => {
+                const b = document.getElementById('rm-sync-badge');
+                b.textContent = '● Перепідключення...'; b.style.color = '#fbbf24';
+            });
+            conn.onreconnected(() => {
+                const b = document.getElementById('rm-sync-badge');
+                b.textContent = '● Підключено'; b.style.color = '#4ade80';
+                conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), password || '');
+            });
+
+            try {
+                await conn.start();
+                await conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), password || '');
+            } catch (err) {
+                showToast('Не вдалося підключитися до сервера спільного перегляду', 'error');
+            }
+        }
+
+        function updateRoleUI() {
+            const ctrlBtn = document.getElementById('btn-ctrl-mode');
+            ctrlBtn.style.display = isHost ? 'inline-block' : 'none';
+            ctrlBtn.textContent = allowEveryone ? 'Керують: Усі' : 'Керує: Тільки хост';
+
+            document.getElementById('btn-change-vid').style.display = canControlPlayer() ? 'inline-block' : 'none';
+            document.getElementById('btn-add-queue').style.display = canControlPlayer() ? 'inline-block' : 'none';
+            document.getElementById('btn-next-queue').style.display = (canControlPlayer() && roomQueue.length > 0) ? 'inline-block' : 'none';
+            document.getElementById('rm-role-hint').textContent = isHost
+                ? 'Ви — хост кімнати'
+                : (allowEveryone ? 'Ви можете керувати плеєром' : 'Керування плеєром у хоста');
+        }
+
+        function destroyPlayers() {
+            if (ytSeekTimer) { clearInterval(ytSeekTimer); ytSeekTimer = null; }
+            if (hlsInst) { hlsInst.destroy(); hlsInst = null; }
+            if (ytPlayer && typeof ytPlayer.destroy === 'function') { try { ytPlayer.destroy(); } catch { } ytPlayer = null; }
+            htmlVideo = null;
+            document.getElementById('player-mount').innerHTML = '';
+            document.getElementById('sub-bar').style.display = 'none';
+        }
+
+        function mountRoomPlayer(sourceType, mediaItemId, title, url, startPos, shouldPlay, rate) {
+            destroyPlayers();
+            document.getElementById('rm-vtitle').textContent = title || 'Відео';
+            const mount = document.getElementById('player-mount');
+
+            activeCatalogMedia = mediaItemId ? catalogMedia.find(m => m.id === mediaItemId) : null;
+
+            const ytId = extractYouTubeId(url);
+            if (sourceType === 'youtube' || ytId) {
+                if (!ytId) {
+                    mount.innerHTML = '<div style="color:#a1a1aa;">Некоректне YouTube посилання.</div>';
+                    return;
+                }
+                const hostDiv = document.createElement('div');
+                hostDiv.id = 'yt-player-host';
+                mount.appendChild(hostDiv);
+
+                ensureYouTubeApi(() => {
+                    suppressEvents(1500);
+                    ytPlayer = new YT.Player('yt-player-host', {
+                        videoId: ytId,
+                        playerVars: { rel: 0, modestbranding: 1, origin: window.location.origin },
+                        events: {
+                            onReady: (ev) => {
+                                suppressEvents(1200);
+                                if (startPos > 1) ev.target.seekTo(startPos, true);
+                                if (rate && rate !== 1) ev.target.setPlaybackRate(rate);
+                                if (shouldPlay) ev.target.playVideo();
+                                lastYtTime = startPos > 1 ? startPos : 0;
+                                lastYtStamp = Date.now();
+                                if (ytSeekTimer) clearInterval(ytSeekTimer);
+                                ytSeekTimer = setInterval(() => {
+                                    if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function' || !conn || !currentRoom) return;
+                                    const now = Date.now();
+                                    const cur = ytPlayer.getCurrentTime() || 0;
+                                    const st = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+                                    const r = ytPlayer.getPlaybackRate ? (ytPlayer.getPlaybackRate() || 1) : 1;
+                                    const elapsed = (now - lastYtStamp) / 1000;
+                                    const expected = (st === YT.PlayerState.PLAYING) ? (lastYtTime + elapsed * r) : lastYtTime;
+                                    if (!isIgnoring() && canControlPlayer() && Math.abs(cur - expected) > 1.6) {
+                                        suppressEvents(500);
+                                        conn.invoke('SyncPlayback', currentRoom.code, 'seek', cur, r).catch(() => {});
+                                    }
+                                    lastYtTime = cur;
+                                    lastYtStamp = now;
+                                }, 450);
+                            },
+                            onStateChange: (ev) => {
+                                if (isIgnoring() || !canControlPlayer() || !conn || !currentRoom) return;
+                                const t = ev.target.getCurrentTime ? ev.target.getCurrentTime() : 0;
+                                const r = ev.target.getPlaybackRate ? ev.target.getPlaybackRate() : 1;
+                                if (ev.data === YT.PlayerState.PLAYING) {
+                                    conn.invoke('SyncPlayback', currentRoom.code, 'play', t, r).catch(() => {});
+                                } else if (ev.data === YT.PlayerState.PAUSED) {
+                                    conn.invoke('SyncPlayback', currentRoom.code, 'pause', t, r).catch(() => {});
+                                } else if (ev.data === YT.PlayerState.ENDED && isHost && roomQueue.length > 0) {
+                                    conn.invoke('PlayNextFromQueue', currentRoom.code).catch(() => {});
+                                }
+                            }
+                        }
+                    });
+                });
+                return;
+            }
+
+            if (!url) {
+                mount.innerHTML = '<div style="color:#a1a1aa;text-align:center;padding:24px;">Відео ще не обрано. Натисніть «Змінити відео».</div>';
+                return;
+            }
+
+            if (sourceType === 'embed') {
+                const ifr = document.createElement('iframe');
+                ifr.src = url;
+                ifr.style.cssText = 'width:100%;height:100%;border:0;background:#000;';
+                ifr.allowFullscreen = true;
+                ifr.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
+                // Strict sandbox: allows player scripts/same-origin but BLOCKS popups, top-redirects & ad-windows!
+                ifr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+                ifr.referrerPolicy = 'no-referrer';
+                mount.appendChild(ifr);
+                showToast('Плеєр запущено в захищеному режимі без спливаючої реклами', 'info');
+                return;
+            }
+
+            // HTML5 Video + HLS (.m3u8) + Subtitles + Audio Tracks
+            const video = document.createElement('video');
+            video.controls = true;
+            video.style.width = '100%';
+            video.style.height = '100%';
+            mount.appendChild(video);
+            htmlVideo = video;
+
+            setupRoomSubtitlesAndAudio(video, activeCatalogMedia);
+
+            const onReadySeek = () => {
+                suppressEvents(1200);
+                if (startPos > 1) video.currentTime = startPos;
+                video.playbackRate = rate || 1;
+                if (shouldPlay) video.play().catch(() => { showToast('Натисніть Play, щоб розпочати синхронний перегляд', 'info'); });
+            };
+
+            if ((/\.m3u8(\?|$)/i.test(url) || url.includes('/clean-hls?')) && typeof Hls !== 'undefined' && Hls.isSupported()) {
+                hlsInst = new Hls();
+                hlsInst.loadSource(url);
+                hlsInst.attachMedia(video);
+                hlsInst.on(Hls.Events.MANIFEST_PARSED, onReadySeek);
+            } else {
+                video.src = url;
+                video.addEventListener('loadedmetadata', onReadySeek, { once: true });
+            }
+
+            video.addEventListener('play', () => {
+                if (isIgnoring() || !conn || !currentRoom) return;
+                if (!canControlPlayer()) return;
+                conn.invoke('SyncPlayback', currentRoom.code, 'play', video.currentTime, video.playbackRate).catch(() => {});
+            });
+            video.addEventListener('pause', () => {
+                if (isIgnoring() || !conn || !currentRoom) return;
+                if (!canControlPlayer()) return;
+                conn.invoke('SyncPlayback', currentRoom.code, 'pause', video.currentTime, video.playbackRate).catch(() => {});
+            });
+            video.addEventListener('seeked', () => {
+                if (isIgnoring() || !conn || !currentRoom) return;
+                if (!canControlPlayer()) return;
+                conn.invoke('SyncPlayback', currentRoom.code, 'seek', video.currentTime, video.playbackRate).catch(() => {});
+            });
+            video.addEventListener('ratechange', () => {
+                if (isIgnoring() || !conn || !currentRoom) return;
+                if (!canControlPlayer()) return;
+                conn.invoke('SyncPlayback', currentRoom.code, 'rate', video.currentTime, video.playbackRate).catch(() => {});
+            });
+            video.addEventListener('ended', () => {
+                if (isHost && conn && currentRoom && roomQueue.length > 0) {
+                    conn.invoke('PlayNextFromQueue', currentRoom.code).catch(() => {});
+                }
+            });
+        }
+
+        function setupRoomSubtitlesAndAudio(video, media) {
+            document.getElementById('sub-bar').style.display = 'flex';
+            const aSel = document.getElementById('rm-audio-sel');
+            const sSel = document.getElementById('rm-sub-sel');
+
+            const tracks = media?.audioTracks || [];
+            aSel.innerHTML = tracks.length
+                ? tracks.map((t, i) => `<option value="${i}" ${t.isDefault ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')
+                : '<option value="-1">Основна</option>';
+
+            const subs = media?.subtitles || [];
+            sSel.innerHTML = '<option value="-1">Вимкнено</option>';
+            subs.forEach((s, i) => {
+                const tr = document.createElement('track');
+                tr.kind = 'subtitles'; tr.label = s.label; tr.srclang = s.languageCode; tr.src = s.url;
+                if (s.isDefault) tr.default = true;
+                video.appendChild(tr);
+                sSel.innerHTML += `<option value="${i}" ${s.isDefault ? 'selected' : ''}>${escapeHtml(s.label)}</option>`;
+            });
+        }
+
+        function onRoomAudioChange() {
+            if (!activeCatalogMedia || !htmlVideo) return;
+            const idx = parseInt(document.getElementById('rm-audio-sel').value);
+            const t = (activeCatalogMedia.audioTracks || [])[idx];
+            if (!t || t.trackKind !== 'VideoDub') return;
+            const pos = htmlVideo.currentTime;
+            const playing = !htmlVideo.paused;
+            const rate = htmlVideo.playbackRate;
+            mountRoomPlayer('catalog', activeCatalogMedia.id, activeCatalogMedia.title, t.streamUrl, pos, playing, rate);
+        }
+
+        function onRoomSubChange() {
+            if (!htmlVideo) return;
+            const idx = parseInt(document.getElementById('rm-sub-sel').value);
+            for (let i = 0; i < htmlVideo.textTracks.length; i++) {
+                htmlVideo.textTracks[i].mode = (i === idx) ? 'showing' : 'disabled';
+            }
+        }
+
+        function loadLocalSubtitle(input) {
+            const f = input.files?.[0];
+            if (!f || !htmlVideo) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                let txt = String(e.target.result || '').replace(/\r\n/g, '\n');
+                if (!txt.trim().startsWith('WEBVTT')) {
+                    txt = 'WEBVTT\n\n' + txt.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+                }
+                const blobUrl = URL.createObjectURL(new Blob([txt], { type: 'text/vtt' }));
+                const tr = document.createElement('track');
+                tr.kind = 'subtitles'; tr.label = f.name; tr.srclang = 'uk'; tr.src = blobUrl;
+                htmlVideo.appendChild(tr);
+                const newIdx = htmlVideo.textTracks.length - 1;
+                const sel = document.getElementById('rm-sub-sel');
+                sel.innerHTML += `<option value="${newIdx}" selected>${escapeHtml(f.name)}</option>`;
+                onRoomSubChange();
+                showToast(`Субтитри «${f.name}» підключено`, 'success');
+            };
+            reader.readAsText(f, 'UTF-8');
+        }
+
+        function applyRemoteSync(p) {
+            suppressEvents(1100);
+            const forceSeek = p.action === 'seek' || p.action === 'resync';
+            if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+                const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+                if (forceSeek || Math.abs(cur - p.positionSeconds) > 1.0) {
+                    ytPlayer.seekTo(p.positionSeconds, true);
+                    lastYtTime = p.positionSeconds;
+                    lastYtStamp = Date.now();
+                }
+                if (p.playbackRate && ytPlayer.setPlaybackRate) ytPlayer.setPlaybackRate(p.playbackRate);
+                if (p.isPlaying) ytPlayer.playVideo();
+                else ytPlayer.pauseVideo();
+                return;
+            }
+            if (htmlVideo) {
+                if (forceSeek || Math.abs(htmlVideo.currentTime - p.positionSeconds) > 1.0) {
+                    htmlVideo.currentTime = p.positionSeconds;
+                }
+                if (p.playbackRate) htmlVideo.playbackRate = p.playbackRate;
+                if (p.isPlaying && htmlVideo.paused) htmlVideo.play().catch(() => {});
+                else if (!p.isPlaying && !htmlVideo.paused) htmlVideo.pause();
+            }
+        }
+
+
+        function toggleRoomMoreMenu(ev) {
+            if (ev) ev.stopPropagation();
+            const menu = document.getElementById('room-more-menu');
+            const hostSec = document.getElementById('rm-menu-host-sec');
+            const ctrlBtn = document.getElementById('btn-ctrl-mode');
+            if (hostSec && ctrlBtn) {
+                hostSec.style.display = ctrlBtn.style.display === 'none' ? 'none' : 'block';
+            }
+            if (menu) menu.classList.toggle('open');
+        }
+        function closeRoomMoreMenu() {
+            const menu = document.getElementById('room-more-menu');
+            if (menu) menu.classList.remove('open');
+        }
+        document.addEventListener('click', (e) => {
+            const wrap = document.getElementById('room-more-wrap');
+            if (wrap && !wrap.contains(e.target)) closeRoomMoreMenu();
+        });
+
+        function manualResync() {
+            if (!conn || !currentRoom) return;
+            conn.invoke('RequestResync', currentRoom.code).catch(() => {});
+            showToast('Синхронізовано з кімнатою', 'success');
+        }
+
+        function toggleHostControlMode() {
+            if (!conn || !currentRoom || !isHost) return;
+            conn.invoke('ToggleControlMode', currentRoom.code, !allowEveryone).catch(() => {});
+        }
+
+        function openVideoModal(mode) {
+            videoModalMode = mode || 'change';
+            document.getElementById('vid-modal-title').textContent = mode === 'queue' ? 'Додати відео в чергу кімнати' : 'Змінити відео для всієї кімнати';
+            document.getElementById('vid-modal-btn').textContent = mode === 'queue' ? '+ Додати в чергу' : 'Запустити для всіх';
+            document.getElementById('chg-vid-bg').classList.add('open');
+        }
+        function openChangeVideoModal() { openVideoModal('change'); }
+        function closeChangeVideoModal() { document.getElementById('chg-vid-bg').classList.remove('open'); }
+
+        async function applyVideoChange() {
+            if (!conn || !currentRoom) return;
+            let src = changeSourceType, mid = null, title = '', url = '';
+            if (src === 'catalog') {
+                mid = parseInt(document.getElementById('ch-cat-sel').value) || null;
+                const m = catalogMedia.find(x => x.id === mid);
+                if (!m) return showToast('Оберіть фільм із каталогу', 'warning');
+                title = m.title;
+                const defTr = (m.audioTracks || []).find(a => a.trackKind === 'VideoDub' && a.isDefault) || (m.audioTracks || []).find(a => a.trackKind === 'VideoDub');
+                url = defTr ? defTr.streamUrl : m.streamUrl;
+            } else {
+                const rawIn = document.getElementById('ch-url').value.trim();
+                const rawTit = document.getElementById('ch-title').value.trim();
+                if (!rawIn) return showToast('Вставте посилання', 'warning');
+                const resolved = await resolveSmartVideoInput(rawIn, rawTit, src);
+                if (!resolved.ok) return;
+                src = resolved.sourceType;
+                url = resolved.resolvedUrl;
+                title = resolved.title;
+            }
+            const hubMethod = videoModalMode === 'queue' ? 'AddToQueue' : 'ChangeVideo';
+            conn.invoke(hubMethod, currentRoom.code, src, mid, title, url).catch(() => {});
+            document.getElementById('ch-url').value = '';
+            document.getElementById('ch-title').value = '';
+            closeChangeVideoModal();
+        }
+
+        // Chat, Participants, Reactions
+        let mobileChatCollapsed = false;
+        let mobileUnreadCount = 0;
+
+        function updateMobileUnreadUI() {
+            const b = document.getElementById('mob-unread-badge');
+            if (!b) return;
+            if (mobileUnreadCount > 0 && mobileChatCollapsed) {
+                b.textContent = mobileUnreadCount > 99 ? '99+' : String(mobileUnreadCount);
+                b.classList.add('show');
+            } else {
+                b.textContent = '';
+                b.classList.remove('show');
+            }
+        }
+
+        function setMobileChatCollapsed(collapsed, persist = true) {
+            mobileChatCollapsed = !!collapsed;
+            const card = document.getElementById('side-card');
+            const btn = document.getElementById('btn-mob-chat-toggle');
+            if (card) card.classList.toggle('mob-collapsed', mobileChatCollapsed);
+            if (btn) {
+                btn.textContent = mobileChatCollapsed ? '▴' : '▾';
+                btn.setAttribute('aria-expanded', String(!mobileChatCollapsed));
+                btn.title = mobileChatCollapsed ? 'Розгорнути панель чату' : 'Згорнути панель чату';
+            }
+            if (!mobileChatCollapsed) mobileUnreadCount = 0;
+            updateMobileUnreadUI();
+            if (persist) {
+                try { localStorage.setItem('terasa_mob_chat_collapsed', mobileChatCollapsed ? '1' : '0'); } catch { }
+            }
+        }
+
+        function toggleMobileChat() {
+            setMobileChatCollapsed(!mobileChatCollapsed, true);
+        }
+
+        function switchSideTab(which) {
+            if (mobileChatCollapsed) setMobileChatCollapsed(false, true);
+            document.getElementById('stab-chat').classList.toggle('active', which === 'chat');
+            document.getElementById('stab-queue').classList.toggle('active', which === 'queue');
+            document.getElementById('stab-moments').classList.toggle('active', which === 'moments');
+            document.getElementById('stab-users').classList.toggle('active', which === 'users');
+            document.getElementById('chat-feed').style.display = which === 'chat' ? 'flex' : 'none';
+            document.getElementById('chat-form').style.display = which === 'chat' ? 'flex' : 'none';
+            document.getElementById('queue-list').style.display = which === 'queue' ? 'block' : 'none';
+            document.getElementById('moments-list').style.display = which === 'moments' ? 'block' : 'none';
+            document.getElementById('part-list').style.display = which === 'users' ? 'block' : 'none';
+        }
+
+        function renderQueue(list) {
+            roomQueue = list || [];
+            document.getElementById('queue-cnt').textContent = roomQueue.length;
+            const nextBtn = document.getElementById('btn-next-queue');
+            if (nextBtn) nextBtn.style.display = (canControlPlayer() && roomQueue.length > 0) ? 'inline-block' : 'none';
+
+            const box = document.getElementById('queue-list');
+            if (!roomQueue.length) {
+                box.innerHTML = `<div style="text-align:center;color:#a1a1aa;font-size:13px;padding:24px 10px;">
+                    Черга порожня.<br>Додайте наступні серії або ролики через «+ У чергу» — вони запускатимуться автоматично.
+                </div>`;
+                return;
+            }
+            const myUidNum = parseInt(uid) || 0;
+            box.innerHTML = roomQueue.map((q, idx) => {
+                const voted = Array.isArray(q.voters) && q.voters.includes(myUidNum);
+                const votes = q.votes || 0;
+                return `
+                <div class="part-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                        <strong style="font-size:13px;">${idx + 1}. ${escapeHtml(q.title)}</strong>
+                        <button type="button" class="vote-btn ${voted ? 'voted' : ''}" onclick="voteQueueItem('${escapeJsArg(q.id)}')" title="Проголосувати за наступне">▲ ${votes}</button>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                        <span style="font-size:11px;color:#a1a1aa;">${escapeHtml(q.addedBy)}</span>
+                        ${canControlPlayer() ? `
+                            <div style="display:flex;gap:6px;">
+                                <button class="d-btn-accent" style="padding:3px 9px;font-size:11.5px;" onclick="playQueueItem('${escapeJsArg(q.id)}')">▶</button>
+                                <button class="d-btn-outline" style="padding:3px 8px;font-size:11.5px;" onclick="removeQueueItem('${escapeJsArg(q.id)}')">×</button>
+                            </div>` : ''}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function voteQueueItem(id) {
+            if (!conn || !currentRoom) return;
+            const myUidNum = parseInt(uid) || 0;
+            const item = roomQueue.find(q => q.id === id);
+            if (item) {
+                item.voters = Array.isArray(item.voters) ? [...item.voters] : [];
+                const idx = item.voters.indexOf(myUidNum);
+                if (idx >= 0) item.voters.splice(idx, 1);
+                else item.voters.push(myUidNum);
+                item.votes = item.voters.length;
+                roomQueue.sort((a, b) => (b.votes || 0) - (a.votes || 0));
+                renderQueue(roomQueue);
+            }
+            conn.invoke('VoteQueueItem', currentRoom.code, id).catch(() => {});
+        }
+        function playQueueItem(id) {
+            if (!conn || !currentRoom) return;
+            conn.invoke('PlayFromQueue', currentRoom.code, id).catch(() => {});
+        }
+        function playNextInQueue() {
+            if (!conn || !currentRoom) return;
+            conn.invoke('PlayNextFromQueue', currentRoom.code).catch(() => {});
+        }
+        function removeQueueItem(id) {
+            if (!conn || !currentRoom) return;
+            conn.invoke('RemoveFromQueue', currentRoom.code, id).catch(() => {});
+        }
+
+        function appendChatMessage(m) {
+            const feed = document.getElementById('chat-feed');
+            const div = document.createElement('div');
+            div.className = 'chat-msg' + (m.isSystem ? ' sys' : '');
+            if (m.isSystem) {
+                div.textContent = `${m.time} • ${m.text}`;
+            } else {
+                div.innerHTML = `<div class="chat-meta"><strong>${escapeHtml(m.sender)}${m.isHost ? ' (Хост)' : ''}${m.senderBadge ? `<span class="chat-badge">${escapeHtml(m.senderBadge)}</span>` : ''}</strong><span>${escapeHtml(m.time)}</span></div><div>${formatChatTextWithTimecodes(m.text)}</div>`;
+            }
+            feed.appendChild(div);
+            feed.scrollTop = feed.scrollHeight;
+            if (mobileChatCollapsed && !m.isSystem && window.innerWidth <= 768) {
+                mobileUnreadCount++;
+                updateMobileUnreadUI();
+            }
+            if (typeof window.syncMessageToPip === "function") window.syncMessageToPip(m);
+        }
+
+
+        let lastTypingSent = 0, typingHideTimer = null;
+        function emitTyping() {
+            if (!conn || !currentRoom) return;
+            const now = Date.now();
+            if (now - lastTypingSent < 2200) return;
+            lastTypingSent = now;
+            conn.invoke('NotifyTyping', currentRoom.code).catch(() => {});
+        }
+        function showTypingHint(name) {
+            const el = document.getElementById('typing-bar');
+            if (!el) return;
+            el.textContent = `${name} друкує...`;
+            clearTimeout(typingHideTimer);
+            typingHideTimer = setTimeout(() => { el.textContent = ''; }, 2600);
+        }
+        function toggleTheaterMode() {
+            const layout = document.querySelector('.room-layout');
+            if (!layout) return;
+            const on = layout.classList.toggle('theater');
+            const btn = document.getElementById('btn-theater');
+            if (btn) btn.textContent = on ? 'Звичайний вид' : 'Широкий екран';
+        }
+        function formatChatTextWithTimecodes(raw) {
+            const safe = escapeHtml(raw);
+            return safe.replace(/\b(\d{1,2}):([0-5]\d)(?::([0-5]\d))?\b/g, (m, a, b, c) => {
+                const secs = c !== undefined ? (+a * 3600 + +b * 60 + +c) : (+a * 60 + +b);
+                return `<button type="button" class="tc-link" onclick="jumpToTimecode(${secs})">${m}</button>`;
+            });
+        }
+        function jumpToTimecode(sec) {
+            if (canControlPlayer() && conn && currentRoom) {
+                if (ytPlayer && typeof ytPlayer.seekTo === 'function') ytPlayer.seekTo(sec, true);
+                else if (htmlVideo) htmlVideo.currentTime = sec;
+                conn.invoke('SyncPlayback', currentRoom.code, 'play', sec, htmlVideo?.playbackRate || 1).catch(() => {});
+                showToast(`Перехід на ${formatTime(sec)}`, 'info');
+            } else {
+                if (ytPlayer && typeof ytPlayer.seekTo === 'function') ytPlayer.seekTo(sec, true);
+                else if (htmlVideo) htmlVideo.currentTime = sec;
+            }
+        }
+
+        function sendChat() {
+            const inp = document.getElementById('chat-input');
+            const txt = inp.value.trim();
+            if (!txt || !conn || !currentRoom) return;
+            conn.invoke('SendChat', currentRoom.code, txt).catch(() => {});
+            inp.value = '';
+        }
+
+        function sendReaction(emoji) {
+            if (!conn || !currentRoom) return;
+            conn.invoke('SendReaction', currentRoom.code, emoji).catch(() => {});
+        }
+
+        function spawnFloatingReaction(emoji) {
+            const layer = document.getElementById('reactions-layer');
+            const el = document.createElement('div');
+            el.className = 'float-react';
+            el.textContent = emoji;
+            el.style.right = (8 + Math.random() * 70) + 'px';
+            layer.appendChild(el);
+            setTimeout(() => el.remove(), 2400);
+        }
+
+        function renderParticipants(list) {
+            roomParticipants = list || [];
+            document.getElementById('part-cnt').textContent = roomParticipants.length;
+            const myConnId = conn?.connectionId || '';
+
+            document.getElementById('part-list').innerHTML = roomParticipants.map(p => {
+                const isMe = p.connectionId === myConnId;
+                const peerVol = (typeof getPeerVolume === 'function' ? getPeerVolume(p.connectionId) : (voicePeers[p.connectionId]?.volume ?? 1));
+                const peerVolPct = Math.round(peerVol * 100);
+                const showVol = inVoice && p.inVoice && !isMe;
+                return `
+                <div class="part-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                        <span>${escapeHtml(p.username)}${isMe ? ' (Ви)' : ''}${p.badge ? `<span class="chat-badge">${escapeHtml(p.badge)}</span>` : ''}</span>
+                        <div style="display:flex;gap:5px;align-items:center;">
+                            ${p.inVoice ? `<span class="pill ${p.isMuted ? 'pill-red' : 'pill-green'}">${p.isMuted ? '🔇' : '🎙'}</span>` : ''}
+                            ${p.isHost ? '<span class="pill pill-amber">Хост</span>' : '<span class="pill pill-gray">Глядач</span>'}
+                        </div>
+                    </div>
+                    ${showVol ? `
+                        <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#a1a1aa;">
+                            <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:12px;line-height:1.2;" title="Тихіше (-15%)" onclick="nudgePeerVolume('${escapeJsArg(p.connectionId)}', -0.15)">−</button>
+                            <input id="pvol-rng-${escapeHtml(p.connectionId)}" type="range" min="0" max="2" step="0.05" value="${peerVol}" style="flex:1;accent-color:#22c55e;" oninput="setPeerVolume('${escapeJsArg(p.connectionId)}', +this.value)">
+                            <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:12px;line-height:1.2;" title="Гучніше (+15%)" onclick="nudgePeerVolume('${escapeJsArg(p.connectionId)}', 0.15)">+</button>
+                            <span id="pvol-lbl-${escapeHtml(p.connectionId)}" style="min-width:36px;text-align:right;font-weight:700;color:${peerVol > 1 ? '#fbbf24' : '#e4e4e7'};">${peerVolPct}%</span>
+                        </div>` : ''}
+                </div>`;
+            }).join('');
+
+            renderVoiceChips();
+        }
+
+        function renderVoiceChips() {
+            const wrap = document.getElementById('voice-peers');
+            if (!wrap) return;
+            const voiceList = roomParticipants.filter(p => p.inVoice);
+            if (!voiceList.length) {
+                wrap.innerHTML = '<span style="font-size:12px;color:#a1a1aa;">У голосовому чаті нікого немає</span>';
+                return;
+            }
+            const myConnId = conn?.connectionId || '';
+            wrap.innerHTML = voiceList.map(p => {
+                const isMe = p.connectionId === myConnId;
+                const speaking = isMe ? (window._localSpeaking && !voiceMuted) : !!voicePeers[p.connectionId]?.speaking;
+                const cls = 'voice-chip' + (p.isMuted ? ' muted' : '') + (speaking ? ' speaking' : '');
+                return `<span class="${cls}" data-vconn="${escapeHtml(p.connectionId)}">
+                    <span class="voice-dot"></span>
+                    <span>${escapeHtml(p.username)}</span>
+                    ${p.isMuted ? '<span>🔇</span>' : ''}
+                </span>`;
+            }).join('');
+        }
+
+        // WebRTC Voice Chat module moved to wwwroot/js/watch-voice.js
+
+        function copyInviteLink() {
+            if (!currentRoom) return;
+            const link = `${location.origin}/watch.html?room=${currentRoom.code}`;
+            navigator.clipboard?.writeText(link);
+            showToast(`Посилання скопійовано! Код: ${currentRoom.code}`, 'success');
+        }
+
+        async function leaveRoom() {
+            if (typeof window.closeDocumentPiP === "function") window.closeDocumentPiP();
+            if (typeof window.stopDriftHeartbeat === "function") window.stopDriftHeartbeat();
+            if (typeof window.clearAllRemoteCursors === "function") window.clearAllRemoteCursors();
+            if (typeof window.renderRoomPoll === "function") window.renderRoomPoll(null);
+            await leaveVoiceChat(true);
+            destroyPlayers();
+            if (conn) { try { await conn.stop(); } catch { } conn = null; }
+            currentRoom = null;
+            history.replaceState(null, '', 'watch.html');
+            document.getElementById('room-view').style.display = 'none';
+            document.getElementById('lobby-view').style.display = 'block';
+            loadPublicRooms();
+        }
+
+        // ============================================================
+        // Auto-Ducking, Movie Tinder, Moments & Summary module moved to wwwroot/js/watch-features.js
+    </script>
+    <script src="js/watch-voice.js"></script>
+    <script src="js/watch-features.js"></script>
+    <script src="js/watch-cursors.js"></script>
+</body>
+</html>

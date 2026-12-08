@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terasa — Моди для ігор</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: #f1f3f5; }
+        .mods-hero {
+            background: #1e242b;
+            color: #f3f4f6;
+            border-radius: 12px;
+            padding: 24px 26px;
+            margin-bottom: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+        .mods-hero h1 { margin: 0 0 4px 0; font-size: 24px; color: #fff; }
+        .mods-hero p { margin: 0; font-size: 13.5px; color: #9ca3af; max-width: 600px; }
+
+        .mods-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
+        .mods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+        .mod-card {
+            background: #fff; border: 1px solid #dce0e5; border-radius: 10px;
+            overflow: hidden; display: flex; flex-direction: column;
+        }
+        .mod-cover {
+            height: 145px; background: #272f38; position: relative;
+            display: flex; align-items: flex-end; justify-content: space-between;
+            padding: 10px 12px; overflow: hidden;
+        }
+        .mod-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
+        .mod-cover .game-chip {
+            position: relative; z-index: 2; background: rgba(20,24,30,0.86); color: #fff;
+            font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 5px;
+        }
+        .mod-body { padding: 15px; display: flex; flex-direction: column; flex: 1; gap: 7px; }
+        .scan-tag {
+            display: inline-flex; align-items: center; gap: 4px;
+            font-size: 11.5px; font-weight: 600; color: #166534; background: #dcfce7;
+            padding: 2px 8px; border-radius: 99px;
+        }
+        .sha-box {
+            font-family: Consolas, monospace; font-size: 11px; background: #f3f4f6;
+            border: 1px solid #e5e7eb; padding: 6px 8px; border-radius: 6px;
+            word-break: break-all; color: #4b5563;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <section class="mods-hero">
+            <div>
+                <h1>Моди для ігор</h1>
+                <p>Каталог модифікацій</p>
+            </div>
+            <button class="btn btn-primary" onclick="openUploadModal()">+ Викласти свій мод</button>
+        </section>
+
+        <div class="mods-filters">
+            <input type="text" id="mq" class="input" style="flex:1;min-width:200px;margin:0;" placeholder="Пошук мода, гри або автора..." oninput="debLoad()">
+            <select id="mgame" class="input" style="width:190px;margin:0;" onchange="loadMods()">
+                <option value="all">Усі ігри</option>
+                <option value="Project Zomboid">Project Zomboid</option>
+                <option value="Hearts of Iron IV">Hearts of Iron IV</option>
+                <option value="Minecraft">Minecraft</option>
+                <option value="Stormworks">Stormworks</option>
+                <option value="Workers & Resources">Workers & Resources</option>
+                <option value="No Man's Sky">No Man's Sky</option>
+                <option value="Medieval Dynasty">Medieval Dynasty</option>
+                <option value="Інша гра">Інша гра</option>
+            </select>
+            <select id="mcat" class="input" style="width:155px;margin:0;" onchange="loadMods()">
+                <option value="all">Усі категорії</option>
+                <option value="Геймплей">Геймплей</option>
+                <option value="Графіка">Графіка</option>
+                <option value="Транспорт">Транспорт</option>
+                <option value="Карти">Карти</option>
+                <option value="Інтерфейс">Інтерфейс</option>
+                <option value="Збірка">Збірка</option>
+            </select>
+            <select id="mprice" class="input" style="width:150px;margin:0;" onchange="loadMods()">
+                <option value="all">Будь-яка ціна</option>
+                <option value="free">Безкоштовні</option>
+                <option value="paid">Платні</option>
+            </select>
+        </div>
+
+        <section id="mods-grid" class="mods-grid"></section>
+    </main>
+
+    <!-- UPLOAD MODAL -->
+    <div id="upload-bg" class="modal-bg" onclick="if(event.target===this) closeUploadModal()">
+        <div class="modal-panel" style="width:min(540px,100%);">
+            <div class="modal-top">
+                <h3>Опублікувати мод</h3>
+                <button class="btn btn-outline btn-sm" onclick="closeUploadModal()">Закрити</button>
+            </div>
+            <form id="mod-form" onsubmit="event.preventDefault(); submitMod();">
+                <label class="label">Назва мода</label>
+                <input type="text" id="um-title" class="input" placeholder="Наприклад: UA Vehicles Pack" required>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div>
+                        <label class="label">Гра</label>
+                        <select id="um-game" class="input">
+                            <option>Project Zomboid</option><option>Hearts of Iron IV</option><option>Minecraft</option>
+                            <option>Stormworks</option><option>Workers & Resources</option><option>No Man's Sky</option>
+                            <option>Medieval Dynasty</option><option>Інша гра</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="label">Категорія</label>
+                        <select id="um-cat" class="input">
+                            <option>Геймплей</option><option>Графіка</option><option>Транспорт</option>
+                            <option>Карти</option><option>Інтерфейс</option><option>Збірка</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                    <div><label class="label">Версія мода</label><input type="text" id="um-mver" class="input" value="1.0"></div>
+                    <div><label class="label">Версія гри</label><input type="text" id="um-gver" class="input" value="Актуальна"></div>
+                    <div><label class="label">Ціна (грн, 0 = безк.)</label><input type="number" id="um-price" class="input" value="0" min="0" max="50000"></div>
+                </div>
+
+                <label class="label">Опис мода</label>
+                <input type="text" id="um-desc" class="input" placeholder="Що додає або змінює мод..." required>
+                <label class="label">Інструкція встановлення</label>
+                <input type="text" id="um-guide" class="input" placeholder="Наприклад: розпакувати архів у папку mods/">
+                <label class="label">Файл мода (.zip, .7z, .rar, .pak, .mod, .mcpack — до 50 МБ)</label>
+                <input type="file" id="um-file" class="input" accept=".zip,.7z,.rar,.pak,.mod,.vpk,.scs,.mcpack,.mcaddon,.json,.txt" required>
+                <label class="label">Обкладинка / скріншот (необов'язково)</label>
+                <input type="file" id="um-cover" class="input" accept="image/*">
+
+                <div id="scan-status-line" style="display:none;padding:10px 12px;border-radius:8px;font-size:13px;font-weight:600;margin-bottom:10px;"></div>
+                <button id="um-submit" type="submit" class="btn btn-dark btn-full" style="padding:10px;">Перевірити антивірусом і опублікувати</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="detail-bg" class="modal-bg" onclick="if(event.target===this) closeDetail()">
+        <div class="modal-panel" style="width:min(580px,100%);" id="detail-body"></div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        const uid = requireAuth();
+        let mods = [], tmr = null;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!uid) return;
+            await syncSessionAccess();
+            const qInit = new URLSearchParams(location.search).get('q');
+            if (qInit) { const inp = document.getElementById('mq'); if (inp) inp.value = qInit; }
+            loadMods();
+        });
+
+        function debLoad() { clearTimeout(tmr); tmr = setTimeout(loadMods, 200); }
+
+        async function loadMods() {
+            const mg = document.getElementById("mods-grid");
+            if (mg && !mods.length) mg.innerHTML = typeof renderSkeletonCards === 'function' ? renderSkeletonCards(6, false) : '';
+            const qs = new URLSearchParams({ userId: uid });
+            const q = document.getElementById('mq').value.trim();
+            const g = document.getElementById('mgame').value;
+            const c = document.getElementById('mcat').value;
+            const p = document.getElementById('mprice').value;
+            if (q) qs.set('search', q);
+            if (g !== 'all') qs.set('game', g);
+            if (c !== 'all') qs.set('category', c);
+            if (p !== 'all') qs.set('priceFilter', p);
+            mods = await (await apiFetch(`/api/mods?${qs}`)).json();
+            renderMods();
+        }
+
+        function renderMods() {
+            const grid = document.getElementById('mods-grid');
+            if (!mods.length) {
+                grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:42px;color:var(--muted);">Модів за цим фільтром поки немає.</div>';
+                return;
+            }
+            grid.innerHTML = mods.map(m => {
+                const isFree = m.price <= 0;
+                return `
+                    <article class="mod-card">
+                        <div class="mod-cover" style="cursor:pointer;" onclick="openDetail(${m.id})">
+                            ${m.coverUrl ? `<img src="${escapeHtml(m.coverUrl)}" alt="">` : ''}
+                            <span class="game-chip">${escapeHtml(m.gameName)}</span>
+                            <span class="game-chip" style="background:${isFree ? '#166534' : '#a64b2a'};">${isFree ? 'Безкоштовно' : formatPrice(m.price)}</span>
+                        </div>
+                        <div class="mod-body">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                                <span class="pill ${m.isOfficial ? 'pill-amber' : 'pill-gray'}">${m.isOfficial ? 'Від команди сайту' : 'Автор: ' + escapeHtml(m.authorName)}</span>
+                                <span class="scan-tag" title="${escapeHtml(m.scanDetails)}">✓ Антивірус ОК</span>
+                            </div>
+                            <h3 style="margin:2px 0;font-size:16px;cursor:pointer;" onclick="openDetail(${m.id})">${escapeHtml(m.title)}</h3>
+                            <div style="font-size:12px;color:var(--muted);">${escapeHtml(m.category)} • v${escapeHtml(m.modVersion)} • ${formatBytes(m.fileSizeBytes)} • ${m.downloadsCount} зав.${m.reviewsCount > 0 ? ` • ★ ${m.avgRating} (${m.reviewsCount})` : ""}</div>
+                            <p style="margin:2px 0 8px 0;font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(m.description)}</p>
+                            <div style="margin-top:auto;display:flex;gap:6px;">
+                                ${m.isOwned
+                                    ? `<button class="btn btn-dark btn-sm" style="flex:1;" onclick="downloadMod(${m.id})">Завантажити</button>`
+                                    : `<button class="btn btn-primary btn-sm" style="flex:1;" onclick="buyMod(${m.id}, ${m.price})">Придбати (${formatPrice(m.price)})</button>`}
+                                <button class="btn btn-outline btn-sm" onclick="openDetail(${m.id})">Деталі</button>
+                            </div>
+                        </div>
+                    </article>`;
+            }).join('');
+        }
+
+        function openDetail(id) {
+            const m = mods.find(x => x.id === id); if (!m) return;
+            const canDel = AppState.isAdmin() || String(m.authorUserId) === String(uid);
+            document.getElementById('detail-body').innerHTML = `
+                <div class="modal-top"><h3>${escapeHtml(m.title)}</h3><button class="btn btn-outline btn-sm" onclick="closeDetail()">Закрити</button></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+                    <span class="pill pill-gray">${escapeHtml(m.gameName)}</span>
+                    <span class="pill pill-gray">${escapeHtml(m.category)}</span>
+                    <span class="pill pill-gray">v${escapeHtml(m.modVersion)} (гра: ${escapeHtml(m.gameVersion)})</span>
+                    <span class="scan-tag">✓ ${escapeHtml(m.scanStatus)}</span>
+                </div>
+                <p style="margin:0 0 12px 0;">${escapeHtml(m.description)}</p>
+                ${m.installGuide ? `<div style="padding:10px 12px;background:#f6f5f2;border-radius:8px;margin-bottom:12px;font-size:13px;"><strong>Встановлення:</strong><br>${escapeHtml(m.installGuide)}</div>` : ''}
+                <div style="margin-bottom:14px;">
+                    <div style="font-size:12px;font-weight:600;color:var(--green);margin-bottom:4px;">Антивірусна перевірка</div>
+                    <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">${escapeHtml(m.scanDetails)}</div>
+                    ${m.fileSha256 ? `<div class="sha-box">SHA-256: ${escapeHtml(m.fileSha256)}</div>` : ''}
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    ${m.isOwned
+                        ? `<button class="btn btn-dark" style="flex:1;" onclick="downloadMod(${m.id})">Завантажити (${escapeHtml(m.fileName || 'архів')})</button>`
+                        : `<button class="btn btn-primary" style="flex:1;" onclick="buyMod(${m.id}, ${m.price})">Придбати за ${formatPrice(m.price)}</button>`}
+                    ${canDel ? `<button class="btn btn-danger" onclick="deleteMod(${m.id})">Видалити</button>` : ''}
+                </div>
+                <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+                    <strong style="font-size:14px;display:block;margin-bottom:8px;">Коментарі та оцінки (<span id="mr-cnt">0</span>)</strong>
+                    <div style="display:grid;grid-template-columns:110px 1fr auto;gap:6px;margin-bottom:10px;">
+                        <select id="mr-rate" class="input" style="margin:0;">
+                            <option value="5">★ 5</option><option value="4">★ 4</option><option value="3">★ 3</option><option value="2">★ 2</option><option value="1">★ 1</option>
+                        </select>
+                        <input type="text" id="mr-txt" class="input" style="margin:0;" placeholder="Ваш відгук про мод...">
+                        <button class="btn btn-dark btn-sm" onclick="postModReview(${m.id})">Додати</button>
+                    </div>
+                    <div id="mr-list" style="max-height:190px;overflow-y:auto;font-size:13px;">Завантаження...</div>
+                </div>`;
+            document.getElementById('detail-bg').classList.add('open');
+            loadModReviews(m.id);
+        }
+
+        async function loadModReviews(modId) {
+            const list = await (await fetch(`/api/mods/${modId}/reviews`)).json();
+            const cnt = document.getElementById('mr-cnt'); if (cnt) cnt.textContent = list.length;
+            const box = document.getElementById('mr-list');
+            if (!box) return;
+            box.innerHTML = list.map(r => `
+                <div style="padding:8px 0;border-bottom:1px solid #eceef1;">
+                    <div style="display:flex;justify-content:space-between;font-size:12.5px;">
+                        <strong>${escapeHtml(r.authorName)}</strong>
+                        <span style="color:var(--amber);font-weight:700;">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                    </div>
+                    <div style="margin-top:3px;">${escapeHtml(r.comment)}</div>
+                </div>`).join('') || '<div style="color:var(--muted);">Коментарів поки немає.</div>';
+        }
+
+        async function postModReview(modId) {
+            const comment = document.getElementById('mr-txt').value.trim();
+            const rating = parseInt(document.getElementById('mr-rate').value) || 5;
+            if (!comment) return showToast('Введіть текст коментаря', 'warning');
+            const res = await apiFetch(`/api/mods/${modId}/reviews`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ rating, comment })
+            });
+            const d = await res.json();
+            if (res.ok) { document.getElementById('mr-txt').value = ''; showToast(d.message, 'success'); loadModReviews(modId); loadMods(); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+        function closeDetail() { document.getElementById('detail-bg').classList.remove('open'); }
+
+        async function buyMod(id, price) {
+            if (!confirm(`Придбати доступ до мода за ${formatPrice(price)}?`)) return;
+            const res = await apiFetch(`/api/mods/${id}/buy`, { method: 'POST' });
+            const d = await res.json();
+            if (res.ok) { showToast(d.message, 'success'); closeDetail(); loadMods(); }
+            else showToast(d.message || 'Помилка', 'error');
+        }
+
+        async function downloadMod(id) {
+            const res = await fetch(`/api/mods/${id}/download?userId=${uid}`);
+            if (!res.ok) { const d = await res.json().catch(() => ({})); return showToast(d.message || 'Помилка', 'warning'); }
+            const blob = await res.blob();
+            const m = mods.find(x => x.id === id);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = m?.fileName || `mod_${id}.zip`; a.click();
+            URL.revokeObjectURL(url);
+            loadMods();
+        }
+
+        async function deleteMod(id) {
+            if (!confirm('Видалити мод назавжди?')) return;
+            const res = await apiFetch(`/api/mods/${id}`, { method: 'DELETE' });
+            if (res.ok) { showToast('Мод видалено', 'info'); closeDetail(); loadMods(); }
+        }
+
+        function openUploadModal() { document.getElementById('scan-status-line').style.display = 'none'; document.getElementById('upload-bg').classList.add('open'); }
+        function closeUploadModal() { document.getElementById('upload-bg').classList.remove('open'); }
+
+        async function submitMod() {
+            const file = document.getElementById('um-file').files[0];
+            if (!file) return showToast('Оберіть файл мода', 'warning');
+            const fd = new FormData();
+            fd.append('title', document.getElementById('um-title').value.trim());
+            fd.append('gameName', document.getElementById('um-game').value);
+            fd.append('category', document.getElementById('um-cat').value);
+            fd.append('modVersion', document.getElementById('um-mver').value.trim());
+            fd.append('gameVersion', document.getElementById('um-gver').value.trim());
+            fd.append('price', document.getElementById('um-price').value || '0');
+            fd.append('description', document.getElementById('um-desc').value.trim());
+            fd.append('installGuide', document.getElementById('um-guide').value.trim());
+            fd.append('modFile', file);
+            const cov = document.getElementById('um-cover').files[0];
+            if (cov) fd.append('coverFile', cov);
+
+            const st = document.getElementById('scan-status-line');
+            const btn = document.getElementById('um-submit');
+            st.style.display = 'block'; st.style.background = '#fef3c7'; st.style.color = '#78350f';
+            st.textContent = 'Перевіряємо архів антивірусом (сигнатури, Zip-захист, SHA-256)...';
+            btn.disabled = true;
+
+            try {
+                const res = await apiFetch('/api/mods/upload', { method: 'POST', body: fd });
+                const d = await res.json();
+                if (res.ok) {
+                    st.style.background = '#dcfce7'; st.style.color = '#166534'; st.textContent = d.message;
+                    showToast(d.message, 'success'); document.getElementById('mod-form').reset();
+                    setTimeout(() => { closeUploadModal(); loadMods(); }, 800);
+                } else {
+                    st.style.background = '#fee2e2'; st.style.color = '#991b1b'; st.textContent = d.message || 'Заблоковано';
+                    showToast(d.message || 'Файл відхилено', 'error');
+                }
+            } catch {
+                st.style.background = '#fee2e2'; st.style.color = '#991b1b'; st.textContent = 'Помилка сервера';
+            } finally { btn.disabled = false; }
+        }
+    </script>
+</body>
+</html>
