@@ -1,7 +1,7 @@
 services:
   terasa:
     build:
-      context: ./WebApplication1
+      context: .
       dockerfile: Dockerfile
     ports:
       - "8080:8080"
