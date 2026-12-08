@@ -55,7 +55,13 @@
 
     <script src="app.js"></script>
     <script>
-        if (localStorage.getItem('myUserId')) const nextUrl = new URLSearchParams(location.search).get('next'); location.href = (nextUrl && /^[a-z0-9_\-\.\?=&%]+$/i.test(nextUrl)) ? nextUrl : 'menu.html';
+        function getPostAuthRedirect() {
+            const nextUrl = new URLSearchParams(location.search).get('next');
+            return (nextUrl && /^[a-z0-9_\-\.\?=&%]+$/i.test(nextUrl)) ? nextUrl : 'menu.html';
+        }
+        if (localStorage.getItem('myUserId')) {
+            location.replace(getPostAuthRedirect());
+        }
         loadFeatureFlags().then(f => {
             if (!isFeatureEnabled(f, 'Registration')) {
                 const upBtn = document.getElementById('t-up');
@@ -92,7 +98,7 @@
             localStorage.setItem('myIsOwner', String(!!d.isOwner));
             localStorage.setItem('myCanAccessAdmin', String(!!d.canAccessAdmin));
             localStorage.setItem('myCanAccessBuilder3D', String(!!d.canAccessBuilder3D));
-            const nextUrl = new URLSearchParams(location.search).get('next'); location.href = (nextUrl && /^[a-z0-9_\-\.\?=&%]+$/i.test(nextUrl)) ? nextUrl : 'menu.html';
+            location.href = getPostAuthRedirect();
         }
 
         async function doLogin() {

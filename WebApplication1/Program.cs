@@ -435,6 +435,7 @@ app.MapGet("/api/features", async (AppDbContext db, FeatureFlagService features)
     return Results.Ok(all);
 });
 
+app.MapGet("/", () => Results.Redirect("/menu.html"));
 app.MapControllers();
 app.MapHub<WatchPartyHub>("/hubs/watchparty");
 app.Run();
