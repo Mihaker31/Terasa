@@ -393,7 +393,7 @@ namespace WebApplication1.Controllers
                 return StatusCode(403, new { message = "Резервна копія бази доступна лише власнику (Owner)" });
 
             string confirmPass = Request.Headers["X-Confirm-Password"].FirstOrDefault() ?? string.Empty;
-            if (string.IsNullOrEmpty(confirmPass) || !_passwords.VerifyPassword(confirmPass, owner.PasswordHash))
+            if (string.IsNullOrEmpty(confirmPass) || !_passwords.VerifyPassword(confirmPass, owner.PasswordHash, out _))
                 return StatusCode(403, new { message = "Невірний пароль підтвердження для завантаження бази" });
 
             if (!System.IO.File.Exists(_storage.DbPath))
@@ -440,7 +440,7 @@ namespace WebApplication1.Controllers
             int mediaCount = await _context.MediaItems.CountAsync();
             int modsCount = await _context.GameMods.CountAsync();
             int pendingMods = await _context.GameMods.CountAsync(m => !m.IsApproved);
-            int activeRooms = _watchStore.ListPublicRooms().Count;
+            int activeRooms = _watchStore.ListPublicRooms().Count();
             return Ok(new { usersCount, bannedCount, mediaCount, modsCount, pendingMods, activeRooms });
         }
 
