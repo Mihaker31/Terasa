@@ -578,14 +578,14 @@
                 <div class="room-top-meta">
                     <strong id="rm-name" style="font-size:16px;">Кімната</strong>
                     <button type="button" id="rm-code" class="code-badge" onclick="copyInviteLink()" title="Натисніть, щоб скопіювати посилання-запрошення">------</button>
-                    <span id="rm-sync-badge" style="font-size:12px;color:#4ade80;font-weight:600;">● Підключено</span>
+                    <span id="rm-sync-badge" style="font-size:12px;color:#4ade80;font-weight:600;">● Синхронізовано</span>
                 </div>
 
                 <div class="room-top-actions">
                     <button type="button" class="d-btn-outline" onclick="copyInviteLink()" title="Скопіювати посилання на кімнату">🔗 Запросити</button>
                     <button type="button" id="btn-change-vid" class="d-btn-outline" onclick="openVideoModal('change')" title="Змінити поточне відео">🎬 Відео</button>
                     <button type="button" class="d-btn-outline" onclick="manualResync()" title="Примусово синхронізувати таймкод">🔄 Синхрон.</button>
-                    <button type="button" id="btn-pointer-mode" class="d-btn-outline" onclick="togglePointerMode()" title="Вказівник і лазерне малювання поверх відео (клавіша P або затисніть Shift)">🎯 Вказівник / Малювати</button>
+
                     <div id="laser-tools" class="laser-tools" aria-label="Колір лазера та очищення">
                         <span id="laser-swatches" style="display:inline-flex;align-items:center;gap:4px;">
                             <button type="button" class="laser-swatch" data-color="#f43f5e" style="background:#f43f5e;" title="Рожевий" onclick="setLaserColor('#f43f5e')"></button>
@@ -599,12 +599,11 @@
                     </div>
 
                     <div class="room-more-wrap" id="room-more-wrap">
-                        <button type="button" id="btn-room-more" class="d-btn-outline" onclick="toggleRoomMoreMenu(event)">⋯ Ще</button>
+                        <button type="button" id="btn-room-more" class="d-btn-outline" onclick="toggleRoomMoreMenu(event)">✨ Додатково</button>
                         <div class="room-more-menu" id="room-more-menu">
-                            <div class="rm-menu-sec">Екран і курсори</div>
+                            <div class="rm-menu-sec">Екран</div>
                             <button type="button" id="btn-theater" class="rm-menu-item" onclick="toggleTheaterMode(); closeRoomMoreMenu();">🖥️ Широкий екран</button>
                             <button type="button" id="btn-doc-pip" class="rm-menu-item" onclick="toggleDocumentPiP(); closeRoomMoreMenu();">🪟 Міні-вікно</button>
-                            <button type="button" id="btn-cursors" class="rm-menu-item" onclick="toggleCursorsVisibility()">🖱 Курсори: ВКЛ</button>
 
                             <div class="rm-menu-sec">Інтерактив і черга</div>
                             <button type="button" class="rm-menu-item" onclick="openPollModal(); closeRoomMoreMenu();">📊 Опитування</button>
@@ -612,11 +611,16 @@
                             <button type="button" id="btn-add-queue" class="rm-menu-item" onclick="openVideoModal('queue'); closeRoomMoreMenu();">➕ Додати в чергу</button>
                             <button type="button" id="btn-next-queue" class="rm-menu-item" style="display:none;" onclick="playNextInQueue(); closeRoomMoreMenu();">⏭ Наступне відео</button>
 
+                            <div class="rm-menu-sec">Розширені можливості</div>
+                            <button type="button" id="btn-pointer-mode" class="rm-menu-item" onclick="togglePointerMode(); closeRoomMoreMenu();" title="Клавіша P або затисніть Shift">🎯 Вказівник / Малювати</button>
+                            <button type="button" id="btn-cursors" class="rm-menu-item" onclick="toggleCursorsVisibility()">🖱 Курсори: ВКЛ</button>
+
                             <div class="rm-menu-sec" id="rm-menu-host-sec" style="display:none;">Керування кімнатою</div>
                             <button type="button" id="btn-ctrl-mode" class="rm-menu-item" style="display:none;" onclick="toggleHostControlMode(); closeRoomMoreMenu();">Керує: Тільки хост</button>
                         </div>
                     </div>
 
+                    <button type="button" class="d-btn-outline" onclick="openWatchHelpModal()" title="Допомога, гарячі клавіші та правила">❓</button>
                     <button type="button" class="d-btn-accent" onclick="leaveRoom()">Вийти</button>
                 </div>
             </div>
@@ -851,6 +855,33 @@
         </div>
     </div>
 
+
+    <!-- WATCH HELP & RULES MODAL -->
+    <div id="watch-help-bg" class="modal-bg" onclick="if(event.target===this) closeWatchHelpModal()">
+        <div class="modal-panel" style="width:min(480px,100%);background:#16161c;border-color:#2c2c38;color:#f4f4f5;">
+            <div class="modal-top" style="border-bottom-color:#262632;">
+                <h3 style="margin:0;">❓ Допомога та правила кімнат</h3>
+                <button class="d-btn-outline" onclick="closeWatchHelpModal()">Закрити</button>
+            </div>
+            <div style="font-size:13px;line-height:1.55;color:#d4d4d8;">
+                <p style="margin-top:0;color:#a1a1aa;"><strong>Гарячі клавіші в кімнаті:</strong></p>
+                <ul style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;">
+                    <li><code>Space</code> / <code>K</code> — пауза або відтворення</li>
+                    <li><code>←</code> / <code>→</code> — перемотка на 5 секунд із синхронізацією</li>
+                    <li><code>P</code> або утримання <code>Shift</code> — вказівник і лазерне малювання поверх YouTube</li>
+                    <li><code>X</code> — очистити малюнок для всіх · <code>C</code> — сховати/показати курсори</li>
+                    <li><code>M</code> — мікрофон у голосі · <code>F</code> — широкий екран</li>
+                </ul>
+                <p style="margin:10px 0 6px;color:#a1a1aa;"><strong>Приватність і правила:</strong></p>
+                <ul style="margin:0;padding-left:18px;display:grid;gap:4px;">
+                    <li>Голосовий чат працює напряму (WebRTC P2P) і не записується на сервер.</li>
+                    <li>Для закритих вечорів обирайте приватну кімнату або встановлюйте пароль.</li>
+                    <li>У публічних кімнатах заборонено образливу поведінку та небажаний контент.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <script src="app.js"></script>
     <script>
         // @ts-nocheck
@@ -1032,6 +1063,7 @@
             const roomCode = urlParams.get('room');
             const autoMediaId = urlParams.get('mediaId');
 
+            if (location.hash === "#help") openWatchHelpModal();
             if (roomCode) {
                 await enterRoom(roomCode.toUpperCase(), '');
             } else if (autoMediaId) {
@@ -1312,13 +1344,14 @@
             });
 
             conn.onreconnecting(() => {
-                const b = document.getElementById('rm-sync-badge');
-                b.textContent = '● Перепідключення...'; b.style.color = '#fbbf24';
+                setRoomStatus('reconnecting');
             });
             conn.onreconnected(() => {
-                const b = document.getElementById('rm-sync-badge');
-                b.textContent = '● Підключено'; b.style.color = '#4ade80';
+                setRoomStatus('loading', '⏳ Відновлюємо синхронізацію...');
                 conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), password || '');
+            });
+            conn.onclose(() => {
+                if (currentRoom) setRoomStatus('closed');
             });
 
             try {
@@ -1595,6 +1628,31 @@
             const wrap = document.getElementById('room-more-wrap');
             if (wrap && !wrap.contains(e.target)) closeRoomMoreMenu();
         });
+
+
+        function openWatchHelpModal() {
+            const bg = document.getElementById('watch-help-bg');
+            if (bg) bg.classList.add('open');
+        }
+        function closeWatchHelpModal() {
+            const bg = document.getElementById('watch-help-bg');
+            if (bg) bg.classList.remove('open');
+        }
+        function setRoomStatus(state, customText) {
+            const b = document.getElementById('rm-sync-badge');
+            if (!b) return;
+            const map = {
+                loading:      { txt: '⏳ Відео завантажується...', color: '#fbbf24' },
+                waiting:      { txt: '⏳ Кімнату створено — очікуємо учасників', color: '#38bdf8' },
+                synced:       { txt: '● Синхронізовано', color: '#4ade80' },
+                reconnecting: { txt: '⚠️ Втрачено з\'єднання — відновлюємо синхронізацію...', color: '#fbbf24' },
+                closed:       { txt: '❌ З\'єднання перервано', color: '#f87171' },
+                ended:        { txt: 'Кімнату завершено', color: '#a1a1aa' }
+            };
+            const s = map[state] || map.synced;
+            b.textContent = customText || s.txt;
+            b.style.color = s.color;
+        }
 
         function manualResync() {
             if (!conn || !currentRoom) return;

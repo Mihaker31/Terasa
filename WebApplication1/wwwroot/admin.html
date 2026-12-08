@@ -68,12 +68,10 @@
 <body>
     <main id="adm-root" class="container">
         <section class="kpis">
-            <div class="kpi"><strong id="k-p">—</strong><span>Тортів на вітрині</span></div>
-            <div class="kpi"><strong id="k-ph">—</strong><span>Фото готових робіт</span></div>
-            <div class="kpi"><strong id="k-3d">—</strong><span>3D-макетів</span></div>
-            <div class="kpi"><strong id="k-o">—</strong><span>Замовлень</span></div>
-            <div class="kpi"><strong id="k-r">—</strong><span>Виручка</span></div>
+            <div class="kpi"><strong id="k-u">—</strong><span>Користувачів</span></div>
+            <div class="kpi"><strong id="k-rm">—</strong><span>Активних кімнат</span></div>
             <div class="kpi"><strong id="k-m">—</strong><span>Фільмів у базі</span></div>
+            <div class="kpi"><strong id="k-md">—</strong><span>Модів у каталозі</span></div>
         </section>
 
         <div class="adm-layout">
@@ -83,7 +81,8 @@
                 <button onclick="tab('mods', this)">Моди ігор</button>
                 <button onclick="tab('security', this)">Безпека, DDoS і Антивірус</button>
                 <button onclick="tab('telegram', this)">Telegram-сповіщення</button>
-                <button onclick="location.href='settings.html'">⚙ Налаштування сайту →</button>
+                <button onclick="location.href='tasks.html'">📋 План розвитку →</button>
+                <button onclick="location.href='settings.html'">⚙ Налаштування сервера →</button>
             </aside>
 
             <div>
@@ -94,23 +93,22 @@
                         
                         <div class="two">
                             <div><label class="label">Email або телефон (+380XXXXXXXXX)</label><input type="text" id="r-id" class="input" placeholder="mail@gmail.com або +380991234567"></div>
-                            <div><label class="label">Примітка (хто це)</label><input type="text" id="r-note" class="input" placeholder="Наприклад: Мама (кондитер)"></div>
+                            <div><label class="label">Примітка (хто це)</label><input type="text" id="r-note" class="input" placeholder="Наприклад: Модератор кімнат"></div>
                         </div>
                         <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;font-weight:600;">
                             <label><input type="checkbox" id="r-admin"> Дозволити Адмінку</label>
-                            <label id="r-3d-wrap" style="display:none;color:var(--accent);"><input type="checkbox" id="r-3d"> Кондитер (доступ до 3D Студії)</label>
-                            <label style="color:var(--red);"><input type="checkbox" id="r-ban"> Заблокувати сайт</label>
+                                                        <label style="color:var(--red);"><input type="checkbox" id="r-ban"> Заблокувати сайт</label>
                         </div>
                         <button class="btn btn-dark" onclick="saveRule()">Зберегти правило</button>
                         <div style="overflow-x:auto;margin-top:14px;">
-                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Контакт</th><th>Тип</th><th>Адмінка</th><th>3D Студія</th><th>Сайт</th><th>Примітка</th><th></th></tr></thead><tbody id="rules-tb"></tbody></table></div>
+                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Контакт</th><th>Тип</th><th>Адмінка</th><th>Сайт</th><th>Примітка</th><th></th></tr></thead><tbody id="rules-tb"></tbody></table></div>
                         </div>
                     </div>
 
                     <div class="card">
                         <h3 style="margin:0 0 12px 0;font-size:16px;">Зареєстровані користувачі</h3>
                         <div style="overflow-x:auto;">
-                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ім'я</th><th>Email / Телефон</th><th>Роль</th><th>Кондитер (3D Студія)</th><th>Адмінка</th><th>Сайт</th><th></th></tr></thead><tbody id="users-tb"></tbody></table></div>
+                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ім'я</th><th>Email / Телефон</th><th>Роль</th><th>Адмінка</th><th>Сайт</th><th></th></tr></thead><tbody id="users-tb"></tbody></table></div>
                         </div>
                     </div>
                 </section>
@@ -403,479 +401,25 @@
         async function loadStats() {
             const res = await apiFetch('/api/admin/hub-stats'); if (!res.ok) return;
             const s = await res.json();
-            document.getElementById('k-p').textContent = s.totalProducts;
-            document.getElementById('k-ph').textContent = s.photosCount;
-            document.getElementById('k-3d').textContent = s.projects3dCount;
-            document.getElementById('k-o').textContent = s.totalOrders;
-            document.getElementById('k-r').textContent = formatPrice(s.totalRevenue);
-            document.getElementById('k-m').textContent = s.mediaCount;
+            document.getElementById('k-u').textContent = s.usersCount ?? 0;
+            document.getElementById('k-rm').textContent = s.activeRooms ?? 0;
+            document.getElementById('k-m').textContent = s.mediaCount ?? 0;
+            document.getElementById('k-md').textContent = s.modsCount ?? 0;
         }
-
-        // === BULK MULTI-PHOTO FINISHED CAKES UPLOADER ===
-        async function handleBatchUpload(input) {
-            const files = input.files;
-            if (!files || !files.length) return;
-            const fd = new FormData();
-            for (const f of files) fd.append('files', f);
-
-            showToast(`Перевіряємо та завантажуємо ${files.length} фото...`, 'info');
-            const res = await apiFetch('/api/market/upload-images', { method: 'POST', body: fd });
-            const d = await res.json();
-            if (!res.ok) return showToast(d.message || 'Помилка завантаження', 'error');
-
-            (d.uploaded || []).forEach(u => {
-                batchItems.push({
-                    imageUrl: u.url,
-                    name: u.fileName.replace(/[_-]+/g, ' '),
-                    description: '',
-                    flavor: '',
-                    section: 'Cakes',
-                    category: 'Святкові торти',
-                    listingType: 'Promo',
-                    price: 0,
-                    weightGrams: 1500
-                });
-            });
-            if (d.rejected && d.rejected.length) showToast(`Відхилено: ${d.rejected.join('; ')}`, 'warning');
-            else showToast(d.message, 'success');
-
-            input.value = '';
-            renderBatchCards();
-        }
-
-        function toggleBatchDest() {
-            const mode = document.getElementById('batch-dest').value;
-            document.getElementById('batch-target-wrap').style.display = mode === 'attach' ? 'block' : 'none';
-            renderBatchCards();
-        }
-
-        function renderBatchCards() {
-            const ctrl = document.getElementById('batch-controls');
-            const grid = document.getElementById('batch-grid');
-            document.getElementById('batch-cnt').textContent = batchItems.length;
-            ctrl.style.display = batchItems.length ? 'block' : 'none';
-
-            const attachMode = document.getElementById('batch-dest').value === 'attach';
-            grid.innerHTML = batchItems.map((it, idx) => `
-                <div class="batch-card">
-                    <img src="${escapeHtml(it.imageUrl)}" alt="">
-                    ${attachMode ? `
-                        <label class="label">Опис / підпис цього фото</label>
-                        <input type="text" class="input" value="${escapeHtml(it.description)}" placeholder="Наприклад: Декор живими ягодами, вага 2 кг" oninput="batchItems[${idx}].description=this.value">
-                    ` : `
-                        <label class="label">Назва торта</label>
-                        <input type="text" class="input" value="${escapeHtml(it.name)}" oninput="batchItems[${idx}].name=this.value">
-                        <label class="label">Опис</label>
-                        <input type="text" class="input" value="${escapeHtml(it.description)}" placeholder="Склад, декор, деталі..." oninput="batchItems[${idx}].description=this.value">
-                        <div class="two">
-                            <div><label class="label">Ціна від (грн)</label><input type="number" class="input" value="${it.price}" oninput="batchItems[${idx}].price=+this.value"></div>
-                            <div><label class="label">Вага (г)</label><input type="number" class="input" value="${it.weightGrams}" oninput="batchItems[${idx}].weightGrams=+this.value"></div>
-                        </div>
-                        <div class="two">
-                            <div><label class="label">Начинка</label><input type="text" class="input" value="${escapeHtml(it.flavor)}" placeholder="Фісташка-малина" oninput="batchItems[${idx}].flavor=this.value"></div>
-                            <div>
-                                <label class="label">Режим</label>
-                                <select class="input" onchange="batchItems[${idx}].section=this.value">
-                                    <option value="Cakes" ${it.section==='Cakes'?'selected':''}>Торти</option>
-                                    <option value="Goods" ${it.section==='Goods'?'selected':''}>Товари</option>
-                                    <option value="Services" ${it.section==='Services'?'selected':''}>Послуги</option>
-                                </select>
-                            </div>
-                        </div>
-                    `}
-                    <button class="btn btn-outline btn-sm btn-full" onclick="batchItems.splice(${idx},1);renderBatchCards()">Прибрати фото</button>
-                </div>`).join('');
-        }
-
-        function clearBatch() { batchItems = []; renderBatchCards(); }
-
-        async function publishBatch() {
-            if (!batchItems.length) return;
-            const mode = document.getElementById('batch-dest').value;
-            if (mode === 'attach') {
-                const targetId = document.getElementById('batch-target-prod').value;
-                if (!targetId) return showToast('Оберіть торт', 'warning');
-                const res = await apiFetch(`/api/market/products/${targetId}/photos`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ photos: batchItems.map(x => ({ imageUrl: x.imageUrl, caption: x.description || x.name })) })
-                });
-                const d = await res.json();
-                if (res.ok) { showToast(d.message, 'success'); clearBatch(); loadCakes(); loadStats(); }
-                else showToast(d.message || 'Помилка', 'error');
-            } else {
-                const res = await apiFetch('/api/market/products/batch', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ items: batchItems })
-                });
-                const d = await res.json();
-                if (res.ok) { showToast(d.message, 'success'); clearBatch(); loadCakes(); loadStats(); }
-                else showToast(d.message || 'Помилка', 'error');
-            }
-        }
-
-        // === CAKES & GALLERY ===
-        async function loadCakes() {
-            cakes = await (await fetch('/api/market/products')).json();
-            const sel = document.getElementById('batch-target-prod');
-            sel.innerHTML = cakes.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
-
-            document.getElementById('cakes-tb').innerHTML = cakes.map(p => `
-                <tr>
-                    <td><strong>${escapeHtml(p.name)}</strong><div style="font-size:11.5px;color:var(--muted);">${escapeHtml(p.category)} • ${escapeHtml(p.prepDays || 'від 6 днів')}</div></td>
-                    <td><span class="pill ${p.section === 'Goods' ? 'pill-green' : p.section === 'Services' ? 'pill-gray' : 'pill-amber'}">${p.section === 'Goods' ? 'Товар' : p.section === 'Services' ? 'Послуга' : 'Торт'}</span></td>
-                    <td>${p.price > 0 ? 'від ' + formatPrice(p.price) : 'Договірна'}</td>
-                    <td>${p.photosCount || (p.imageUrl ? 1 : 0)} фото</td>
-                    <td style="white-space:nowrap;">
-                        <button class="btn btn-outline btn-sm" onclick="editCake(${p.id})">Ред. / Фото</button>
-                        <button class="btn btn-danger btn-sm" onclick="delCake(${p.id})">×</button>
-                    </td>
-                </tr>`).join('');
-        }
-
-        async function uploadPhoto() {
-            const f = document.getElementById('c-file').files[0]; if (!f) return;
-            const fd = new FormData(); fd.append('file', f);
-            const res = await apiFetch('/api/market/upload-image', { method: 'POST', body: fd });
-            const d = await res.json();
-            if (res.ok) { document.getElementById('c-img').value = d.url; showToast('Фото завантажено', 'success'); }
-            else showToast(d.message || 'Помилка', 'error');
-        }
-
-        async function editCake(id) {
-            const res = await fetch(`/api/market/products/${id}`);
-            if (!res.ok) return;
-            const p = await res.json();
-            document.getElementById('c-id').value = p.id;
-            document.getElementById('cf-title').textContent = `Редагування: ${p.name}`;
-            document.getElementById('c-sec').value = p.section || 'Cakes';
-            document.getElementById('c-name').value = p.name;
-            document.getElementById('c-type').value = p.listingType || 'Sale';
-            document.getElementById('c-desc').value = p.description;
-            document.getElementById('c-flavor').value = p.flavor || '';
-            document.getElementById('c-cat').value = p.category;
-            document.getElementById('c-price').value = p.price;
-            document.getElementById('c-weight').value = p.weightGrams || 0;
-            document.getElementById('c-diam').value = p.diameterCm || 18;
-            document.getElementById('c-kcal').value = p.caloriesPer100g || 320;
-            document.getElementById('c-prep').value = p.prepDays || 'від 6 днів';
-            document.getElementById('c-ingr').value = p.ingredients || '';
-            document.getElementById('c-allg').value = p.allergens || '';
-            document.getElementById('c-shelf').value = p.shelfLife || '72 години при +2…+6 °C';
-            document.getElementById('c-opts').value = p.customOptions || '';
-            document.getElementById('c-img').value = p.imageUrl || '';
-            document.getElementById('c-contact').value = p.contactInfo || '';
-            document.getElementById('c-feat').checked = !!p.isFeatured;
-            document.getElementById('c-cancel').style.display = 'inline-flex';
-
-            renderEditedGallery(p.photos || []);
-            document.getElementById('edit-gallery-box').style.display = 'block';
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-
-        function renderEditedGallery(photos) {
-            document.getElementById('edit-gallery-list').innerHTML = photos.map(ph => `
-                <div class="gal-row">
-                    <img src="${escapeHtml(ph.imageUrl)}" alt="">
-                    <input type="text" class="input" style="margin:0;flex:1;" value="${escapeHtml(ph.caption || '')}" placeholder="Опис цього фото..." onchange="savePhotoCap(${ph.id}, this.value)">
-                    <button type="button" class="btn btn-danger btn-sm" onclick="delGalleryPhoto(${ph.id})">×</button>
-                </div>`).join('') || '<p style="font-size:12.5px;color:var(--muted);">Додаткових фото ще немає.</p>';
-        }
-
-        async function addPhotosToEditedCake(input) {
-            const id = document.getElementById('c-id').value;
-            if (!id || !input.files.length) return;
-            const fd = new FormData();
-            for (const f of input.files) fd.append('files', f);
-            const upRes = await apiFetch('/api/market/upload-images', { method: 'POST', body: fd });
-            const upData = await upRes.json();
-            if (!upRes.ok) return showToast(upData.message || 'Помилка', 'error');
-
-            const addRes = await apiFetch(`/api/market/products/${id}/photos`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ photos: (upData.uploaded || []).map(u => ({ imageUrl: u.url, caption: '' })) })
-            });
-            if (addRes.ok) { showToast('Фото додано в галерею', 'success'); input.value = ''; editCake(id); loadCakes(); loadStats(); }
-        }
-
-        async function savePhotoCap(photoId, caption) {
-            await apiFetch(`/api/market/photos/${photoId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caption }) });
-            showToast('Опис фото збережено', 'success');
-        }
-
-        async function delGalleryPhoto(photoId) {
-            await apiFetch(`/api/market/photos/${photoId}`, { method: 'DELETE' });
-            const id = document.getElementById('c-id').value;
-            if (id) editCake(id);
-            loadCakes(); loadStats();
-        }
-
-        function onAdminSectionChange() {
-            const sec = document.getElementById('c-sec').value;
-            const prep = document.getElementById('c-prep');
-            if (sec === 'Cakes') prep.value = 'від 6 днів';
-            else if (sec === 'Goods') prep.value = '1–2 дні';
-            else prep.value = 'За домовленістю';
-        }
-        function resetCake() {
-            document.getElementById('c-id').value = '';
-            document.getElementById('cf-title').textContent = 'Додати позицію (торт / товар / послугу)';
-            document.getElementById('c-sec').value = 'Cakes';
-            ['c-name','c-desc','c-flavor','c-ingr','c-allg','c-opts','c-img','c-contact'].forEach(i => document.getElementById(i).value = '');
-            document.getElementById('c-cancel').style.display = 'none';
-            document.getElementById('edit-gallery-box').style.display = 'none';
-        }
-
-        async function saveCake() {
-            const id = document.getElementById('c-id').value;
-            const res = await apiFetch(id ? `/api/market/products/${id}` : '/api/market/products/add', {
-                method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    section: document.getElementById('c-sec').value,
-                    name: document.getElementById('c-name').value.trim(),
-                    listingType: document.getElementById('c-type').value,
-                    description: document.getElementById('c-desc').value.trim(),
-                    flavor: document.getElementById('c-flavor').value.trim(),
-                    category: document.getElementById('c-cat').value,
-                    price: parseFloat(document.getElementById('c-price').value) || 0,
-                    weightGrams: parseInt(document.getElementById('c-weight').value) || 0,
-                    diameterCm: parseInt(document.getElementById('c-diam').value) || 18,
-                    caloriesPer100g: parseInt(document.getElementById('c-kcal').value) || 0,
-                    prepDays: document.getElementById('c-prep').value.trim(),
-                    ingredients: document.getElementById('c-ingr').value.trim(),
-                    allergens: document.getElementById('c-allg').value.trim(),
-                    shelfLife: document.getElementById('c-shelf').value.trim(),
-                    customOptions: document.getElementById('c-opts').value.trim(),
-                    imageUrl: document.getElementById('c-img').value.trim(),
-                    contactInfo: document.getElementById('c-contact').value.trim(),
-                    isFeatured: document.getElementById('c-feat').checked
-                })
-            });
-            const d = await res.json();
-            if (res.ok) { showToast(d.message, 'success'); resetCake(); loadCakes(); loadStats(); }
-            else showToast(d.message || 'Помилка', 'error');
-        }
-        async function delCake(id) { if (!confirm('Видалити позицію та її фото?')) return; await apiFetch(`/api/market/products/${id}`, { method: 'DELETE' }); loadCakes(); loadStats(); }
-
-        // === ORDERS ===
-        let _customOrdersCache = [];
-        let _ordersViewMode = 'kanban';
-        const KANBAN_COLS = [
-            { status: 'Нова заявка', label: '🆕 Нові', match: ['Нова заявка', 'Нове'] },
-            { status: 'Узгоджено', label: '🤝 Узгоджено', match: ['Узгоджено'] },
-            { status: 'Готується', label: '👩‍🍳 У роботі', match: ['Готується'] },
-            { status: 'Виконано', label: '✅ Готово / Виконано', match: ['Готово', 'Виконано'] }
-        ];
-
-        function computeSlaBadge(dateStr, status) {
-            if (!dateStr || ['Виконано', 'Скасовано', 'Готово'].includes(status)) return '';
-            const target = new Date(dateStr + 'T00:00:00');
-            if (isNaN(target.getTime())) return '';
-            const today = new Date(); today.setHours(0,0,0,0);
-            const diff = Math.round((target - today) / 86400000);
-            if (diff < 0) return `<span class="sla-pill sla-urgent">⚠️ Прострочено (${Math.abs(diff)} дн.)</span>`;
-            if (diff === 0) return `<span class="sla-pill sla-urgent">🔥 Сьогодні!</span>`;
-            if (diff === 1) return `<span class="sla-pill sla-urgent">🔥 Завтра!</span>`;
-            if (diff === 2) return `<span class="sla-pill sla-soon">⏰ Через 2 дн.</span>`;
-            return `<span class="sla-pill sla-ok">📅 Через ${diff} дн.</span>`;
-        }
-
-        function setOrdersView(mode) {
-            _ordersViewMode = mode;
-            document.getElementById('btn-view-kanban').className = mode === 'kanban' ? 'btn btn-dark btn-sm' : 'btn btn-outline btn-sm';
-            document.getElementById('btn-view-list').className = mode === 'list' ? 'btn btn-dark btn-sm' : 'btn btn-outline btn-sm';
-            document.getElementById('custom-kanban-box').style.display = mode === 'kanban' ? 'grid' : 'none';
-            document.getElementById('custom-orders-box').style.display = mode === 'list' ? 'block' : 'none';
-        }
-
-        function renderCustomOrdersUI() {
-            const clist = _customOrdersCache || [];
-            // Count urgent SLA orders (<= 2 days & active)
-            const today = new Date(); today.setHours(0,0,0,0);
-            const urgentCount = clist.filter(c => {
-                if (!c.deliveryDate || ['Виконано', 'Скасовано', 'Готово'].includes(c.status)) return false;
-                const d = Math.round((new Date(c.deliveryDate + 'T00:00:00') - today) / 86400000);
-                return !isNaN(d) && d <= 2;
-            }).length;
-            const up = document.getElementById('kanban-urgent-pill');
-            if (up) {
-                up.style.display = urgentCount > 0 ? 'inline-flex' : 'none';
-                up.textContent = `🔥 Терміново (≤2 дн.): ${urgentCount}`;
-            }
-
-            // 1. Kanban view
-            const kBox = document.getElementById('custom-kanban-box');
-            if (kBox) {
-                kBox.innerHTML = KANBAN_COLS.map((col, colIdx) => {
-                    const cards = clist.filter(c => col.match.includes(c.status));
-                    const prevSt = colIdx > 0 ? KANBAN_COLS[colIdx - 1].status : null;
-                    const nextSt = colIdx < KANBAN_COLS.length - 1 ? KANBAN_COLS[colIdx + 1].status : null;
-                    return `
-                        <div class="kanban-col" data-status="${escapeHtml(col.status)}"
-                             ondragover="event.preventDefault();this.classList.add('drag-over');"
-                             ondragleave="this.classList.remove('drag-over');"
-                             ondrop="onKanbanDrop(event, '${escapeJsArg(col.status)}', this)">
-                            <div class="kanban-col-head">
-                                <span>${col.label}</span>
-                                <span class="pill pill-gray">${cards.length}</span>
-                            </div>
-                            ${cards.map(c => `
-                                <div class="kanban-card" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${c.id}');this.classList.add('dragging');" ondragend="this.classList.remove('dragging');">
-                                    <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:5px;">
-                                        <strong>#${c.id} · ${escapeHtml(c.customerName)}</strong>
-                                        ${computeSlaBadge(c.deliveryDate, c.status)}
-                                    </div>
-                                    <div style="color:var(--muted);font-size:11.5px;margin-bottom:4px;">
-                                        <a href="tel:${escapeHtml(c.customerPhone)}" style="text-decoration:underline;">${escapeHtml(c.customerPhone)}</a> • ${escapeHtml(c.deliveryDate || '—')}
-                                    </div>
-                                    <div style="font-weight:600;margin-bottom:3px;">${c.weightKg} кг • ${c.tiers} яр.${c.flavor ? ' • ' + escapeHtml(c.flavor) : ''}</div>
-                                    ${c.referenceCakeName ? `<div style="font-size:11.5px;color:var(--accent);">Зразок: ${escapeHtml(c.referenceCakeName)}</div>` : ''}
-                                    ${c.comment ? `<div style="font-size:11.5px;color:var(--muted);margin-top:3px;">${escapeHtml(c.comment)}</div>` : ''}
-                                    ${c.referenceImageUrl ? `<a href="${escapeHtml(c.referenceImageUrl)}" target="_blank"><img src="${escapeHtml(c.referenceImageUrl)}" style="margin-top:6px;width:100%;height:78px;object-fit:cover;border-radius:6px;border:1px solid var(--border);"></a>` : ''}
-                                    <div style="display:flex;justify-content:space-between;gap:4px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border);">
-                                        <div style="display:flex;gap:4px;">
-                                            ${prevSt ? `<button class="btn btn-outline btn-sm" style="padding:2px 7px;font-size:11px;" onclick="moveKanbanCard(${c.id}, '${escapeJsArg(prevSt)}')" title="Назад">←</button>` : ''}
-                                            ${nextSt ? `<button class="btn btn-dark btn-sm" style="padding:2px 7px;font-size:11px;" onclick="moveKanbanCard(${c.id}, '${escapeJsArg(nextSt)}')" title="Далі">→</button>` : ''}
-                                        </div>
-                                        <button class="btn btn-outline btn-sm" style="padding:2px 7px;font-size:11px;color:var(--red);" onclick="delCustomOrd(${c.id})" title="Видалити">×</button>
-                                    </div>
-                                </div>`).join('') || '<div style="font-size:12px;color:var(--muted);text-align:center;padding:24px 6px;">Перетягніть картку сюди</div>'}
-                        </div>`;
-                }).join('');
-            }
-
-            // 2. Flat list view
-            const lBox = document.getElementById('custom-orders-box');
-            if (lBox) {
-                lBox.innerHTML = clist.map(c => `
-                    <div style="border:1px solid var(--border);border-radius:9px;padding:12px;margin-bottom:9px;background:var(--surface-soft);">
-                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                                <strong>Заявка #${c.id} — ${escapeHtml(c.customerName)} (${escapeHtml(c.customerPhone)})</strong>
-                                ${computeSlaBadge(c.deliveryDate, c.status)}
-                            </div>
-                            <div style="display:flex;gap:6px;align-items:center;">
-                                <select class="input" style="width:155px;margin:0;padding:5px;" onchange="moveKanbanCard(${c.id}, this.value)">
-                                    ${['Нова заявка','Узгоджено','Готується','Готово','Виконано','Скасовано'].map(s=>`<option ${c.status===s?'selected':''}>${s}</option>`).join('')}
-                                </select>
-                                <button class="btn btn-danger btn-sm" onclick="delCustomOrd(${c.id})">×</button>
-                            </div>
-                        </div>
-                        <div style="font-size:12.5px;color:var(--muted);margin:5px 0;">
-                            Дата: <b>${escapeHtml(c.deliveryDate)}</b> • ${c.weightKg} кг • ${c.tiers} яр.${c.flavor ? ' • Начинка: ' + escapeHtml(c.flavor) : ''}${c.inscription ? ' • Напис: «' + escapeHtml(c.inscription) + '»' : ''}
-                        </div>
-                        ${c.referenceCakeName ? `<div style="font-size:12.5px;">Зразок із портфоліо: <b>${escapeHtml(c.referenceCakeName)}</b></div>` : ''}
-                        ${c.comment ? `<div style="font-size:13px;margin-top:4px;">${escapeHtml(c.comment)}</div>` : ''}
-                        ${c.referenceImageUrl ? `<div style="margin-top:8px;"><a href="${escapeHtml(c.referenceImageUrl)}" target="_blank"><img src="${escapeHtml(c.referenceImageUrl)}" style="width:84px;height:84px;object-fit:cover;border-radius:7px;border:1px solid var(--border);"></a></div>` : ''}
-                    </div>`).join('') || '<p style="color:var(--muted);font-size:13px;">Заявок на індивідуальні торти поки немає.</p>';
-            }
-            setOrdersView(_ordersViewMode);
-        }
-
-        function onKanbanDrop(ev, newStatus, colEl) {
-            ev.preventDefault();
-            if (colEl) colEl.classList.remove('drag-over');
-            const id = parseInt(ev.dataTransfer.getData('text/plain'), 10);
-            if (id > 0) moveKanbanCard(id, newStatus);
-        }
-
-        async function moveKanbanCard(id, newStatus) {
-            const target = _customOrdersCache.find(x => x.id === id);
-            const prev = target ? target.status : null;
-            if (target) {
-                target.status = newStatus;
-                renderCustomOrdersUI();
-            }
-            try {
-                const res = await apiFetch(`/api/market/custom-orders/${id}/status`, {
-                    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ status: newStatus })
-                });
-                if (res.ok) showToast(`Заявку #${id} перенесено в «${newStatus}»`, 'success');
-                else if (target && prev) { target.status = prev; renderCustomOrdersUI(); showToast('Помилка оновлення', 'error'); }
-            } catch {
-                if (target && prev) { target.status = prev; renderCustomOrdersUI(); }
-                showToast('Немає зв’язку із сервером', 'error');
-            }
-        }
-
-        async function runSlaCheckNow() {
-            const btn = document.getElementById('btn-sla-run');
-            if (btn) btn.disabled = true;
-            try {
-                const res = await apiFetch('/api/admin/sla-check', { method: 'POST' });
-                const d = await res.json();
-                showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
-            } finally { if (btn) btn.disabled = false; }
-        }
-
-        async function loadOrders() {
-            const cRes = await apiFetch('/api/market/custom-orders/all');
-            if (cRes.ok) {
-                _customOrdersCache = await cRes.json();
-                renderCustomOrdersUI();
-            }
-
-            const oRes = await apiFetch('/api/market/orders/all');
-            if (!oRes.ok) return;
-            const list = await oRes.json();
-            document.getElementById('shop-orders-box').innerHTML = list.map(o => `
-                <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                        <strong>#${o.id} — ${escapeHtml(o.customerName)} (${escapeHtml(o.customerPhone || o.customerEmail)})</strong>
-                        <select class="input" style="width:155px;margin:0;padding:5px;" onchange="setOrderSt(${o.id}, this.value)">
-                            ${['Нове','Підтверджено','Готується','Готово до видачі','Виконано','Скасовано'].map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}
-                        </select>
-                    </div>
-                    <div style="font-size:13px;margin:6px 0;">${o.items.map(i => `• ${escapeHtml(i.productName)} ×${i.quantity}${i.options ? ' (' + escapeHtml(i.options) + ')' : ''}`).join('<br>')}</div>
-                    ${o.customerNote ? `<div style="font-size:12.5px;color:var(--green);">Коментар: ${escapeHtml(o.customerNote)}</div>` : ''}
-                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">Дата видачі: <b>${escapeHtml(o.deliveryDate || '—')}</b> • ${escapeHtml(o.deliveryMethod)} • <strong style="color:var(--accent);">${formatPrice(o.totalAmount)}</strong></div>
-                </div>`).join('') || '<p style="color:var(--muted);">Замовлень поки немає.</p>';
-        }
-        
-        async function setCustomSt(id, status) {
-            await apiFetch(`/api/market/custom-orders/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
-            showToast('Статус заявки оновлено', 'success');
-        }
-        async function delCustomOrd(id) {
-            if (!confirm('Видалити заявку?')) return;
-            await apiFetch(`/api/market/custom-orders/${id}`, { method: 'DELETE' });
-            loadOrders();
-        }
-
-        async function setOrderSt(id, status) { await apiFetch(`/api/market/orders/${id}/status`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status}) }); showToast('Статус оновлено','success'); }
-
-        // === CALENDAR ===
-        async function loadBusyDates() {
-            const list = await (await fetch('/api/market/busy-dates')).json();
-            document.getElementById('busy-list').innerHTML = list.map(b => `
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
-                    <span><strong>${escapeHtml(b.dateIso)}</strong> — ${escapeHtml(b.reason)}</span>
-                    <button class="btn btn-outline btn-sm" onclick="delBusy(${b.id})">Відкрити</button>
-                </div>`).join('') || '<p style="color:var(--muted);font-size:13px;">Закритих дат немає.</p>';
-        }
-        async function addBusyDate() {
-            const dateIso = document.getElementById('bd-date').value, reason = document.getElementById('bd-reason').value.trim();
-            if (!dateIso) return showToast('Оберіть дату','warning');
-            const res = await apiFetch('/api/admin/busy-dates', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dateIso, reason}) });
-            if (res.ok) { showToast('Дату закрито','success'); loadBusyDates(); }
-        }
-        async function delBusy(id) { await apiFetch(`/api/admin/busy-dates/${id}`, { method:'DELETE' }); loadBusyDates(); }
 
         // === ACCESS (OWNER GRANTS 3D STUDIO TO CONFECTIONERS) ===
         async function loadAccess() {
             const isOwner = AppState.isOwner();
-            document.getElementById('r-3d-wrap').style.display = isOwner ? 'inline-flex' : 'none';
-            const [uRes, rRes] = await Promise.all([apiFetch('/api/admin/users'), apiFetch('/api/admin/rules')]);
+                        const [uRes, rRes] = await Promise.all([apiFetch('/api/admin/users'), apiFetch('/api/admin/rules')]);
 
             if (rRes.ok) {
                 const rules = await rRes.json();
                 document.getElementById('rules-tb').innerHTML = rules.map(r => `
                     <tr><td><code>${escapeHtml(r.identifier)}</code></td><td>${escapeHtml(r.identifierType)}</td>
                     <td>${r.allowAdmin ? '<span class="pill pill-green">Так</span>' : '—'}</td>
-                    <td>${r.allowBuilder3D ? '<span class="pill pill-amber">Кондитер</span>' : '—'}</td>
                     <td>${r.blockSite ? '<span class="pill pill-red">Бан</span>' : 'Ок'}</td>
                     <td>${escapeHtml(r.note)}</td>
-                    <td><button class="btn btn-outline btn-sm" onclick="delRule(${r.id})">×</button></td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted);">Правил немає</td></tr>';
+                    <td><button class="btn btn-outline btn-sm" onclick="delRule(${r.id})">×</button></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted);">Правил немає</td></tr>';
             }
             if (uRes.ok) {
                 const users = await uRes.json();
@@ -883,7 +427,6 @@
                     <tr><td><strong>${escapeHtml(u.username)}</strong></td>
                     <td><div>${escapeHtml(u.email)}</div><div style="font-size:11.5px;color:var(--muted);">${escapeHtml(u.phone || '—')}</div></td>
                     <td><span class="pill ${u.isOwner ? 'pill-amber' : u.canAccessAdmin ? 'pill-green' : 'pill-gray'}">${escapeHtml(u.effectiveRole)}</span></td>
-                    <td>${u.isOwner ? '<span class="pill pill-amber">Власник</span>' : (isOwner ? `<button class="btn btn-sm ${u.canAccessBuilder3D ? 'btn-primary' : 'btn-outline'}" onclick="toggleUser3D(${u.id}, ${!u.canAccessBuilder3D})">${u.canAccessBuilder3D ? '✓ Кондитер (3D)' : 'Надати 3D'}</button>` : (u.canAccessBuilder3D ? '<span class="pill pill-green">Так</span>' : '—'))}</td>
                     <td>${u.isOwner ? 'Власник' : `<button class="btn btn-sm ${u.canAccessAdmin ? 'btn-green' : 'btn-outline'}" onclick="updUser(${u.id},${!u.canAccessAdmin},${u.isBanned})">${u.canAccessAdmin ? 'Забрати' : 'Надати'}</button>`}</td>
                     <td>${u.isOwner ? '—' : `<button class="btn btn-sm ${u.isBanned ? 'btn-danger' : 'btn-outline'}" onclick="updUser(${u.id},${u.canAccessAdmin},${!u.isBanned})">${u.isBanned ? 'Розблокувати' : 'Заблокувати'}</button>`}</td>
                     <td>${(!u.isOwner && isOwner) ? `<button class="btn btn-danger btn-sm" onclick="deleteUserAccount(${u.id}, '${escapeJsArg(u.username)}', '${escapeJsArg(u.email)}')" title="Видалити акаунт назавжди">Видалити</button>` : ''}</td></tr>`).join('');
@@ -898,7 +441,7 @@
         async function saveRule() {
             const res = await apiFetch('/api/admin/rules', {
                 method:'POST', headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({ identifier: document.getElementById('r-id').value.trim(), note: document.getElementById('r-note').value.trim(), allowAdmin: document.getElementById('r-admin').checked, allowBuilder3D: document.getElementById('r-3d').checked, blockSite: document.getElementById('r-ban').checked })
+                body:JSON.stringify({ identifier: document.getElementById('r-id').value.trim(), note: document.getElementById('r-note').value.trim(), allowAdmin: document.getElementById('r-admin').checked, blockSite: document.getElementById('r-ban').checked })
             });
             const d = await res.json();
             if (res.ok) { showToast(d.message,'success'); document.getElementById('r-id').value=''; loadAccess(); loadStats(); }
@@ -1026,7 +569,9 @@
         }
 
         async function downloadDbBackup() {
-            const res = await apiFetch('/api/admin/backup-db');
+            const pwd = prompt('Для безпеки підтвердіть пароль власника:');
+            if (!pwd) return;
+            const res = await apiFetch('/api/admin/backup-db', { headers: { 'X-Confirm-Password': pwd } });
             if (!res.ok) { const d = await res.json().catch(()=>({})); return showToast(d.message || 'Помилка', 'error'); }
             const blob = await res.blob();
             const url = URL.createObjectURL(blob);

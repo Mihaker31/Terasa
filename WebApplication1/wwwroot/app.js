@@ -348,13 +348,8 @@ function injectHeader() {
     const uname = AppState.username();
     const initial = uname.trim().charAt(0).toUpperCase() || 'Г';
 
-    const act = (p) => {
-        if (page === p) return 'active';
-        if (p === 'market.html' && page === 'product.html') return 'active';
-        if (p === 'cinema.html' && page === 'watch.html') return 'active';
-        return '';
-    };
-    const inMore = ['builder.html', 'calc.html', 'map.html', 'tasks.html', 'settings.html', 'admin.html'].includes(page);
+    const act = (p) => (page === p ? 'active' : '');
+    const inMore = ['settings.html', 'admin.html', 'tasks.html'].includes(page);
 
     if (!document.getElementById('site-header')) {
         const hdr = document.createElement('header');
@@ -364,13 +359,15 @@ function injectHeader() {
             <div class="site-header-inner">
                 <a class="brand-link" href="menu.html">
                     <span class="brand-dot"></span>
-                    <span>Terasa Hub</span>
+                    <span>Terasa</span>
                 </a>
 
                 <nav class="primary-nav" aria-label="Головна навігація">
                     <a class="nav-link ${act('menu.html')}" href="menu.html">Головна</a>
-                                        <a class="nav-link ${act('cinema.html')}" href="cinema.html">Кіно <span id="nav-live-pill" class="nav-live-pill"><span class="live-dot"></span><span id="nav-live-cnt">0</span></span></a>
+                    <a class="nav-link ${act('watch.html')}" href="watch.html">Watch Together <span id="nav-live-pill" class="nav-live-pill"><span class="live-dot"></span><span id="nav-live-cnt">0</span></span></a>
+                    <a class="nav-link ${act('cinema.html')}" href="cinema.html">Кінозал</a>
                     <a class="nav-link ${act('mods.html')}" href="mods.html">Моди</a>
+                    <a id="nav-admin-link" class="nav-link ${act('admin.html')}" href="admin.html" style="display:${isAdmin ? 'inline-flex' : 'none'};">Адмінка</a>
                 </nav>
 
                 <div class="header-right">
@@ -379,25 +376,6 @@ function injectHeader() {
                         <span class="hdr-search-label">Пошук</span>
                         <span class="hdr-kbd">Ctrl+K</span>
                     </button>
-
-                    <div id="nav-more-wrap" class="nav-dropdown">
-                        <button type="button" class="nav-drop-btn ${inMore ? 'active' : ''}" onclick="toggleMoreMenu(event)">
-                            <span>Ще</span>
-                            <span id="more-admin-dot" class="count-pill" style="width:7px;min-width:7px;height:7px;padding:0;"></span>
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
-                        </button>
-                        <div class="nav-drop-menu">
-                                                        <a id="nav-admin-link" class="nav-drop-item accent ${act('admin.html')}" href="admin.html" style="display:${isAdmin ? 'flex' : 'none'};">
-                                <span>Адмінка</span><span class="count-pill adm-new-cnt">0</span>
-                            </a>
-                            <div class="nav-drop-sep" style="display:${(can3D || isAdmin) ? 'block' : 'none'};"></div>
-                            <a class="nav-drop-item ${act('tasks.html')}" href="tasks.html"><span>План розвитку</span></a>
-                            <a class="nav-drop-item ${act('calc.html')}" href="calc.html"><span>Калькулятор</span></a>
-                            <a class="nav-drop-item ${act('map.html')}" href="map.html"><span>Карта</span></a>
-                            <div class="nav-drop-sep"></div>
-                            <a class="nav-drop-item ${act('settings.html')}" href="settings.html"><span>Налаштування</span></a>
-                        </div>
-                    </div>
 
                     <a class="hdr-btn hdr-icon-btn ${act('settings.html')}" href="settings.html" title="Налаштування сайту">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -463,9 +441,6 @@ function injectHeader() {
                 <div class="mob-sheet-grid">
                     <a id="mob-admin-link" class="mob-sheet-link accent ${act('admin.html')}" href="admin.html" style="display:${isAdmin ? 'flex' : 'none'};"><span>Адмінка</span><span class="count-pill adm-new-cnt">0</span></a>
                     <a class="mob-sheet-link ${act('settings.html')}" href="settings.html"><span>Налаштування</span><span>⚙</span></a>
-                    <a class="mob-sheet-link ${act('tasks.html')}" href="tasks.html"><span>План розвитку</span><span>→</span></a>
-                    <a class="mob-sheet-link ${act('calc.html')}" href="calc.html"><span>Калькулятор</span><span>→</span></a>
-                    <a class="mob-sheet-link ${act('map.html')}" href="map.html"><span>Карта</span><span>→</span></a>
                     ${uid ? `<button type="button" class="mob-sheet-link" style="cursor:pointer;" onclick="toggleMobileSheet(false);toggleProfileModal();"><span>Профіль</span><span>→</span></button>` : `<a class="mob-sheet-link accent" href="login.html"><span>Увійти / Реєстрація</span><span>→</span></a>`}
                 </div>
             </div>

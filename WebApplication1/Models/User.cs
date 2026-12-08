@@ -13,6 +13,5 @@ namespace WebApplication1.Models
         public bool IsBanned { get; set; } = false;
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
-        public List<CalculationHistory> Histories { get; set; } = new();
     }
 }

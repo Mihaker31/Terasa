@@ -84,8 +84,8 @@ namespace WebApplication1.Controllers
             if (cleanName.Length < 2 || cleanName.Length > 40)
                 return BadRequest(new { message = "Ім'я має бути від 2 до 40 символів" });
 
-            if (request.Password.Length < 6)
-                return BadRequest(new { message = "Пароль — щонайменше 6 символів" });
+            if (request.Password.Length < 8)
+                return BadRequest(new { message = "Пароль — щонайменше 8 символів" });
 
             var (compromised, breachCount) = await _pwned.CheckAsync(request.Password);
             if (compromised)
@@ -235,7 +235,6 @@ namespace WebApplication1.Controllers
         private async Task<IActionResult> BuildProfileResponseAsync(User user, AccessDecision decision)
         {
             int userId = user.Id;
-            int calcCount = await _context.CalculationHistories.CountAsync(h => h.UserId == userId);
             int cinemaCount = await _context.MediaItems.CountAsync();
             int modsCount = await _context.GameMods.CountAsync(m => m.IsApproved);
             int tasksTotal = await _context.ProjectTasks.CountAsync();
@@ -257,7 +256,7 @@ namespace WebApplication1.Controllers
                 topBadge,
                 badges,
                 activity,
-                stats = new { calcCount, cinemaCount, modsCount, tasksTotal, tasksDone }
+                stats = new { cinemaCount, modsCount, tasksTotal, tasksDone }
             });
         }
 
@@ -271,8 +270,8 @@ namespace WebApplication1.Controllers
             if (req == null || string.IsNullOrWhiteSpace(req.CurrentPassword) || string.IsNullOrWhiteSpace(req.NewPassword))
                 return BadRequest(new { message = "Введіть поточний та новий пароль" });
 
-            if (req.NewPassword.Length < 6)
-                return BadRequest(new { message = "Новий пароль — щонайменше 6 символів" });
+            if (req.NewPassword.Length < 8)
+                return BadRequest(new { message = "Новий пароль — щонайменше 8 символів" });
 
             var (compromised, breachCount) = await _pwned.CheckAsync(req.NewPassword);
             if (compromised)

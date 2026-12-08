@@ -14,7 +14,6 @@ namespace WebApplication1.Data
         public DbSet<AppSetting> AppSettings { get; set; } = null!;
         public DbSet<AuditLog> AuditLogs { get; set; } = null!;
         public DbSet<UserActivityStat> UserActivityStats { get; set; } = null!;
-        public DbSet<CalculationHistory> CalculationHistories { get; set; } = null!;
         public DbSet<ProjectTask> ProjectTasks { get; set; } = null!;
         public DbSet<MediaItem> MediaItems { get; set; } = null!;
         public DbSet<MediaAudioTrack> MediaAudioTracks { get; set; } = null!;

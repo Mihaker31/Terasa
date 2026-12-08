@@ -16,10 +16,7 @@
             { group: 'Навігація', icon: '🎬', title: 'Кінозал', sub: 'Каталог фільмів, озвучки та субтитри', url: 'cinema.html' },
             { group: 'Навігація', icon: '🍿', title: 'Watch Together (Разом)', sub: 'Спільний перегляд, голос, Movie Tinder', url: 'watch.html' },
             { group: 'Навігація', icon: '🧩', title: 'Моди для ігор', sub: 'Архіви модів з перевіркою на віруси', url: 'mods.html' },
-            { group: 'Навігація', icon: '⚙', title: 'Налаштування сайту', sub: 'Тема, мікрофон, зміна пароля', url: 'settings.html' },
-            { group: 'Навігація', icon: '📋', title: 'План розвитку', sub: 'Виконані етапи та майбутні фішки', url: 'tasks.html' },
-            { group: 'Навігація', icon: '🧮', title: 'Калькулятор', sub: 'Вага торта, форма, математика', url: 'calc.html' },
-            { group: 'Навігація', icon: '🗺', title: 'Карта', sub: 'Зона доставки по Києву', url: 'map.html' }
+            { group: 'Навігація', icon: '⚙', title: 'Налаштування сайту', sub: 'Тема, мікрофон, зміна пароля', url: 'settings.html' }
         ];
         if (isAdmin) {
             nav.push({ group: 'Адміністрування', icon: '🛡', title: 'Адмін-панель', sub: 'Заявки, фото, Feature Flags, Audit Log', url: 'admin.html' });

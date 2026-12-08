@@ -17,6 +17,8 @@ namespace WebApplication1.Controllers
         private readonly StoragePathsService _storage;
         private readonly AuditLogService _audit;
         private readonly FeatureFlagService _features;
+        private readonly WatchPartyStore _watchStore;
+        private readonly PasswordService _passwords;
 
         public AdminController(
             AppDbContext context,
@@ -25,7 +27,9 @@ namespace WebApplication1.Controllers
             DdosProtectionService ddos,
             StoragePathsService storage,
             AuditLogService audit,
-            FeatureFlagService features)
+            FeatureFlagService features,
+            WatchPartyStore watchStore,
+            PasswordService passwords)
         {
             _context = context;
             _access = access;
@@ -34,6 +38,8 @@ namespace WebApplication1.Controllers
             _storage = storage;
             _audit = audit;
             _features = features;
+            _watchStore = watchStore;
+            _passwords = passwords;
         }
 
         public class UpdateUserAccessRequest
@@ -152,9 +158,6 @@ namespace WebApplication1.Controllers
                 return BadRequest(new { message = "Неможливо видалити акаунт власника" });
 
             // Clean up dependent user records so email and phone are completely freed
-            var calcs = await _context.CalculationHistories.Where(h => h.UserId == id).ToListAsync();
-            if (calcs.Any()) _context.CalculationHistories.RemoveRange(calcs);
-
             var wl = await _context.UserWatchlists.Where(w => w.UserId == id).ToListAsync();
             if (wl.Any()) _context.UserWatchlists.RemoveRange(wl);
 
@@ -385,8 +388,13 @@ namespace WebApplication1.Controllers
         [HttpGet("backup-db")]
         public async Task<IActionResult> DownloadDatabaseBackup()
         {
-            if (!await _access.IsCallerOwnerAsync(_context, Request))
+            var (owner, dec) = await _access.ResolveCallerAsync(_context, Request);
+            if (owner == null || dec == null || !dec.IsOwner)
                 return StatusCode(403, new { message = "Резервна копія бази доступна лише власнику (Owner)" });
+
+            string confirmPass = Request.Headers["X-Confirm-Password"].FirstOrDefault() ?? string.Empty;
+            if (string.IsNullOrEmpty(confirmPass) || !_passwords.VerifyPassword(confirmPass, owner.PasswordHash))
+                return StatusCode(403, new { message = "Невірний пароль підтвердження для завантаження бази" });
 
             if (!System.IO.File.Exists(_storage.DbPath))
                 return NotFound(new { message = "Файл бази даних не знайдено" });
@@ -418,19 +426,11 @@ namespace WebApplication1.Controllers
         public class SiteSettingsDto
         {
             public string SiteTitle { get; set; } = "Terasa";
-            public string ConfectionerName { get; set; } = "Майстерня Terasa";
-            public string ConfectionerPhone { get; set; } = string.Empty;
-            public string ConfectionerTelegram { get; set; } = string.Empty;
-            public string ConfectionerInstagram { get; set; } = string.Empty;
-            public string ConfectionerHours { get; set; } = "Пн–Нд, 10:00–20:00";
-            public int MinPrepDays { get; set; } = 6;
-            public string PortfolioNote { get; set; } = "Усі торти виготовляються індивідуально під вашу дату.";
             public string TurnServerUrl { get; set; } = string.Empty;
             public string TurnUsername { get; set; } = string.Empty;
             public string TurnCredential { get; set; } = string.Empty;
         }
 
-        
         [HttpGet("hub-stats")]
         public async Task<IActionResult> GetHubStats()
         {
@@ -440,7 +440,8 @@ namespace WebApplication1.Controllers
             int mediaCount = await _context.MediaItems.CountAsync();
             int modsCount = await _context.GameMods.CountAsync();
             int pendingMods = await _context.GameMods.CountAsync(m => !m.IsApproved);
-            return Ok(new { usersCount, bannedCount, mediaCount, modsCount, pendingMods });
+            int activeRooms = _watchStore.ListPublicRooms().Count;
+            return Ok(new { usersCount, bannedCount, mediaCount, modsCount, pendingMods, activeRooms });
         }
 
         [HttpGet("site-settings")]
@@ -449,18 +450,10 @@ namespace WebApplication1.Controllers
             if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
             var map = await _context.AppSettings.AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value);
             string Get(string k, string def = "") => map.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v) ? v : def;
-            int minDays = int.TryParse(Get("MinPrepDays", "6"), out var d) ? Math.Clamp(d, 1, 30) : 6;
 
             return Ok(new SiteSettingsDto
             {
                 SiteTitle = Get("SiteTitle", "Terasa"),
-                ConfectionerName = Get("ConfectionerName", "Майстерня Terasa"),
-                ConfectionerPhone = Get("ConfectionerPhone", ""),
-                ConfectionerTelegram = Get("ConfectionerTelegram", ""),
-                ConfectionerInstagram = Get("ConfectionerInstagram", ""),
-                ConfectionerHours = Get("ConfectionerHours", "Пн–Нд, 10:00–20:00"),
-                MinPrepDays = minDays,
-                PortfolioNote = Get("PortfolioNote", "Усі торти виготовляються індивідуально під вашу дату."),
                 TurnServerUrl = Get("TurnServerUrl", ""),
                 TurnUsername = Get("TurnUsername", ""),
                 TurnCredential = Get("TurnCredential", "")
@@ -474,21 +467,14 @@ namespace WebApplication1.Controllers
             if (dto == null) return BadRequest();
 
             await UpsertSetting("SiteTitle", string.IsNullOrWhiteSpace(dto.SiteTitle) ? "Terasa" : dto.SiteTitle.Trim());
-            await UpsertSetting("ConfectionerName", (dto.ConfectionerName ?? "").Trim());
-            await UpsertSetting("ConfectionerPhone", (dto.ConfectionerPhone ?? "").Trim());
-            await UpsertSetting("ConfectionerTelegram", (dto.ConfectionerTelegram ?? "").Trim().TrimStart('@'));
-            await UpsertSetting("ConfectionerInstagram", (dto.ConfectionerInstagram ?? "").Trim().TrimStart('@'));
-            await UpsertSetting("ConfectionerHours", (dto.ConfectionerHours ?? "").Trim());
-            await UpsertSetting("MinPrepDays", Math.Clamp(dto.MinPrepDays, 1, 30).ToString());
-            await UpsertSetting("PortfolioNote", (dto.PortfolioNote ?? "").Trim());
             await UpsertSetting("TurnServerUrl", (dto.TurnServerUrl ?? "").Trim());
             await UpsertSetting("TurnUsername", (dto.TurnUsername ?? "").Trim());
             await UpsertSetting("TurnCredential", (dto.TurnCredential ?? "").Trim());
 
             await _context.SaveChangesAsync();
             var (actor, _) = await _access.ResolveCallerAsync(_context, Request);
-            await _audit.RecordAsync(_context, Request, actor, "UpdateSiteSettings", "SiteSettings", $"MinPrepDays={dto.MinPrepDays}");
-            return Ok(new { message = "Налаштування сайту збережено" });
+            await _audit.RecordAsync(_context, Request, actor, "UpdateSiteSettings", "SiteSettings", "Updated Hub & TURN settings");
+            return Ok(new { message = "Налаштування платформи збережено" });
         }
 
 

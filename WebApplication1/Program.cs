@@ -329,25 +329,14 @@ using (var scope = app.Services.CreateScope())
 
     var futurePlans = new (string Title, string Stage, string Priority, bool Done)[]
     {
-        ("Повноцінні налаштування сайту (тема, вибір мікрофона, мова Watch Together, зміна пароля, контакти кондитера)", "Виконано у v14", "Важливо", true),
-        ("Портфоліо тортів без цін + замовлення свого торта з фото-референсом у кондитера", "Виконано у v14", "Важливо", true),
-        ("Голосування за наступний фільм у черзі Watch Together + Low-Latency WebRTC голос", "Виконано у v14", "Важливо", true),
-        ("PWA-режим (встановлення Terasa на телефон як окремий додаток)", "Виконано у v14", "Важливо", true),
-        ("Сліпа рулетка (Movie Tinder), Auto-Ducking при розмові та кіно-моменти з PNG-підсумком у Watch Together", "Виконано у v15", "Важливо", true),
-        ("AR-примірка 3D-торта на реальному столі через камеру телефону (WebXR / Quick Look / .glb)", "Виконано у v15", "Важливо", true),
-        ("Інтерактивна дегустаційна карта смаків для підбору начинки в портфоліо тортів", "Виконано у v15", "Важливо", true),
-        ("Повний аудит і полірування v16: Npgsql DateTime fix, безпечний фон Telegram, Path Traversal, auth write-запитів, dark mode", "Виконано у v16", "Важливо", true),
-        ("Архітектура v17: xUnit Unit/Integration тести, GitHub Actions CI, Docker Compose, Channel-черга, /health, модульний watch.html", "Виконано у v17", "Важливо", true),
-        ("Безпека й експлуатація v18: HttpOnly підписані куки, HIBP-перевірка паролів, Idempotency-Key, AuditLog, Feature Flags, CSP, авто-бекап БД у Telegram", "Виконано у v18", "Важливо", true),
-        ("UX-прорив v19: Document PiP у Watch Together, Command Palette (Ctrl+K), Native View Transitions, Skeleton + Optimistic UI, динамічні OG-прев'ю для Telegram", "Виконано у v19", "Важливо", true),
-        ("Залучення і менеджмент v20: система бейджів, живий онлайн-індикатор кімнат, 4-кроковий квіз торта, Канбан-дошка заявок + SLA-нагадування в Telegram, «Вечірні колекції»", "Виконано у v20", "Важливо", true),
-        ("Підключення безкоштовного TURN-сервера (Metered/Cloudflare) для голосу за жорстким NAT", "Майбутнє: Кіно та Watch Together", "Важливо", false),
-        ("Хмарне відеосховище Cloudflare R2 для великих фільмів у HLS", "Майбутнє: Кіно та Watch Together", "Важливо", false),
-        ("Автопошук і завантаження субтитрів (OpenSubtitles) прямо у плеєр", "Майбутнє: Кіно та Watch Together", "Середній", false),
-        ("Спільна дошка ідей / колаж для клієнта перед замовленням торта + PDF-техкарта з 3D-студії", "Майбутнє: Торти та 3D", "Середній", false),
-        ("Бібліотека 3D-декору: фігурки, живі квіти, топери з власним текстом", "Майбутнє: Торти та 3D", "Згодом", false),
-        ("Галерея скріншотів, журнал змін (changelog) та оновлення версії мода без видалення", "Майбутнє: Моди і спільнота", "Середній", false),
-        ("Відновлення пароля через SMTP та власний домен через Cloudflare", "Майбутнє: Платформа та безпека", "Середній", false)
+        ("Watch Together: синхронізація YouTube/MP4/HLS, WebRTC голос, черга відео, рулетка та спільні курсори", "Виконано", "Важливо", true),
+        ("Безпека платформи: HttpOnly підписані куки, HIBP-перевірка паролів, Idempotency-Key, AuditLog, авто-бекап БД", "Виконано", "Важливо", true),
+        ("Відокремлення Terasa Hub та відкритий гостьовий режим без обов'язкової реєстрації", "Виконано", "Важливо", true),
+        ("Підключення безкоштовного TURN-сервера (Metered/Cloudflare) для голосу за жорстким NAT", "Майбутнє: Watch Together", "Важливо", false),
+        ("Хмарне відеосховище Cloudflare R2 для великих фільмів у HLS", "Майбутнє: Кінозал", "Важливо", false),
+        ("Автопошук і завантаження субтитрів (OpenSubtitles) прямо у плеєр", "Майбутнє: Watch Together", "Середній", false),
+        ("Галерея скріншотів, журнал змін та оновлення версії мода без видалення", "Майбутнє: Моди", "Середній", false),
+        ("Відновлення пароля через SMTP та власний домен через Cloudflare", "Майбутнє: Платформа", "Середній", false)
     };
 
     var existingTitles = db.ProjectTasks.AsNoTracking().Select(t => t.Title).ToHashSet();
@@ -421,6 +410,7 @@ app.MapGet("/health", async (AppDbContext db, StoragePathsService paths) =>
         ? Results.Ok(new
         {
             status = "Healthy",
+            app = "Terasa Hub",
             database = usePostgres ? "PostgreSQL" : "SQLite",
             persistentVolume = paths.IsPersistentCloudVolume,
             timestampUtc = DateTime.UtcNow

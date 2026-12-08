@@ -135,29 +135,17 @@
                     <strong style="font-size:14px;display:block;margin-bottom:10px;">Зміна пароля</strong>
                     <label class="label">Поточний пароль</label>
                     <input type="password" id="pw-cur" class="input" placeholder="••••••">
-                    <label class="label">Новий пароль (від 6 символів)</label>
+                    <label class="label">Новий пароль (від 8 символів)</label>
                     <input type="password" id="pw-new" class="input" placeholder="••••••">
                     <button class="btn btn-primary btn-sm" onclick="changePassword()">Змінити пароль</button>
                 </div>
             </section>
 
-            <!-- 4. ADMIN GLOBAL SITE SETTINGS (Confectioner Contacts + TURN Server) -->
+            <!-- 4. ADMIN GLOBAL HUB SETTINGS (TURN Server) -->
             <section id="admin-site-card" class="card set-card" style="display:none;">
-                <h2>Налаштування майстерні та сервера (Адмін)</h2>
-                <div class="two">
-                    <div><label class="label">Назва майстерні</label><input type="text" id="g-cname" class="input" placeholder="Майстерня Terasa"></div>
-                    <div><label class="label">Мін. днів на торт</label><input type="number" id="g-days" class="input" min="1" max="30" value="6"></div>
-                </div>
-                <div class="two">
-                    <div><label class="label">Телефон кондитера</label><input type="tel" id="g-phone" class="input" placeholder="+380991234567"></div>
-                    <div><label class="label">Графік роботи</label><input type="text" id="g-hours" class="input" placeholder="Пн–Нд, 10:00–20:00"></div>
-                </div>
-                <div class="two">
-                    <div><label class="label">Telegram (@username без @)</label><input type="text" id="g-tg" class="input" placeholder="terasa_cakes"></div>
-                    <div><label class="label">Instagram (нік без @)</label><input type="text" id="g-ig" class="input" placeholder="terasa.cakes"></div>
-                </div>
-                <label class="label">Короткий підпис у портфоліо тортів</label>
-                <input type="text" id="g-note" class="input" placeholder="Усі торти виготовляються індивідуально під вашу дату.">
+                <h2>Налаштування сервера та голосу (Адмін)</h2>
+                <label class="label">Назва платформи</label>
+                <input type="text" id="g-title" class="input" placeholder="Terasa">
 
                 <div style="padding-top:12px;border-top:1px solid var(--border);margin-top:6px;">
                     <strong style="font-size:13px;display:block;margin-bottom:8px;">TURN-сервер для голосу (необов'язково, для жорсткого NAT)</strong>
@@ -168,7 +156,7 @@
                     </div>
                 </div>
 
-                <button class="btn btn-primary btn-full" onclick="saveAdminSettings()">Зберегти глобальні налаштування</button>
+                <button class="btn btn-primary btn-full" onclick="saveAdminSettings()">Зберегти налаштування сервера</button>
             </section>
         </div>
     </main>
@@ -313,13 +301,7 @@
             const res = await apiFetch('/api/admin/site-settings');
             if (!res.ok) return;
             const d = await res.json();
-            document.getElementById('g-cname').value = d.confectionerName || '';
-            document.getElementById('g-days').value = d.minPrepDays || 6;
-            document.getElementById('g-phone').value = d.confectionerPhone || '';
-            document.getElementById('g-hours').value = d.confectionerHours || '';
-            document.getElementById('g-tg').value = d.confectionerTelegram || '';
-            document.getElementById('g-ig').value = d.confectionerInstagram || '';
-            document.getElementById('g-note').value = d.portfolioNote || '';
+            document.getElementById('g-title').value = d.siteTitle || 'Terasa';
             document.getElementById('g-turn-url').value = d.turnServerUrl || '';
             document.getElementById('g-turn-u').value = d.turnUsername || '';
             document.getElementById('g-turn-c').value = d.turnCredential || '';
@@ -329,14 +311,7 @@
             const res = await apiFetch('/api/admin/site-settings', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    siteTitle: 'Terasa',
-                    confectionerName: document.getElementById('g-cname').value.trim(),
-                    minPrepDays: parseInt(document.getElementById('g-days').value) || 6,
-                    confectionerPhone: document.getElementById('g-phone').value.trim(),
-                    confectionerHours: document.getElementById('g-hours').value.trim(),
-                    confectionerTelegram: document.getElementById('g-tg').value.trim(),
-                    confectionerInstagram: document.getElementById('g-ig').value.trim(),
-                    portfolioNote: document.getElementById('g-note').value.trim(),
+                    siteTitle: document.getElementById('g-title').value.trim() || 'Terasa',
                     turnServerUrl: document.getElementById('g-turn-url').value.trim(),
                     turnUsername: document.getElementById('g-turn-u').value.trim(),
                     turnCredential: document.getElementById('g-turn-c').value.trim()
