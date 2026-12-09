@@ -475,6 +475,47 @@
             }
         }
 
+
+        /* Stage 5: Unified Status Bar, Voice Alert Banner, Onboarding & Interactive Tab */
+        .status-pills-row {
+            display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+        }
+        .status-chip {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+            background: #20202b; border: 1px solid #2e2e3d; color: #d4d4d8;
+            white-space: nowrap;
+        }
+        .status-chip.host { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); color: #fcd34d; }
+        .status-chip.ctrl { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+
+        .voice-alert-banner {
+            display: none; width: 100%; margin-top: 6px;
+            padding: 9px 12px; border-radius: 8px;
+            align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        }
+        .voice-alert-banner.warn { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fde68a; }
+        .voice-alert-banner.error { background: rgba(239, 68, 68, 0.13); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
+
+        .onboard-banner {
+            display: none; margin-bottom: 10px; padding: 10px 14px; border-radius: 10px;
+            background: linear-gradient(90deg, rgba(225, 29, 72, 0.13), rgba(56, 189, 248, 0.08));
+            border: 1px solid rgba(225, 29, 72, 0.32);
+            align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+            font-size: 12.5px; color: #e4e4e7;
+        }
+
+        .inter-pane { display: none; padding: 12px; overflow-y: auto; flex: 1; }
+        .inter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+        .inter-tile {
+            padding: 10px 10px; border-radius: 9px; border: 1px solid #2b2b38;
+            background: #1a1a23; color: #f4f4f5; text-align: left; cursor: pointer;
+            font-family: inherit; transition: border-color 0.14s, background 0.14s;
+        }
+        .inter-tile:hover { border-color: #e11d48; background: #20202c; }
+        .inter-tile strong { display: block; font-size: 13px; margin-bottom: 2px; }
+        .inter-tile span { display: block; font-size: 11px; color: #a1a1aa; }
+
     </style>
 </head>
 <body class="dark-header">
@@ -566,7 +607,7 @@
                     <div class="d-card" style="margin-bottom:16px;">
                         <h3 style="font-size:17px;" data-i18n="join_code">Увійти за кодом</h3>
                         <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;">
-                            <input type="text" id="jn-code" class="d-input" style="margin:0;text-transform:uppercase;" placeholder="Код (напр. AB12CD)" maxlength="8">
+                            <input type="text" id="jn-code" class="d-input" style="margin:0;text-transform:uppercase;font-family:Consolas,monospace;" placeholder="Код (напр. A1B2C3)" maxlength="10" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')">
                             <input type="text" id="jn-pass" class="d-input" style="margin:0;" placeholder="Пароль (якщо є)">
                             <button class="d-btn-accent" onclick="joinByCode()">Увійти</button>
                         </div>
@@ -589,7 +630,11 @@
                 <div class="room-top-meta">
                     <strong id="rm-name" style="font-size:16px;">Кімната</strong>
                     <button type="button" id="rm-code" class="code-badge" onclick="copyInviteLink()" title="Натисніть, щоб скопіювати посилання-запрошення">------</button>
-                    <span id="rm-sync-badge" style="font-size:12px;color:#4ade80;font-weight:600;">● Синхронізовано</span>
+                    <div class="status-pills-row">
+                        <span id="rm-sync-badge" class="status-chip" style="color:#4ade80;">● Синхронізовано</span>
+                        <span id="rm-role-pill" class="status-chip">👁 Глядач</span>
+                        <span id="rm-users-pill" class="status-chip">👥 1</span>
+                    </div>
                 </div>
 
                 <div class="room-top-actions">
@@ -628,6 +673,7 @@
 
                             <div class="rm-menu-sec" id="rm-menu-host-sec" style="display:none;">Керування кімнатою</div>
                             <button type="button" id="btn-ctrl-mode" class="rm-menu-item" style="display:none;" onclick="toggleHostControlMode(); closeRoomMoreMenu();">Керує: Тільки хост</button>
+                            <button type="button" id="btn-clear-queue-host" class="rm-menu-item" style="display:none;color:#fca5a5;" onclick="clearRoomQueueHost(); closeRoomMoreMenu();">🧹 Очистити чергу</button>
                         </div>
                     </div>
 
@@ -637,6 +683,18 @@
             </div>
 
             
+
+            <!-- FIRST-ROOM ONBOARDING BANNER -->
+            <div id="room-onboard" class="onboard-banner">
+                <div>
+                    <strong>👋 Швидкий старт у кімнаті:</strong>
+                    1) Натисніть <b>🔗 Запросити</b>, щоб скинути посилання друзям ·
+                    2) Увімкніть <b>🎙 Голос</b> або <b>🎧 Тільки слухати</b> ·
+                    3) Клавіші: <code>Space</code> пауза, <code>←/→</code> перемотка, <code>M</code> мікрофон.
+                </div>
+                <button type="button" class="d-btn-outline" style="padding:4px 10px;font-size:12px;" onclick="dismissRoomOnboarding()">Зрозуміло ✓</button>
+            </div>
+
             <!-- REAL-TIME VOICE CHAT BAR -->
             <div id="voice-bar" class="voice-bar">
                 <div class="voice-bar-controls">
@@ -651,6 +709,7 @@
                 <div id="voice-peers" class="voice-peers">
                     <span style="font-size:12px;color:#a1a1aa;">У голосовому чаті нікого немає</span>
                 </div>
+                <div id="voice-err-banner" class="voice-alert-banner" role="alert"></div>
             </div>
             <div id="voice-audio-sink" style="display:none;"></div>
 
@@ -670,10 +729,15 @@
                     </div>
 
                     <div id="sub-bar" class="sub-bar" style="display:none;">
-                        <span>Озвучка:</span>
-                        <select id="rm-audio-sel" class="sub-sel" onchange="onRoomAudioChange()"></select>
-                        <span>Субтитри:</span>
-                        <select id="rm-sub-sel" class="sub-sel" onchange="onRoomSubChange()"></select>
+                        <span id="rm-audio-wrap" style="display:none;align-items:center;gap:6px;">
+                            <span>Озвучка:</span>
+                            <select id="rm-audio-sel" class="sub-sel" onchange="onRoomAudioChange()"></select>
+                        </span>
+                        <span id="rm-sub-wrap" style="display:inline-flex;align-items:center;gap:6px;">
+                            <span>Субтитри:</span>
+                            <select id="rm-sub-sel" class="sub-sel" style="display:none;" onchange="onRoomSubChange()"></select>
+                            <span id="rm-sub-empty-hint" style="font-size:11.5px;color:#71717a;">немає вбудованих</span>
+                        </span>
                         <label class="d-btn-outline" style="padding:3px 8px;cursor:pointer;font-size:11.5px;">
                             + Свої .srt/.vtt
                             <input type="file" accept=".srt,.vtt" style="display:none;" onchange="loadLocalSubtitle(this)">
@@ -691,28 +755,47 @@
                         </div>
                         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                             <span id="duck-pill" class="duck-badge">🔉 Приглушено</span>
-                            <button class="d-btn-outline" style="padding:4px 9px;font-size:12px;" onclick="openMomentModal()">📸 Момент</button>
-                            <button class="d-btn-outline" style="padding:4px 9px;font-size:12px;" onclick="openSummaryModal()">🏆 Підсумок</button>
                             <span id="last-sync-note" style="font-size:11.5px;color:#a1a1aa;">Синхрон.</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- LIVE CHAT & PARTICIPANTS -->
+                <!-- LIVE CHAT, PARTICIPANTS, QUEUE & INTERACTIVE -->
                 <aside id="side-card" class="side-card">
                     <div class="side-tabs">
-                        <button id="stab-chat" class="side-tab active" onclick="switchSideTab('chat')">Чат <span id="mob-unread-badge" class="mob-unread-badge"></span></button>
-                        <button id="stab-queue" class="side-tab" onclick="switchSideTab('queue')">Черга (<span id="queue-cnt">0</span>)</button>
-                        <button id="stab-moments" class="side-tab" onclick="switchSideTab('moments')">Моменти (<span id="mom-cnt">0</span>)</button>
-                        <button id="stab-users" class="side-tab" onclick="switchSideTab('users')">Глядачі (<span id="part-cnt">0</span>)</button>
-                        <button type="button" id="btn-mob-chat-toggle" class="side-tab mob-chat-toggle" onclick="toggleMobileChat()" title="Згорнути / розгорнути чат" aria-expanded="true">▾</button>
+                        <button type="button" id="stab-chat" class="side-tab active" onclick="switchSideTab('chat')">Чат <span id="mob-unread-badge" class="mob-unread-badge"></span></button>
+                        <button type="button" id="stab-users" class="side-tab" onclick="switchSideTab('users')">Учасники (<span id="part-cnt">0</span>)</button>
+                        <button type="button" id="stab-queue" class="side-tab" onclick="switchSideTab('queue')">Черга (<span id="queue-cnt">0</span>)</button>
+                        <button type="button" id="stab-interactive" class="side-tab" onclick="switchSideTab('interactive')">Інтерактив <span id="mom-cnt" style="opacity:0.75;font-size:11px;"></span></button>
+                        <button type="button" id="btn-mob-chat-toggle" class="side-tab mob-chat-toggle" onclick="toggleMobileChat()" title="Згорнути / розгорнути панель" aria-expanded="true">▾</button>
                     </div>
 
                     <div id="room-poll-box" class="room-poll-box"></div>
                     <div id="chat-feed" class="chat-feed"></div>
-                    <div id="queue-list" class="part-list"></div>
-                    <div id="moments-list" class="part-list"></div>
                     <div id="part-list" class="part-list"></div>
+                    <div id="queue-list" class="part-list"></div>
+                    <div id="interactive-pane" class="inter-pane">
+                        <div class="inter-grid">
+                            <button type="button" class="inter-tile" onclick="openPollModal()">
+                                <strong>📊 Опитування</strong>
+                                <span>Голосування в кімнаті</span>
+                            </button>
+                            <button type="button" class="inter-tile" onclick="openRouletteModal()">
+                                <strong>🎲 Рулетка</strong>
+                                <span>Сліпий вибір фільму</span>
+                            </button>
+                            <button type="button" class="inter-tile" onclick="openMomentModal()">
+                                <strong>📸 Момент</strong>
+                                <span>Зберегти таймкод</span>
+                            </button>
+                            <button type="button" class="inter-tile" onclick="openSummaryModal()">
+                                <strong>🏆 Підсумок</strong>
+                                <span>Оцінки та картка вечора</span>
+                            </button>
+                        </div>
+                        <div style="font-size:12px;font-weight:700;color:#a1a1aa;margin-bottom:8px;">Збережені моменти кімнати</div>
+                        <div id="moments-list" style="display:block;"></div>
+                    </div>
 
                     <div id="typing-bar" style="padding:3px 12px;font-size:11.5px;color:#a1a1aa;min-height:18px;background:#141418;"></div>
                     <form id="chat-form" class="chat-input-row" onsubmit="event.preventDefault(); sendChat();">
@@ -1117,10 +1200,17 @@
 
         async function loadPublicRooms() {
             const box = document.getElementById('public-rooms-list');
+            if (!box) return;
+            box.innerHTML = '<div style="padding:10px 0;color:#a1a1aa;">⏳ Завантаження публічних кімнат...</div>';
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 6000);
             try {
-                const rooms = await (await fetch('/api/watchparty/rooms')).json();
-                if (!rooms.length) {
-                    box.innerHTML = '<div style="padding:18px 0;text-align:center;">Активних публічних кімнат поки немає. Створіть першу ліворуч!</div>';
+                const res = await fetch('/api/watchparty/rooms', { signal: ctrl.signal });
+                clearTimeout(timer);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const rooms = await res.json();
+                if (!Array.isArray(rooms) || !rooms.length) {
+                    box.innerHTML = '<div style="padding:18px 0;text-align:center;color:#a1a1aa;">Поки немає публічних кімнат — створіть свою ліворуч!</div>';
                     return;
                 }
                 box.innerHTML = rooms.map(r => `
@@ -1134,7 +1224,12 @@
                         <button class="d-btn-accent" style="padding:6px 12px;" onclick="promptJoin('${escapeJsArg(r.code)}', ${r.hasPassword})">Увійти</button>
                     </div>`).join('');
             } catch {
-                box.innerHTML = 'Помилка завантаження кімнат.';
+                clearTimeout(timer);
+                box.innerHTML = `
+                    <div style="padding:14px 0;text-align:center;color:#fca5a5;">
+                        <div style="margin-bottom:8px;">⚠️ Не вдалося завантажити список кімнат.</div>
+                        <button type="button" class="d-btn-outline" onclick="loadPublicRooms()">↻ Повторити</button>
+                    </div>`;
             }
         }
 
@@ -1196,6 +1291,8 @@
                 password: document.getElementById('cr-pass').value.trim(),
                 isPublic: document.getElementById('cr-pub').checked,
                 allowEveryoneControl: document.getElementById('cr-allctrl').checked,
+                guestUserId: parseInt(uid, 10) || 0,
+                guestName: AppState.username(),
                 sourceType: createSourceType,
                 mediaItemId: createSourceType === 'catalog' ? (parseInt(document.getElementById('cr-cat-sel').value) || null) : null,
                 videoUrl: createSourceType === 'catalog' ? '' : document.getElementById('cr-url').value.trim(),
@@ -1283,6 +1380,7 @@
 
                 document.getElementById('lobby-view').style.display = 'none';
                 document.getElementById('room-view').style.display = 'block';
+                maybeShowRoomOnboarding();
                 document.getElementById('rm-name').textContent = state.name;
                 document.getElementById('rm-code').textContent = state.code;
                 updateRoleUI();
@@ -1330,7 +1428,17 @@
             conn.on('VoiceUserJoined', (u) => {
                 if (inVoice && u?.connectionId) showToast(`${u.username} зайшов у голос`, 'info');
             });
-            conn.on('VoiceUserLeft', (peerId) => closeVoicePeer(peerId));
+            conn.on('VoiceUserLeft', (peerId) => {
+                if (inVoice && peerId) {
+                    const p = roomParticipants.find(x => x.connectionId === peerId);
+                    if (p?.username) showToast(`${p.username} вийшов із голосового чату`, 'info');
+                }
+                closeVoicePeer(peerId);
+            });
+            conn.on('KickedFromRoom', (reason) => {
+                showToast(reason || 'Вас виключено з кімнати', 'error');
+                leaveRoom(true);
+            });
             conn.on('VoiceSignal', async (sig) => await handleVoiceSignal(sig));
 
             conn.on('QueueUpdated', (list) => renderQueue(list));
@@ -1376,15 +1484,30 @@
 
         function updateRoleUI() {
             const ctrlBtn = document.getElementById('btn-ctrl-mode');
-            ctrlBtn.style.display = isHost ? 'inline-block' : 'none';
-            ctrlBtn.textContent = allowEveryone ? 'Керують: Усі' : 'Керує: Тільки хост';
+            if (ctrlBtn) {
+                ctrlBtn.style.display = isHost ? 'flex' : 'none';
+                ctrlBtn.textContent = allowEveryone ? 'Керують: Усі' : 'Керує: Тільки хост';
+            }
+            const hostSec = document.getElementById('rm-menu-host-sec');
+            if (hostSec) hostSec.style.display = isHost ? 'block' : 'none';
+            const clrQBtn = document.getElementById('btn-clear-queue-host');
+            if (clrQBtn) clrQBtn.style.display = (isHost && roomQueue.length > 0) ? 'flex' : 'none';
 
             document.getElementById('btn-change-vid').style.display = canControlPlayer() ? 'inline-block' : 'none';
-            document.getElementById('btn-add-queue').style.display = canControlPlayer() ? 'inline-block' : 'none';
-            document.getElementById('btn-next-queue').style.display = (canControlPlayer() && roomQueue.length > 0) ? 'inline-block' : 'none';
-            document.getElementById('rm-role-hint').textContent = isHost
+            document.getElementById('btn-add-queue').style.display = canControlPlayer() ? 'flex' : 'none';
+            document.getElementById('btn-next-queue').style.display = (canControlPlayer() && roomQueue.length > 0) ? 'flex' : 'none';
+
+            const roleText = isHost
                 ? 'Ви — хост кімнати'
-                : (allowEveryone ? 'Ви можете керувати плеєром' : 'Керування плеєром у хоста');
+                : (allowEveryone ? 'Керування для всіх' : 'Керує хост');
+            const rh = document.getElementById('rm-role-hint');
+            if (rh) rh.textContent = roleText;
+
+            const rp = document.getElementById('rm-role-pill');
+            if (rp) {
+                rp.className = 'status-chip' + (isHost ? ' host' : allowEveryone ? ' ctrl' : '');
+                rp.textContent = isHost ? '👑 Ви — хост' : (allowEveryone ? '🎮 Керують усі' : '👁 Глядач');
+            }
         }
 
         function destroyPlayers() {
@@ -1536,13 +1659,19 @@
 
         function setupRoomSubtitlesAndAudio(video, media) {
             document.getElementById('sub-bar').style.display = 'flex';
+            const aWrap = document.getElementById('rm-audio-wrap');
             const aSel = document.getElementById('rm-audio-sel');
             const sSel = document.getElementById('rm-sub-sel');
+            const sHint = document.getElementById('rm-sub-empty-hint');
 
             const tracks = media?.audioTracks || [];
-            aSel.innerHTML = tracks.length
-                ? tracks.map((t, i) => `<option value="${i}" ${t.isDefault ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')
-                : '<option value="-1">Основна</option>';
+            if (tracks.length > 1) {
+                if (aWrap) aWrap.style.display = 'inline-flex';
+                aSel.innerHTML = tracks.map((t, i) => `<option value="${i}" ${t.isDefault ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('');
+            } else {
+                if (aWrap) aWrap.style.display = 'none';
+                aSel.innerHTML = '';
+            }
 
             const subs = media?.subtitles || [];
             sSel.innerHTML = '<option value="-1">Вимкнено</option>';
@@ -1553,6 +1682,13 @@
                 video.appendChild(tr);
                 sSel.innerHTML += `<option value="${i}" ${s.isDefault ? 'selected' : ''}>${escapeHtml(s.label)}</option>`;
             });
+            if (subs.length > 0) {
+                sSel.style.display = 'inline-block';
+                if (sHint) sHint.style.display = 'none';
+            } else {
+                sSel.style.display = 'none';
+                if (sHint) { sHint.style.display = 'inline'; sHint.textContent = 'немає вбудованих'; }
+            }
         }
 
         function onRoomAudioChange() {
@@ -1590,6 +1726,8 @@
                 const newIdx = htmlVideo.textTracks.length - 1;
                 const sel = document.getElementById('rm-sub-sel');
                 sel.innerHTML += `<option value="${newIdx}" selected>${escapeHtml(f.name)}</option>`;
+                sel.style.display = 'inline-block';
+                const sHint = document.getElementById('rm-sub-empty-hint'); if (sHint) sHint.style.display = 'none';
                 onRoomSubChange();
                 showToast(`Субтитри «${f.name}» підключено`, 'success');
             };
@@ -1682,6 +1820,35 @@
             b.style.color = s.color;
         }
 
+
+        function maybeShowRoomOnboarding() {
+            try {
+                if (localStorage.getItem('terasa_wt_onboarded_v1') === '1') return;
+            } catch { }
+            const b = document.getElementById('room-onboard');
+            if (b) b.style.display = 'flex';
+        }
+        function dismissRoomOnboarding() {
+            const b = document.getElementById('room-onboard');
+            if (b) b.style.display = 'none';
+            try { localStorage.setItem('terasa_wt_onboarded_v1', '1'); } catch { }
+        }
+        function clearRoomQueueHost() {
+            if (!conn || !currentRoom || !isHost) return;
+            if (!confirm('Очистити всю чергу відео для всіх учасників кімнати?')) return;
+            conn.invoke('ClearQueue', currentRoom.code).catch(() => {});
+        }
+        function transferHostTo(targetConnId, targetName) {
+            if (!conn || !currentRoom || !isHost) return;
+            if (!confirm(`Передати права хоста користувачу «${targetName}»?`)) return;
+            conn.invoke('TransferHost', currentRoom.code, targetConnId).catch(() => {});
+        }
+        function kickParticipantFromRoom(targetConnId, targetName) {
+            if (!conn || !currentRoom || !isHost) return;
+            if (!confirm(`Виключити користувача «${targetName}» із кімнати?`)) return;
+            conn.invoke('KickParticipant', currentRoom.code, targetConnId).catch(() => {});
+        }
+
         function manualResync() {
             if (!conn || !currentRoom) return;
             conn.invoke('RequestResync', currentRoom.code).catch(() => {});
@@ -1722,6 +1889,7 @@
                 url = resolved.resolvedUrl;
                 title = resolved.title;
             }
+            if (videoModalMode !== 'queue' && roomParticipants.length > 1 && !confirm(`Змінити поточне відео на «${title || 'нове'}» для всіх учасників (${roomParticipants.length})?`)) return;
             const hubMethod = videoModalMode === 'queue' ? 'AddToQueue' : 'ChangeVideo';
             conn.invoke(hubMethod, currentRoom.code, src, mid, title, url).catch(() => {});
             document.getElementById('ch-url').value = '';
@@ -1767,23 +1935,27 @@
         }
 
         function switchSideTab(which) {
+            if (which === 'moments') which = 'interactive';
             if (mobileChatCollapsed) setMobileChatCollapsed(false, true);
-            document.getElementById('stab-chat').classList.toggle('active', which === 'chat');
-            document.getElementById('stab-queue').classList.toggle('active', which === 'queue');
-            document.getElementById('stab-moments').classList.toggle('active', which === 'moments');
-            document.getElementById('stab-users').classList.toggle('active', which === 'users');
+            document.getElementById('stab-chat')?.classList.toggle('active', which === 'chat');
+            document.getElementById('stab-users')?.classList.toggle('active', which === 'users');
+            document.getElementById('stab-queue')?.classList.toggle('active', which === 'queue');
+            document.getElementById('stab-interactive')?.classList.toggle('active', which === 'interactive');
             document.getElementById('chat-feed').style.display = which === 'chat' ? 'flex' : 'none';
             document.getElementById('chat-form').style.display = which === 'chat' ? 'flex' : 'none';
-            document.getElementById('queue-list').style.display = which === 'queue' ? 'block' : 'none';
-            document.getElementById('moments-list').style.display = which === 'moments' ? 'block' : 'none';
+            document.getElementById('typing-bar').style.display = which === 'chat' ? 'block' : 'none';
             document.getElementById('part-list').style.display = which === 'users' ? 'block' : 'none';
+            document.getElementById('queue-list').style.display = which === 'queue' ? 'block' : 'none';
+            document.getElementById('interactive-pane').style.display = which === 'interactive' ? 'block' : 'none';
         }
 
         function renderQueue(list) {
             roomQueue = list || [];
             document.getElementById('queue-cnt').textContent = roomQueue.length;
             const nextBtn = document.getElementById('btn-next-queue');
-            if (nextBtn) nextBtn.style.display = (canControlPlayer() && roomQueue.length > 0) ? 'inline-block' : 'none';
+            if (nextBtn) nextBtn.style.display = (canControlPlayer() && roomQueue.length > 0) ? 'flex' : 'none';
+            const clrQBtn = document.getElementById('btn-clear-queue-host');
+            if (clrQBtn) clrQBtn.style.display = (isHost && roomQueue.length > 0) ? 'flex' : 'none';
 
             const box = document.getElementById('queue-list');
             if (!roomQueue.length) {
@@ -1928,6 +2100,8 @@
         function renderParticipants(list) {
             roomParticipants = list || [];
             document.getElementById('part-cnt').textContent = roomParticipants.length;
+            const up = document.getElementById('rm-users-pill');
+            if (up) up.textContent = `👥 ${roomParticipants.length}`;
             const myConnId = conn?.connectionId || '';
 
             document.getElementById('part-list').innerHTML = roomParticipants.map(p => {
@@ -1942,6 +2116,10 @@
                         <div style="display:flex;gap:5px;align-items:center;">
                             ${p.inVoice ? `<span class="pill ${p.isMuted ? 'pill-red' : 'pill-green'}">${p.isMuted ? '🔇' : '🎙'}</span>` : ''}
                             ${p.isHost ? '<span class="pill pill-amber">Хост</span>' : '<span class="pill pill-gray">Глядач</span>'}
+                            ${(isHost && !isMe) ? `
+                                <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;" title="Передати права хоста" onclick="transferHostTo('${escapeJsArg(p.connectionId)}', '${escapeJsArg(p.username)}')">👑</button>
+                                <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;color:#fca5a5;" title="Виключити з кімнати" onclick="kickParticipantFromRoom('${escapeJsArg(p.connectionId)}', '${escapeJsArg(p.username)}')">✕</button>
+                            ` : ''}
                         </div>
                     </div>
                     ${showVol ? `
@@ -1987,7 +2165,10 @@
             showToast(`Посилання скопійовано! Код: ${currentRoom.code}`, 'success');
         }
 
-        async function leaveRoom() {
+        async function leaveRoom(force = false) {
+            if (!force && currentRoom && isHost && roomParticipants.length > 1) {
+                if (!confirm('Ви хост цієї кімнати. Вийти? Права хоста перейдуть наступному учаснику.')) return;
+            }
             if (typeof window.closeDocumentPiP === "function") window.closeDocumentPiP();
             if (typeof window.stopDriftHeartbeat === "function") window.stopDriftHeartbeat();
             if (typeof window.clearAllRemoteCursors === "function") window.clearAllRemoteCursors();

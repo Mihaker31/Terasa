@@ -58,7 +58,9 @@ namespace WebApplication1.Controllers
             [FromQuery] int userId = 0,
             [FromQuery] bool includePending = false)
         {
-            bool callerAdmin = await _access.IsCallerAdminAsync(_context, Request);
+            var (caller, callerDecision) = await _access.ResolveCallerAsync(_context, Request);
+            bool callerAdmin = callerDecision?.CanAccessAdmin == true;
+            int authUserId = (caller != null && callerDecision != null && !callerDecision.IsBanned) ? caller.Id : 0;
             var query = _context.GameMods.AsNoTracking().AsQueryable();
 
             if (!includePending || !callerAdmin)
@@ -85,8 +87,8 @@ namespace WebApplication1.Controllers
             if (priceFilter == "free") list = list.Where(m => m.Price <= 0).ToList();
             else if (priceFilter == "paid") list = list.Where(m => m.Price > 0).ToList();
 
-            var purchasedIds = userId > 0
-                ? (await _context.ModPurchases.AsNoTracking().Where(p => p.UserId == userId).Select(p => p.ModId).ToListAsync()).ToHashSet()
+            var purchasedIds = authUserId > 0
+                ? (await _context.ModPurchases.AsNoTracking().Where(p => p.UserId == authUserId).Select(p => p.ModId).ToListAsync()).ToHashSet()
                 : new HashSet<int>();
 
             var reviewsByMod = await _context.ModReviews.AsNoTracking()
@@ -101,13 +103,13 @@ namespace WebApplication1.Controllers
                 {
                     m.Id, m.AuthorUserId, m.AuthorName, m.IsOfficial,
                     m.Title, m.GameName, m.Category, m.ModVersion, m.GameVersion,
-                    m.Description, m.InstallGuide, m.Price, m.CoverUrl,
+                    m.Description, m.InstallGuide, m.SourceUrl, m.LicenseInfo, m.Price, m.CoverUrl,
                     m.FileName, m.FileSizeBytes, m.FileSha256, m.ScanStatus, m.ScanDetails, m.ScannedAt,
                     m.DownloadsCount, m.IsApproved, m.CreatedAt,
                     reviewsCount = rstat?.Count ?? 0,
                     avgRating = rstat?.Avg ?? 0.0,
                     hasFile = !string.IsNullOrWhiteSpace(m.FilePath),
-                    isOwned = m.Price <= 0 || m.AuthorUserId == userId || purchasedIds.Contains(m.Id) || callerAdmin
+                    isOwned = m.Price <= 0 || (authUserId > 0 && (m.AuthorUserId == authUserId || purchasedIds.Contains(m.Id))) || callerAdmin
                 };
             }));
         }
@@ -160,6 +162,8 @@ namespace WebApplication1.Controllers
             [FromForm] decimal price,
             [FromForm] string description,
             [FromForm] string installGuide,
+            [FromForm] string? sourceUrl,
+            [FromForm] string? licenseInfo,
             IFormFile? modFile,
             IFormFile? coverFile)
         {
@@ -184,25 +188,23 @@ namespace WebApplication1.Controllers
             string scanStatus;
             string scanDetails;
 
-            if (isAdmin)
+            if (!isAdmin && modFile.Length > 50L * 1024 * 1024)
+                return BadRequest(new { message = "Максимальний розмір файлу для користувачів — 50 МБ" });
+
+            if (isAdmin && modFile.Length > 50L * 1024 * 1024)
             {
-                // Admins upload directly without antivirus scanning
                 fileSha256 = await ComputeSha256Async(modFile);
                 scanStatus = "Admin";
-                scanDetails = "Опубліковано адміністратором";
+                scanDetails = "Опубліковано адміністратором (великий архів > 50 МБ, без авто-сканування)";
             }
             else
             {
-                // Regular users: max 55 MB + mandatory antivirus & security scan
-                if (modFile.Length > 55L * 1024 * 1024)
-                    return BadRequest(new { message = "Максимальний розмір файлу для користувачів — 55 МБ" });
-
                 var scan = await _scanner.ScanUploadedFileAsync(_context, modFile, isImage: false);
                 if (!scan.IsClean)
                 {
                     return BadRequest(new
                     {
-                        message = $"Антивірусна перевірка заблокувала файл: {scan.Details}",
+                        message = $"Перевірка безпеки відхилила файл: {scan.Details}",
                         scanStatus = scan.Status,
                         sha256 = scan.Sha256
                     });
@@ -252,6 +254,8 @@ namespace WebApplication1.Controllers
                 GameVersion = string.IsNullOrWhiteSpace(gameVersion) ? "Актуальна" : gameVersion.Trim(),
                 Description = (description ?? string.Empty).Trim(),
                 InstallGuide = (installGuide ?? string.Empty).Trim(),
+                SourceUrl = (sourceUrl ?? string.Empty).Trim(),
+                LicenseInfo = string.IsNullOrWhiteSpace(licenseInfo) ? "Авторська робота / Вільне поширення" : licenseInfo.Trim(),
                 Price = Math.Round(price, 2),
                 CoverUrl = coverUrl,
                 FilePath = $"/uploads/mods/{storedName}",
@@ -273,7 +277,7 @@ namespace WebApplication1.Controllers
 
             return Ok(new
             {
-                message = isAdmin ? "Мод опубліковано (адмін-доступ)" : "Файл пройшов перевірку на віруси та опублікований",
+                message = scanStatus == "VerifiedVT" ? "Файл пройшов локальну перевірку та VirusTotal і опублікований" : (scanStatus == "Admin" ? "Мод опубліковано адміністратором" : "Файл пройшов локальну перевірку безпеки (сигнатури + SHA-256) і опублікований"),
                 modId = mod.Id,
                 scanDetails = mod.ScanDetails,
                 sha256 = mod.FileSha256
@@ -304,18 +308,26 @@ namespace WebApplication1.Controllers
         }
 
         [HttpGet("{id}/download")]
-        public async Task<IActionResult> DownloadMod(int id, [FromQuery] int userId = 0)
+        public async Task<IActionResult> DownloadMod(int id)
         {
             var mod = await _context.GameMods.FindAsync(id);
             if (mod == null) return NotFound(new { message = "Мод не знайдено" });
 
+            var (caller, decision) = await _access.ResolveCallerAsync(_context, Request);
+            if (caller != null && decision != null && decision.IsBanned)
+                return StatusCode(403, new { message = "Доступ обмежено" });
+
+            if (!mod.IsApproved && decision?.CanAccessAdmin != true)
+                return StatusCode(403, new { message = "Файл ще проходить перевірку" });
+
             if (mod.Price > 0)
             {
-                bool allowed = mod.AuthorUserId == userId ||
-                               await _context.ModPurchases.AnyAsync(p => p.UserId == userId && p.ModId == id) ||
-                               await _context.Users.AnyAsync(u => u.Id == userId && (u.CanAccessAdmin || u.Role == "Owner"));
+                int authId = caller?.Id ?? 0;
+                bool allowed = decision?.CanAccessAdmin == true ||
+                               (authId > 0 && (mod.AuthorUserId == authId ||
+                               await _context.ModPurchases.AnyAsync(p => p.UserId == authId && p.ModId == id)));
                 if (!allowed)
-                    return StatusCode(403, new { message = "Цей мод платний" });
+                    return StatusCode(403, new { message = "Цей мод платний — увійдіть в акаунт або придбайте доступ" });
             }
 
             string? fullPath = _storage.ResolvePublicUploadPath(mod.FilePath);
@@ -325,7 +337,9 @@ namespace WebApplication1.Controllers
             mod.DownloadsCount++;
             await _context.SaveChangesAsync();
 
-            return PhysicalFile(Path.GetFullPath(fullPath), "application/octet-stream", string.IsNullOrWhiteSpace(mod.FileName) ? Path.GetFileName(fullPath) : mod.FileName, enableRangeProcessing: true);
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            string safeDownloadName = Path.GetFileName(string.IsNullOrWhiteSpace(mod.FileName) ? Path.GetFileName(fullPath) : mod.FileName);
+            return PhysicalFile(Path.GetFullPath(fullPath), "application/octet-stream", safeDownloadName, enableRangeProcessing: true);
         }
 
         

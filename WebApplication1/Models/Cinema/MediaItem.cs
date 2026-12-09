@@ -15,6 +15,7 @@ namespace WebApplication1.Models.Cinema
         public string StreamUrl { get; set; } = string.Empty;
         public int EpisodesCount { get; set; } = 1;
         public bool IsFeatured { get; set; } = false;
+        public string SourceLicense { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
         public List<MediaAudioTrack> AudioTracks { get; set; } = new();

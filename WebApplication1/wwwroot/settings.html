@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Terasa — Налаштування</title>
+    <meta name="description" content="Налаштування інтерфейсу, мікрофона, голосового чату та профілю Terasa.">
+    <title>Налаштування — Terasa</title>
     <link rel="stylesheet" href="style.css">
     <style>
         .set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -20,13 +21,21 @@
         .mic-meter-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.08s; }
         .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
+        .privacy-note {
+            margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+            background: var(--surface-soft); border: 1px solid var(--border);
+            font-size: 12px; line-height: 1.5; color: var(--muted);
+        }
     </style>
 </head>
 <body>
     <main class="container">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
-            <h1 style="margin:0;font-size:25px;">Налаштування сайту</h1>
-            <button class="btn btn-outline btn-sm" onclick="resetUserSettings()">Скинути локальні</button>
+            <div>
+                <h1 style="margin:0;font-size:25px;">Налаштування</h1>
+                <p style="margin:4px 0 0;font-size:13px;color:var(--muted);">Тема, мова, мікрофон для Watch Together та керування вашим профілем.</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="resetUserSettings()" title="Скидає лише локальні налаштування цього браузера">Скинути локальні</button>
         </div>
 
         <div class="set-grid">
@@ -36,14 +45,14 @@
 
                 <div class="two">
                     <div>
-                        <label class="label">Тема оформлення</label>
+                        <label class="label" for="s-theme">Тема оформлення</label>
                         <select id="s-theme" class="input" onchange="saveLocal()">
                             <option value="light">Світла</option>
                             <option value="dark">Темна</option>
                         </select>
                     </div>
                     <div>
-                        <label class="label">Мова Watch Together</label>
+                        <label class="label" for="s-wlang">Мова Watch Together</label>
                         <select id="s-wlang" class="input" onchange="saveLocal()">
                             <option value="uk">Українська</option>
                             <option value="en">English</option>
@@ -70,7 +79,7 @@
                 <div class="toggle-row">
                     <div>
                         <label for="s-alerts">Звукові сповіщення</label>
-                        <small>Сигнали входу в Watch Together</small>
+                        <small>Сигнали входу учасників у Watch Together</small>
                     </div>
                     <input type="checkbox" id="s-alerts" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
                 </div>
@@ -80,18 +89,18 @@
             <section class="card set-card">
                 <h2>Мікрофон і голосовий чат</h2>
 
-                <label class="label">Мікрофон за замовчуванням</label>
+                <label class="label" for="s-mic">Мікрофон за замовчуванням</label>
                 <div style="display:flex;gap:8px;margin-bottom:12px;">
                     <select id="s-mic" class="input" style="margin:0;flex:1;" onchange="saveLocal()">
                         <option value="">Системний за замовчуванням</option>
                     </select>
-                    <button class="btn btn-outline btn-sm" onclick="refreshMics()">Оновити</button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="refreshMics(true)">Оновити</button>
                 </div>
 
                 <div style="padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;background:var(--surface-soft);">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                         <strong style="font-size:13px;">Тест мікрофона</strong>
-                        <button id="btn-mic-test" class="btn btn-dark btn-sm" onclick="toggleMicTest()">Перевірити</button>
+                        <button type="button" id="btn-mic-test" class="btn btn-dark btn-sm" onclick="toggleMicTest()">Перевірити</button>
                     </div>
                     <div class="mic-meter-track"><div id="mic-meter" class="mic-meter-fill"></div></div>
                     <div id="mic-status" style="font-size:12px;color:var(--muted);margin-top:6px;">Натисніть «Перевірити», щоб перевірити рівень голосу</div>
@@ -103,7 +112,6 @@
                     </div>
                     <input type="checkbox" id="s-jmuted" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
                 </div>
-
 
                 <div class="toggle-row">
                     <div>
@@ -120,65 +128,62 @@
                     </div>
                     <input type="checkbox" id="s-lowlat" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
                 </div>
+
+                <div class="privacy-note">
+                    <strong>🔒 Дозволи та приватність голосу:</strong> доступ до мікрофона використовується лише під час тесту або коли ви самі вмикаєте голос у кімнаті. Аудіо передається напряму між учасниками (WebRTC P2P із шифруванням) і не записується на сервер. Якщо браузер заблокував мікрофон — натисніть іконку замка біля адреси сайту та оберіть «Дозволити».
+                </div>
             </section>
 
-            <!-- 3. ACCOUNT & PASSWORD -->
-            <section class="card set-card">
+            <!-- 3. ACCOUNT & PASSWORD (GUEST-SAFE) -->
+            <section class="card set-card" style="grid-column: 1 / -1;">
                 <h2>Акаунт і пароль</h2>
-                <div class="two">
-                    <div><label class="label">Ім'я</label><input type="text" id="a-name" class="input"></div>
-                    <div><label class="label">Телефон (+380...)</label><input type="tel" id="a-phone" class="input" maxlength="19" placeholder="+380991234567"></div>
+
+                <div id="acc-guest-box" style="display:none;">
+                    <p style="font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 12px;">
+                        Ви користуєтеся Terasa у гостьовому режимі. Усі локальні налаштування теми, мови та мікрофона вже збережено в цьому браузері. Увійдіть в акаунт, щоб синхронізувати профіль, список обраних фільмів і завантажувати моди.
+                    </p>
+                    <a class="btn btn-primary btn-sm" href="login.html?next=settings.html">Увійти / Реєстрація</a>
                 </div>
-                <button class="btn btn-dark btn-sm" style="margin-bottom:16px;" onclick="saveAccount()">Зберегти профіль</button>
 
-                <div style="padding-top:14px;border-top:1px solid var(--border);">
-                    <strong style="font-size:14px;display:block;margin-bottom:10px;">Зміна пароля</strong>
-                    <label class="label">Поточний пароль</label>
-                    <input type="password" id="pw-cur" class="input" placeholder="••••••">
-                    <label class="label">Новий пароль (від 8 символів)</label>
-                    <input type="password" id="pw-new" class="input" placeholder="••••••">
-                    <button class="btn btn-primary btn-sm" onclick="changePassword()">Змінити пароль</button>
-                </div>
-            </section>
-
-            <!-- 4. ADMIN GLOBAL HUB SETTINGS (TURN Server) -->
-            <section id="admin-site-card" class="card set-card" style="display:none;">
-                <h2>Налаштування сервера та голосу (Адмін)</h2>
-                <label class="label">Назва платформи</label>
-                <input type="text" id="g-title" class="input" placeholder="Terasa">
-
-                <div style="padding-top:12px;border-top:1px solid var(--border);margin-top:6px;">
-                    <strong style="font-size:13px;display:block;margin-bottom:8px;">TURN-сервер для голосу (необов'язково, для жорсткого NAT)</strong>
-                    <input type="text" id="g-turn-url" class="input" placeholder="turn:global.relay.metered.ca:80">
+                <div id="acc-user-box" style="display:none;">
                     <div class="two">
-                        <input type="text" id="g-turn-u" class="input" placeholder="TURN username">
-                        <input type="password" id="g-turn-c" class="input" placeholder="TURN credential">
+                        <div><label class="label" for="a-name">Ім'я</label><input type="text" id="a-name" class="input"></div>
+                        <div><label class="label" for="a-phone">Телефон (+380...)</label><input type="tel" id="a-phone" class="input" maxlength="19" placeholder="+380991234567"></div>
+                    </div>
+                    <button type="button" class="btn btn-dark btn-sm" style="margin-bottom:16px;" onclick="saveAccount()">Зберегти профіль</button>
+
+                    <div style="padding-top:14px;border-top:1px solid var(--border);max-width:460px;">
+                        <strong style="font-size:14px;display:block;margin-bottom:10px;">Зміна пароля</strong>
+                        <label class="label" for="pw-cur">Поточний пароль</label>
+                        <input type="password" id="pw-cur" class="input" placeholder="••••••••">
+                        <label class="label" for="pw-new">Новий пароль (від 8 символів)</label>
+                        <input type="password" id="pw-new" class="input" placeholder="••••••••">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="changePassword()">Змінити пароль</button>
                     </div>
                 </div>
-
-                <button class="btn btn-primary btn-full" onclick="saveAdminSettings()">Зберегти налаштування сервера</button>
             </section>
         </div>
     </main>
 
     <script src="app.js"></script>
     <script>
-        const uid = requireAuth();
+        const uid = AppState.userId();
         let testStream = null, testCtx = null, testTimer = null;
 
         document.addEventListener('DOMContentLoaded', async () => {
-            if (!uid) return;
             loadLocalUI();
+            refreshMics(false);
+
+            if (!uid) {
+                document.getElementById('acc-guest-box').style.display = 'block';
+                return;
+            }
+            document.getElementById('acc-user-box').style.display = 'block';
             const prof = await syncSessionAccess();
             if (prof) {
                 document.getElementById('a-name').value = prof.username || '';
                 document.getElementById('a-phone').value = prof.phone || '';
-                if (prof.canAccessAdmin) {
-                    document.getElementById('admin-site-card').style.display = 'block';
-                    loadAdminSettings();
-                }
             }
-            refreshMics(false);
         });
 
         function loadLocalUI() {
@@ -205,14 +210,14 @@
                 lowLatencyVoice: document.getElementById('s-lowlat').checked,
                 autoDucking: document.getElementById('s-duck').checked
             });
-            showToast('Збережено', 'success');
+            showToast('Локальні налаштування збережено', 'success');
         }
 
         function resetUserSettings() {
             localStorage.removeItem('terasa_settings');
             applyTerasaSettings();
             loadLocalUI();
-            showToast('Локальні налаштування скинуто', 'info');
+            showToast('Скинуто лише локальні налаштування цього браузера', 'info');
         }
 
         async function refreshMics(askPerm = true) {
@@ -228,7 +233,23 @@
                 const saved = getTerasaSettings().preferredMicId || '';
                 sel.innerHTML = '<option value="">Системний за замовчуванням</option>' +
                     mics.map((m, i) => `<option value="${escapeHtml(m.deviceId)}" ${m.deviceId === saved ? 'selected' : ''}>${escapeHtml(m.label || `Мікрофон #${i + 1}`)}</option>`).join('');
-            } catch { }
+            } catch (err) {
+                if (askPerm) {
+                    const st = document.getElementById('mic-status');
+                    if (st) st.textContent = explainMicError(err);
+                }
+            }
+        }
+
+        function explainMicError(err) {
+            const name = err?.name || '';
+            if (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+                return 'Доступ до мікрофона заборонено браузером. Натисніть іконку замка в адресному рядку, дозвольте мікрофон і повторіть спробу.';
+            if (name === 'NotFoundError' || name === 'DevicesNotFoundError')
+                return 'Мікрофон не знайдено. Підключіть гарнітуру або перевірте системні налаштування звуку.';
+            if (name === 'NotReadableError')
+                return 'Мікрофон зараз зайнятий іншою програмою (Discord, Zoom тощо). Закрийте її та спробуйте знову.';
+            return `Не вдалося відкрити мікрофон (${name || 'Error'}). Перевірте дозволи браузера.`;
         }
 
         async function toggleMicTest() {
@@ -242,6 +263,10 @@
                 document.getElementById('mic-meter').style.width = '0%';
                 btn.textContent = 'Перевірити';
                 st.textContent = 'Тест зупинено';
+                return;
+            }
+            if (!navigator.mediaDevices?.getUserMedia) {
+                st.textContent = 'Ваш браузер не підтримує доступ до мікрофона або сторінка відкрита без HTTPS.';
                 return;
             }
             try {
@@ -266,11 +291,12 @@
                     document.getElementById('mic-meter').style.width = pct + '%';
                 }, 70);
             } catch (err) {
-                st.textContent = `Помилка доступу (${err?.name || 'Error'}): дозвольте мікрофон у браузері`;
+                st.textContent = explainMicError(err);
             }
         }
 
         async function saveAccount() {
+            if (!uid) return;
             const username = document.getElementById('a-name').value.trim();
             const phone = document.getElementById('a-phone').value.trim();
             if (!username) return showToast("Вкажіть ім'я", 'warning');
@@ -285,9 +311,11 @@
         }
 
         async function changePassword() {
+            if (!uid) return;
             const currentPassword = document.getElementById('pw-cur').value;
             const newPassword = document.getElementById('pw-new').value;
             if (!currentPassword || !newPassword) return showToast('Заповніть обидва поля', 'warning');
+            if (newPassword.length < 8) return showToast('Новий пароль — щонайменше 8 символів', 'warning');
             const res = await apiFetch('/api/auth/change-password', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ currentPassword, newPassword })
@@ -295,30 +323,6 @@
             const d = await res.json();
             if (res.ok) { document.getElementById('pw-cur').value = ''; document.getElementById('pw-new').value = ''; showToast(d.message, 'success'); }
             else showToast(d.message || 'Помилка', 'error');
-        }
-
-        async function loadAdminSettings() {
-            const res = await apiFetch('/api/admin/site-settings');
-            if (!res.ok) return;
-            const d = await res.json();
-            document.getElementById('g-title').value = d.siteTitle || 'Terasa';
-            document.getElementById('g-turn-url').value = d.turnServerUrl || '';
-            document.getElementById('g-turn-u').value = d.turnUsername || '';
-            document.getElementById('g-turn-c').value = d.turnCredential || '';
-        }
-
-        async function saveAdminSettings() {
-            const res = await apiFetch('/api/admin/site-settings', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    siteTitle: document.getElementById('g-title').value.trim() || 'Terasa',
-                    turnServerUrl: document.getElementById('g-turn-url').value.trim(),
-                    turnUsername: document.getElementById('g-turn-u').value.trim(),
-                    turnCredential: document.getElementById('g-turn-c').value.trim()
-                })
-            });
-            const d = await res.json();
-            showToast(d.message || 'Збережено', res.ok ? 'success' : 'error');
         }
     </script>
 </body>

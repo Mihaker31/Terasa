@@ -84,7 +84,7 @@ namespace WebApplication1.Controllers
                     roomRatingAvg = rRate?.Avg ?? 0.0,
                     roomRatingCount = rRate?.Count ?? 0,
                     m.ReleaseYear, m.Rating, m.Duration, m.Description,
-                    m.PosterUrl, m.StreamUrl, m.EpisodesCount, m.IsFeatured,
+                    m.PosterUrl, m.StreamUrl, m.EpisodesCount, m.IsFeatured, m.SourceLicense,
                     inWatchlist = watchlistIds.Contains(m.Id),
                     progress = prog == null ? null : new { prog.EpisodeNumber, prog.PositionSeconds, prog.DurationSeconds, prog.UpdatedAt },
                     audioTracks = m.AudioTracks.OrderByDescending(a => a.IsDefault).ThenBy(a => a.Id).Select(a => new
@@ -118,6 +118,7 @@ namespace WebApplication1.Controllers
             item.Id = 0;
             item.Title = item.Title.Trim();
             item.OriginalTitle = (item.OriginalTitle ?? "").Trim();
+            item.SourceLicense = (item.SourceLicense ?? "").Trim();
             item.MediaType = string.IsNullOrWhiteSpace(item.MediaType) ? "Фільм" : item.MediaType.Trim();
             item.Genre = string.IsNullOrWhiteSpace(item.Genre) ? "Драма" : item.Genre.Trim();
             item.Duration = string.IsNullOrWhiteSpace(item.Duration) ? "1 год 45 хв" : item.Duration.Trim();
@@ -392,7 +393,7 @@ namespace WebApplication1.Controllers
         {
             if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
             var key = (await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "TmdbApiKey"))?.Value ?? "";
-            return Ok(new { apiKey = key, configured = !string.IsNullOrWhiteSpace(key) });
+            return Ok(new { apiKey = "", configured = !string.IsNullOrWhiteSpace(key) });
         }
 
         [HttpPost("tmdb-key")]

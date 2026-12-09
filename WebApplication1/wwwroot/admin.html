@@ -82,7 +82,7 @@
                 <button onclick="tab('security', this)">Безпека, DDoS і Антивірус</button>
                 <button onclick="tab('telegram', this)">Telegram-сповіщення</button>
                 <button onclick="location.href='tasks.html'">📋 План розвитку →</button>
-                <button onclick="location.href='settings.html'">⚙ Налаштування сервера →</button>
+                <button onclick="tab('server', this)">⚙ Сервер і TURN</button>
             </aside>
 
             <div>
@@ -146,6 +146,8 @@
                             <div><label class="label">Жанр</label><input type="text" id="m-gen" class="input"></div>
                             <div><label class="label">Тривалість</label><input type="text" id="m-dur" class="input" placeholder="1 год 45 хв"></div>
                         </div>
+                        <label class="label" for="m-source">Джерело та права використання (ліцензія, напр.: Public Domain / CC / Офіційний стрім)</label>
+                        <input type="text" id="m-source" class="input" placeholder="Public Domain / Creative Commons / Офіційне джерело">
                         <label class="label">Відео (.m3u8 HLS / .mp4 URL або завантажити MP4 до 300 МБ)</label>
                         <div style="display:flex;gap:6px;">
                             <input type="text" id="m-url" class="input" placeholder="Посилання на сторінку фільму, .mp4 або .m3u8"><button type="button" class="btn btn-outline btn-sm" style="height:38px;white-space:nowrap;" onclick="extractCinemaPageUrl()">🔍 Витягти відео</button>
@@ -243,7 +245,7 @@
                             <div><label class="label">Поріг автобану (зап./хв)</label><input type="number" id="sec-flood" class="input" value="260"></div>
                             <div><label class="label">Тривалість автобану (хв)</label><input type="number" id="sec-banmin" class="input" value="10"></div>
                         </div>
-                        <label class="label">VirusTotal API Key v3 (необов'язково)</label><input type="text" id="sec-vt" class="input">
+                        <label class="label">VirusTotal API Key v3 (необов'язково)</label><input type="text" id="sec-vt" class="input" autocomplete="new-password">
                         <button class="btn btn-dark" onclick="saveSecurity()">Зберегти</button>
                     </div>
                     <div class="card" style="margin-bottom:16px;">
@@ -284,7 +286,7 @@
                     <div class="card">
                         <h2 style="margin:0 0 6px 0;font-size:18px;">Telegram-сповіщення</h2>
                         
-                        <label class="label">Bot Token</label><input type="text" id="tg-token" class="input">
+                        <label class="label">Bot Token (зберігається тільки на сервері)</label><input type="password" id="tg-token" class="input" autocomplete="new-password" placeholder="Введіть новий токен, щоб оновити">
                         <label class="label">Chat ID</label><input type="text" id="tg-chat" class="input">
                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
                             <button class="btn btn-dark" onclick="saveTg()">Зберегти</button>
@@ -292,6 +294,38 @@
                         </div>
                     </div>
                 </section>
+                <!-- SERVER & TURN SETTINGS (ADMIN ONLY) -->
+                <section id="p-server" class="pane">
+                    <div class="card">
+                        <h2 style="margin:0 0 6px 0;font-size:18px;">Налаштування сервера та TURN для голосу</h2>
+                        <p style="margin:0 0 14px;font-size:13px;color:var(--muted);">Облікові дані TURN зберігаються на сервері й не відображаються у відкритому вигляді.</p>
+
+                        <label class="label" for="g-title">Назва платформи</label>
+                        <input type="text" id="g-title" class="input" placeholder="Terasa">
+
+                        <div style="padding-top:12px;border-top:1px solid var(--border);margin-top:8px;">
+                            <strong style="font-size:13.5px;display:block;margin-bottom:8px;">TURN-сервер (необов'язково, для жорсткого NAT)</strong>
+                            <label class="label" for="g-turn-url">TURN URL</label>
+                            <input type="text" id="g-turn-url" class="input" placeholder="turn:global.relay.metered.ca:80">
+                            <div class="two">
+                                <div>
+                                    <label class="label" for="g-turn-u">TURN Username</label>
+                                    <input type="password" id="g-turn-u" class="input" autocomplete="new-password" placeholder="Введіть, щоб оновити">
+                                </div>
+                                <div>
+                                    <label class="label" for="g-turn-c">TURN Credential</label>
+                                    <input type="password" id="g-turn-c" class="input" autocomplete="new-password" placeholder="Введіть, щоб оновити">
+                                </div>
+                            </div>
+                            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin-bottom:12px;cursor:pointer;">
+                                <input type="checkbox" id="g-turn-clear"> Очистити збережені TURN username/credential
+                            </label>
+                        </div>
+
+                        <button type="button" class="btn btn-primary" onclick="saveServerSettings()">Зберегти налаштування сервера</button>
+                    </div>
+                </section>
+
             </div>
         </div>
     </main>
@@ -349,7 +383,7 @@
             const res = await apiFetch('/api/cinema/tmdb-key'); if (!res.ok) return;
             const d = await res.json();
             const inp = document.getElementById('tmdb-key');
-            if (inp) inp.value = d.apiKey || '';
+            if (inp) { inp.value = ''; inp.placeholder = d.configured ? 'Ключ збережено на сервері' : 'TMDB API Key'; }
         }
         async function saveTmdbKey() {
             const apiKey = document.getElementById('tmdb-key').value.trim();
@@ -395,7 +429,7 @@
 
         async function loadAll() {
             initBatchDragDrop();
-            await Promise.all([loadStats(), loadAccess(), loadCinema(), loadTmdbKey(), loadModsAdmin(), loadSecurity(), loadTg()]);
+            await Promise.all([loadStats(), loadAccess(), loadCinema(), loadTmdbKey(), loadModsAdmin(), loadSecurity(), loadTg(), loadServerSettings()]);
         }
 
         async function loadStats() {
@@ -497,7 +531,7 @@
                     rating: +document.getElementById('m-rat').value || 8.0, episodesCount: +document.getElementById('m-eps').value || 1,
                     genre: document.getElementById('m-gen').value.trim(), duration: document.getElementById('m-dur').value.trim(),
                     streamUrl: document.getElementById('m-url').value.trim(), posterUrl: document.getElementById('m-poster').value.trim(),
-                    description: document.getElementById('m-desc').value.trim()
+                    description: document.getElementById('m-desc').value.trim(), sourceLicense: (document.getElementById('m-source')?.value || '').trim()
                 })
             });
             const d = await res.json();
@@ -644,7 +678,7 @@
             document.getElementById('sec-auth').value = s.maxAuthPerMinute;
             document.getElementById('sec-flood').value = s.floodBanThreshold;
             document.getElementById('sec-banmin').value = s.autoBanMinutes;
-            document.getElementById('sec-vt').value = d.virusTotalApiKey || '';
+            const vtInp = document.getElementById('sec-vt'); vtInp.value = ''; vtInp.placeholder = d.virusTotalConfigured ? 'Ключ збережено на сервері (введіть новий, щоб замінити)' : 'Не налаштовано (необов\'язково)';
             const allBans = [...(s.manualBlockedIps||[]).map(x=>({ip:x.ip,info:'Вручну: '+x.reason})), ...(s.tempBannedIps||[]).map(x=>({ip:x.ip,info:'Автобан'}))];
             document.getElementById('banned-ips-box').innerHTML = allBans.map(b => `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:7px;margin-bottom:6px;font-size:13px;"><span><code>${escapeHtml(b.ip)}</code> — ${escapeHtml(b.info)}</span><button class="btn btn-outline btn-sm" onclick="unblockIp('${escapeJsArg(b.ip)}')">Розблокувати</button></div>`).join('') || '<p style="font-size:12.5px;color:var(--muted);">Заблокованих IP немає.</p>';
             document.getElementById('ddos-log-box').innerHTML = (s.recentEvents||[]).map(e => `<div style="padding:5px 0;border-bottom:1px solid #eceef1;"><code>${escapeHtml(e.ip)}</code> • ${escapeHtml(e.path)} — <strong style="color:var(--red);">${escapeHtml(e.reason)}</strong></div>`).join('') || 'Поки чисто.';
@@ -656,8 +690,50 @@
         async function blockIp() { const ip = document.getElementById('blk-ip').value.trim(); if (!ip) return; await apiFetch('/api/admin/security/block-ip', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip, reason:document.getElementById('blk-rsn').value.trim()}) }); document.getElementById('blk-ip').value=''; loadSecurity(); }
         async function unblockIp(ip) { await apiFetch('/api/admin/security/unblock-ip', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip}) }); loadSecurity(); }
 
-        async function loadTg() { const res = await apiFetch('/api/admin/telegram'); if (!res.ok) return; const d = await res.json(); document.getElementById('tg-token').value=d.botToken||''; document.getElementById('tg-chat').value=d.chatId||''; }
-        async function saveTg() { const res = await apiFetch('/api/admin/telegram', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ botToken:document.getElementById('tg-token').value.trim(), chatId:document.getElementById('tg-chat').value.trim() }) }); if (res.ok) showToast('Збережено','success'); }
+        async function loadTg() {
+            const res = await apiFetch('/api/admin/telegram'); if (!res.ok) return;
+            const d = await res.json();
+            const tok = document.getElementById('tg-token');
+            tok.value = '';
+            tok.placeholder = d.hasBotToken ? 'Токен збережено на сервері (залиште порожнім, щоб не змінювати)' : 'Вставте Telegram Bot Token';
+            document.getElementById('tg-chat').value = d.chatId || '';
+        }
+        async function saveTg() {
+            const res = await apiFetch('/api/admin/telegram', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ botToken: document.getElementById('tg-token').value.trim(), chatId: document.getElementById('tg-chat').value.trim() })
+            });
+            if (res.ok) { showToast('Налаштування Telegram збережено', 'success'); loadTg(); }
+        }
+        async function loadServerSettings() {
+            const res = await apiFetch('/api/admin/site-settings');
+            if (!res.ok) return;
+            const d = await res.json();
+            document.getElementById('g-title').value = d.siteTitle || 'Terasa';
+            document.getElementById('g-turn-url').value = d.turnServerUrl || '';
+            const tu = document.getElementById('g-turn-u');
+            const tc = document.getElementById('g-turn-c');
+            tu.value = ''; tc.value = '';
+            tu.placeholder = d.hasTurnUsername ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN username';
+            tc.placeholder = d.hasTurnCredential ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN credential';
+            const clr = document.getElementById('g-turn-clear');
+            if (clr) clr.checked = false;
+        }
+        async function saveServerSettings() {
+            const res = await apiFetch('/api/admin/site-settings', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    siteTitle: document.getElementById('g-title').value.trim() || 'Terasa',
+                    turnServerUrl: document.getElementById('g-turn-url').value.trim(),
+                    turnUsername: document.getElementById('g-turn-u').value.trim(),
+                    turnCredential: document.getElementById('g-turn-c').value.trim(),
+                    clearTurnCredentials: !!document.getElementById('g-turn-clear')?.checked
+                })
+            });
+            const d = await res.json().catch(() => ({}));
+            showToast(d.message || 'Налаштування збережено', res.ok ? 'success' : 'error');
+            if (res.ok) loadServerSettings();
+        }
         async function testTg() { const res = await apiFetch('/api/admin/telegram/test', { method:'POST' }); const d = await res.json(); showToast(d.message, res.ok?'success':'error'); }
     </script>
 </body>

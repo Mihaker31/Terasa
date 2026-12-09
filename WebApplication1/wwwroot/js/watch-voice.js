@@ -1,6 +1,28 @@
 // @ts-nocheck
 // Terasa Watch Together — Real-Time WebRTC Voice Chat Module
 
+
+function showVoiceBanner(kind, title, detail, actionsHtml = '') {
+    const box = document.getElementById('voice-err-banner');
+    if (!box) return;
+    box.className = 'voice-alert-banner ' + (kind || 'warn');
+    box.style.display = 'flex';
+    box.innerHTML = `
+        <div style="flex:1;min-width:200px;">
+            <strong style="display:block;font-size:12.5px;margin-bottom:2px;">${escapeHtml(title)}</strong>
+            <span style="font-size:12px;opacity:0.9;">${escapeHtml(detail)}</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            ${actionsHtml}
+            <button type="button" class="d-btn-outline" style="padding:3px 8px;font-size:11.5px;" onclick="clearVoiceBanner()" title="Сховати">✕</button>
+        </div>`;
+}
+
+function clearVoiceBanner() {
+    const box = document.getElementById('voice-err-banner');
+    if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+}
+
 function updateVoiceButtons() {
     const bar = document.getElementById('voice-bar');
     const jBtn = document.getElementById('btn-voice-join');
@@ -51,9 +73,16 @@ async function toggleVoiceChat(listenOnly = false) {
     if (!conn || !currentRoom) return;
     ensureVoiceAudioCtx();
 
+    clearVoiceBanner();
     if (!listenOnly) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            return showToast('Мікрофон працює лише по HTTPS або localhost. Можете натиснути «Тільки слухати».', 'error');
+            showVoiceBanner(
+                'error',
+                '🎙 Мікрофон недоступний у цьому браузері',
+                'Голосовий вхід потребує захищеного HTTPS-з’єднання. Перегляд відео працює без обмежень.',
+                '<button type="button" class="d-btn-green" style="padding:4px 10px;font-size:11.5px;" onclick="toggleVoiceChat(true)">🎧 Увійти як слухач</button>'
+            );
+            return;
         }
         const uSet = getTerasaSettings();
         const audioConstraints = {
@@ -104,14 +133,37 @@ async function toggleVoiceChat(listenOnly = false) {
 
 function handleMicError(err) {
     const name = err?.name || 'Error';
+    const listenBtn = '<button type="button" class="d-btn-green" style="padding:4px 10px;font-size:11.5px;" onclick="toggleVoiceChat(true)">🎧 Увійти як слухач</button>';
+    const retryBtn = '<button type="button" class="d-btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="toggleVoiceChat(false)">↻ Спробувати знову</button>';
+
     if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        showToast('Мікрофон не знайдено на пристрої. Можете натиснути «Тільки слухати».', 'error');
+        showVoiceBanner(
+            'warn',
+            '🎙 Мікрофон не знайдено на пристрої',
+            'Підключіть гарнітуру або увійдіть у режимі «Тільки слухати». Відео продовжує працювати.',
+            listenBtn
+        );
     } else if (name === 'NotReadableError' || name === 'TrackStartError') {
-        showToast('Мікрофон зайнятий іншою програмою (Discord/Zoom тощо).', 'error');
+        showVoiceBanner(
+            'warn',
+            '🎙 Мікрофон зайнятий іншою програмою',
+            'Закрийте Discord, Zoom або інший додаток, який використовує мікрофон, і натисніть «Спробувати знову».',
+            retryBtn + listenBtn
+        );
     } else if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        showToast('Браузер заблокував мікрофон — оновіть сторінку (Ctrl+F5) і перевірте дозвіл.', 'error');
+        showVoiceBanner(
+            'error',
+            '🔒 Доступ до мікрофона заборонено браузером',
+            'Натисніть іконку замка біля адреси сайту → дозвольте Мікрофон → спробуйте знову. Ви все одно можете дивитися відео або слухати друзів.',
+            retryBtn + listenBtn
+        );
     } else {
-        showToast(`Помилка мікрофона (${name}): ${err?.message || ''}`, 'error');
+        showVoiceBanner(
+            'error',
+            `🎙 Не вдалося увімкнути мікрофон (${name})`,
+            (err?.message || 'Перевірте налаштування звуку на пристрої.') + ' Перегляд відео працює нормально.',
+            retryBtn + listenBtn
+        );
     }
 }
 
@@ -134,6 +186,7 @@ async function leaveVoiceChat(notifyServer = true) {
         localStream = null;
     }
 
+    clearVoiceBanner();
     updateVoiceButtons();
     if (notifyServer && wasInVoice && conn && currentRoom) {
         await conn.invoke('LeaveVoice', currentRoom.code).catch(() => {});
@@ -317,8 +370,55 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
         renderParticipants(roomParticipants);
     };
 
+    const getPeerName = () => {
+        const p = (typeof roomParticipants !== 'undefined' ? roomParticipants : []).find(x => x.connectionId === peerConnId);
+        return p?.username || 'учасником';
+    };
+
+    pc.oniceconnectionstatechange = () => {
+        const st = pc.iceConnectionState;
+        if (st === 'connected' || st === 'completed') {
+            if (peerState.disconnectTimer) { clearTimeout(peerState.disconnectTimer); peerState.disconnectTimer = null; }
+            clearVoiceBanner();
+        } else if (st === 'disconnected') {
+            if (peerState.disconnectTimer) clearTimeout(peerState.disconnectTimer);
+            showVoiceBanner(
+                'warn',
+                `⚠️ Нестабільний голосовий зв’язок із ${getPeerName()}`,
+                'Намагаємося відновити WebRTC-з’єднання автоматично...',
+                '<button type="button" class="d-btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="reconnectVoice()">↻ Перепідключити</button>'
+            );
+            peerState.disconnectTimer = setTimeout(() => {
+                if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+                    showVoiceBanner(
+                        'error',
+                        `❌ Голосовий канал із ${getPeerName()} не з’єднався (ICE)`,
+                        'Ймовірно, мережа або VPN блокує пряме P2P-з’єднання. Спробуйте перепідключити голос або перевірте TURN-сервер.',
+                        '<button type="button" class="d-btn-accent" style="padding:4px 10px;font-size:11.5px;" onclick="reconnectVoice()">↻ Перепідключити голос</button>'
+                    );
+                }
+            }, 5000);
+        } else if (st === 'failed') {
+            showVoiceBanner(
+                'error',
+                `❌ Помилка голосового з’єднання (ICE) із ${getPeerName()}`,
+                'Пряме WebRTC-з’єднання не вдалося (NAT/VPN). Відео продовжує працювати — спробуйте перепідключити голос.',
+                '<button type="button" class="d-btn-accent" style="padding:4px 10px;font-size:11.5px;" onclick="reconnectVoice()">↻ Перепідключити голос</button>'
+            );
+            closeVoicePeer(peerConnId);
+        }
+    };
+
     pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (pc.connectionState === 'failed') {
+            showVoiceBanner(
+                'error',
+                `❌ Учасник ${getPeerName()} відключився від голосу`,
+                'Спробуйте перепідключити голос, якщо проблема повторюється.',
+                '<button type="button" class="d-btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="reconnectVoice()">↻ Перепідключити</button>'
+            );
+            closeVoicePeer(peerConnId);
+        } else if (pc.connectionState === 'closed') {
             closeVoicePeer(peerConnId);
         }
     };
@@ -416,6 +516,7 @@ function startVoiceStatsMonitor() {
 function closeVoicePeer(peerConnId) {
     const peer = voicePeers[peerConnId];
     if (!peer) return;
+    if (peer.disconnectTimer) { clearTimeout(peer.disconnectTimer); peer.disconnectTimer = null; }
     try { peer.pc.close(); } catch { }
     if (peer.audioSrc) { try { peer.audioSrc.disconnect(); } catch { } }
     if (peer.gainNode) { try { peer.gainNode.disconnect(); } catch { } }

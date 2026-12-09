@@ -227,6 +227,9 @@ using (var scope = app.Services.CreateScope())
     {
         EnsureColumn(db, "Users", "CanAccessBuilder3D", "BOOLEAN NOT NULL DEFAULT FALSE", true);
         EnsureColumn(db, "AccessRules", "AllowBuilder3D", "BOOLEAN NOT NULL DEFAULT FALSE", true);
+        EnsureColumn(db, "GameMods", "SourceUrl", "TEXT NOT NULL DEFAULT ''", true);
+        EnsureColumn(db, "GameMods", "LicenseInfo", "TEXT NOT NULL DEFAULT ''", true);
+        EnsureColumn(db, "MediaItems", "SourceLicense", "TEXT NOT NULL DEFAULT ''", true);
         ExecDdl(db, @"CREATE TABLE IF NOT EXISTS ""AuditLogs"" (
             ""Id"" SERIAL PRIMARY KEY,
             ""ActorUserId"" INTEGER NOT NULL DEFAULT 0,
@@ -256,6 +259,9 @@ using (var scope = app.Services.CreateScope())
     {
         EnsureColumn(db, "Users", "CanAccessBuilder3D", "INTEGER NOT NULL DEFAULT 0", false);
         EnsureColumn(db, "AccessRules", "AllowBuilder3D", "INTEGER NOT NULL DEFAULT 0", false);
+        EnsureColumn(db, "GameMods", "SourceUrl", "TEXT NOT NULL DEFAULT ''", false);
+        EnsureColumn(db, "GameMods", "LicenseInfo", "TEXT NOT NULL DEFAULT ''", false);
+        EnsureColumn(db, "MediaItems", "SourceLicense", "TEXT NOT NULL DEFAULT ''", false);
         ExecDdl(db, @"CREATE TABLE IF NOT EXISTS AuditLogs (
             Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
             ActorUserId INTEGER NOT NULL DEFAULT 0,
@@ -390,6 +396,18 @@ defaultFiles.DefaultFileNames.Clear();
 defaultFiles.DefaultFileNames.Add("menu.html");
 app.UseDefaultFiles(defaultFiles);
 
+// Isolate uploaded mod archives: force downloads strictly through /api/mods/{id}/download
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/uploads/mods", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await ctx.Response.WriteAsync("Direct access to mod archives is disabled. Use /api/mods/{id}/download.");
+        return;
+    }
+    await next();
+});
+
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(storagePaths.UploadsRoot),
@@ -397,6 +415,8 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = ctx =>
     {
         ctx.Context.Response.Headers["Cache-Control"] = "public,max-age=604800";
+        ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        ctx.Context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'none'; script-src 'none'; sandbox";
     }
 });
 app.UseStaticFiles();

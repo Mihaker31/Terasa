@@ -289,14 +289,16 @@ namespace WebApplication1.Controllers
                 .ToDictionaryAsync(s => s.Key, s => s.Value);
             dict.TryGetValue("TelegramBotToken", out string? t);
             dict.TryGetValue("TelegramChatId", out string? c);
-            return Ok(new { botToken = t ?? "", chatId = c ?? "" });
+            return Ok(new { botToken = "", hasBotToken = !string.IsNullOrWhiteSpace(t), chatId = c ?? "" });
         }
 
         [HttpPost("telegram")]
         public async Task<IActionResult> SaveTelegramSettings([FromBody] TelegramSettingsRequest req)
         {
             if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
-            await UpsertSetting("TelegramBotToken", (req?.BotToken ?? "").Trim());
+            string newTok = (req?.BotToken ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(newTok))
+                await UpsertSetting("TelegramBotToken", newTok);
             await UpsertSetting("TelegramChatId", (req?.ChatId ?? "").Trim());
             await _context.SaveChangesAsync();
             return Ok(new { message = "Налаштування Telegram збережено" });
@@ -319,7 +321,7 @@ namespace WebApplication1.Controllers
             {
                 ddos = _ddos.GetSnapshot(),
                 virusTotalConfigured = !string.IsNullOrWhiteSpace(vtKey),
-                virusTotalApiKey = vtKey
+                virusTotalApiKey = ""
             });
         }
 
@@ -335,7 +337,9 @@ namespace WebApplication1.Controllers
             _ddos.FloodBanThresholdPerMinute = Math.Clamp(req.FloodBanThreshold, 40, 10000);
             _ddos.AutoBanMinutes = Math.Clamp(req.AutoBanMinutes, 1, 1440);
 
-            await UpsertSetting("VirusTotalApiKey", (req.VirusTotalApiKey ?? "").Trim());
+            string newVt = (req.VirusTotalApiKey ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(newVt))
+                await UpsertSetting("VirusTotalApiKey", newVt);
             await _context.SaveChangesAsync();
             var (actor, _) = await _access.ResolveCallerAsync(_context, Request);
             await _audit.RecordAsync(_context, Request, actor, "UpdateSecurityConfig", "DDoS/AV", $"Enabled={_ddos.Enabled}, MaxGen={_ddos.MaxGeneralPerMinute}");
@@ -429,6 +433,7 @@ namespace WebApplication1.Controllers
             public string TurnServerUrl { get; set; } = string.Empty;
             public string TurnUsername { get; set; } = string.Empty;
             public string TurnCredential { get; set; } = string.Empty;
+            public bool ClearTurnCredentials { get; set; } = false;
         }
 
         [HttpGet("hub-stats")]
@@ -451,12 +456,16 @@ namespace WebApplication1.Controllers
             var map = await _context.AppSettings.AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value);
             string Get(string k, string def = "") => map.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v) ? v : def;
 
-            return Ok(new SiteSettingsDto
+            string turnUser = Get("TurnUsername", "");
+            string turnCred = Get("TurnCredential", "");
+            return Ok(new
             {
-                SiteTitle = Get("SiteTitle", "Terasa"),
-                TurnServerUrl = Get("TurnServerUrl", ""),
-                TurnUsername = Get("TurnUsername", ""),
-                TurnCredential = Get("TurnCredential", "")
+                siteTitle = Get("SiteTitle", "Terasa"),
+                turnServerUrl = Get("TurnServerUrl", ""),
+                turnUsername = "",
+                turnCredential = "",
+                hasTurnUsername = !string.IsNullOrWhiteSpace(turnUser),
+                hasTurnCredential = !string.IsNullOrWhiteSpace(turnCred)
             });
         }
 
@@ -467,9 +476,23 @@ namespace WebApplication1.Controllers
             if (dto == null) return BadRequest();
 
             await UpsertSetting("SiteTitle", string.IsNullOrWhiteSpace(dto.SiteTitle) ? "Terasa" : dto.SiteTitle.Trim());
-            await UpsertSetting("TurnServerUrl", (dto.TurnServerUrl ?? "").Trim());
-            await UpsertSetting("TurnUsername", (dto.TurnUsername ?? "").Trim());
-            await UpsertSetting("TurnCredential", (dto.TurnCredential ?? "").Trim());
+            string cleanUrl = (dto.TurnServerUrl ?? "").Trim();
+            await UpsertSetting("TurnServerUrl", cleanUrl);
+
+            if (dto.ClearTurnCredentials || string.IsNullOrWhiteSpace(cleanUrl))
+            {
+                await UpsertSetting("TurnUsername", "");
+                await UpsertSetting("TurnCredential", "");
+            }
+            else
+            {
+                string newUser = (dto.TurnUsername ?? "").Trim();
+                string newCred = (dto.TurnCredential ?? "").Trim();
+                if (!string.IsNullOrWhiteSpace(newUser))
+                    await UpsertSetting("TurnUsername", newUser);
+                if (!string.IsNullOrWhiteSpace(newCred))
+                    await UpsertSetting("TurnCredential", newCred);
+            }
 
             await _context.SaveChangesAsync();
             var (actor, _) = await _access.ResolveCallerAsync(_context, Request);

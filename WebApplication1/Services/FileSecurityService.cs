@@ -125,17 +125,17 @@ namespace WebApplication1.Services
                 if (vt != null)
                 {
                     if (!vt.IsClean) return vt;
-                    return new(true, "Clean",
-                        innerCount > 0 ? $"Чисто ({innerCount} файлів в архіві) • {vt.Details}" : vt.Details,
-                        sha256, "LocalGuard + VirusTotal");
+                    return new(true, "VerifiedVT",
+                        innerCount > 0 ? $"Локальний аналіз ({innerCount} файлів) + {vt.Details}" : $"Локальний аналіз + {vt.Details}",
+                        sha256, "Локальна перевірка + VirusTotal");
                 }
             }
 
             string okMsg = innerCount > 0
-                ? $"Перевірено: загроз не виявлено ({innerCount} файлів в архіві, сигнатури та ZIP-захист ОК)"
-                : "Перевірено: загроз не виявлено (сигнатури та формат ОК)";
+                ? $"Локальна перевірка: формат, сигнатури та ZIP-захист ОК ({innerCount} файлів в архіві; зовнішній антивірус не підключено)"
+                : "Локальна перевірка: формат, сигнатури та відсутність виконуваного коду ОК (зовнішній антивірус не підключено)";
 
-            return new(true, "Clean", okMsg, sha256, "LocalGuard");
+            return new(true, "VerifiedLocal", okMsg, sha256, "Локальна перевірка + SHA-256");
         }
 
         private static FileScanResult InspectZipArchive(byte[] zipBytes, string sha256, out int entryCount)

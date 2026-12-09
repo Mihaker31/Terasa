@@ -14,6 +14,8 @@ namespace WebApplication1.Models.Mods
         public string GameVersion { get; set; } = "Актуальна";
         public string Description { get; set; } = string.Empty;
         public string InstallGuide { get; set; } = string.Empty;
+        public string SourceUrl { get; set; } = string.Empty;
+        public string LicenseInfo { get; set; } = "Авторська робота / Вільне поширення";
 
         public decimal Price { get; set; } = 0m;
         public string CoverUrl { get; set; } = string.Empty;

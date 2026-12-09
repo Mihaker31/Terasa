@@ -460,6 +460,106 @@ namespace WebApplication1.Hubs
         }
 
 
+
+        public async Task PlayNextFromQueue(string roomCode)
+        {
+            await PlayFromQueue(roomCode, string.Empty);
+        }
+
+        public async Task ClearQueue(string roomCode)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null) return;
+
+            object? queueDto = null;
+            WatchChatMessage? sysMsg = null;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (p == null || !p.IsHost) return;
+                if (room.Queue.Count == 0) return;
+                room.Queue.Clear();
+                room.LastActivityUtc = DateTime.UtcNow;
+                room.AddChat("Система", $"Хост {p.Username} очистив чергу відео", isSystem: true);
+                sysMsg = room.Chat[^1];
+                queueDto = room.QueueDto();
+            }
+
+            if (queueDto != null) await Clients.Group(room.Code).SendAsync("QueueUpdated", queueDto);
+            if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+        }
+
+        public async Task TransferHost(string roomCode, string targetConnectionId)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
+
+            int newHostUserId = 0;
+            List<object>? participantsDto = null;
+            WatchChatMessage? sysMsg = null;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
+                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
+
+                actor.IsHost = false;
+                target.IsHost = true;
+                room.HostUserId = target.UserId;
+                room.HostName = target.Username;
+                newHostUserId = target.UserId;
+                room.LastActivityUtc = DateTime.UtcNow;
+                room.AddChat("Система", $"{actor.Username} передав права хоста користувачу {target.Username}", isSystem: true);
+                sysMsg = room.Chat[^1];
+                participantsDto = room.ParticipantsDto();
+            }
+
+            if (participantsDto != null)
+            {
+                await Clients.Group(room.Code).SendAsync("HostChanged", newHostUserId);
+                await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
+                if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+            }
+        }
+
+        public async Task KickParticipant(string roomCode, string targetConnectionId)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
+
+            bool kicked = false;
+            bool wasInVoice = false;
+            List<object>? participantsDto = null;
+            WatchChatMessage? sysMsg = null;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
+                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
+
+                wasInVoice = target.InVoice;
+                room.Participants.Remove(target);
+                room.LastActivityUtc = DateTime.UtcNow;
+                room.AddChat("Система", $"Хост виключив {target.Username} із кімнати", isSystem: true);
+                sysMsg = room.Chat[^1];
+                participantsDto = room.ParticipantsDto();
+                kicked = true;
+            }
+
+            if (kicked)
+            {
+                _store.TryPopConnection(targetConnectionId, out _);
+                await Groups.RemoveFromGroupAsync(targetConnectionId, room.Code);
+                await Clients.Client(targetConnectionId).SendAsync("KickedFromRoom", "Хост виключив вас із кімнати.");
+                await Clients.Group(room.Code).SendAsync("CursorLeft", targetConnectionId);
+                if (wasInVoice) await Clients.Group(room.Code).SendAsync("VoiceUserLeft", targetConnectionId);
+                if (participantsDto != null) await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
+                if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+            }
+        }
+
         public async Task VoteQueueItem(string roomCode, string itemId)
         {
             var room = _store.GetRoom(roomCode);
