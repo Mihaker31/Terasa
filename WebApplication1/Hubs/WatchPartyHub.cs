@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using WebApplication1.Data;
@@ -13,6 +15,28 @@ namespace WebApplication1.Hubs
         private readonly BadgeService _badges;
         private readonly AccessControlService _access;
 
+        // Per-connection lightweight rate limiting ("connId:action" -> last allowed UTC ticks)
+        private static readonly ConcurrentDictionary<string, long> _rateLimits = new();
+
+        private static readonly HashSet<string> AllowedVoiceSignals = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "offer", "answer", "ice"
+        };
+
+        private static readonly string[] CursorPalette =
+        {
+            "#f43f5e", "#38bdf8", "#22c55e", "#f59e0b", "#a855f7", "#ec4899", "#14b8a6", "#fb7185"
+        };
+
+        private static readonly Regex SafeHexColorRegex =
+            new(@"^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
+
+        private const int MaxVoicePayloadChars = 32_768;
+        private const int MaxVideoUrlChars = 2_048;
+        private const int MaxTitleChars = 180;
+        private const int MaxUsernameChars = 28;
+        private const int MaxChatChars = 400;
+
         public WatchPartyHub(
             WatchPartyStore store,
             IServiceScopeFactory scopeFactory,
@@ -25,7 +49,89 @@ namespace WebApplication1.Hubs
             _access = access;
         }
 
-        private void TrackActivityInBackground(int userId, int watchRooms = 0, int voiceJoins = 0, int rouletteSwipes = 0, int momentsSaved = 0, int ratingsSubmitted = 0)
+        #region Internal Helpers (Identity, Validation, Rate Limiting, Lifecycle)
+
+        private bool AllowRate(string action, int minIntervalMs)
+        {
+            string key = $"{Context.ConnectionId}:{action}";
+            long now = DateTime.UtcNow.Ticks;
+            long minDelta = TimeSpan.FromMilliseconds(minIntervalMs).Ticks;
+
+            while (true)
+            {
+                if (_rateLimits.TryGetValue(key, out long prev))
+                {
+                    if (now - prev < minDelta) return false;
+                    if (_rateLimits.TryUpdate(key, now, prev)) return true;
+                }
+                else
+                {
+                    if (_rateLimits.TryAdd(key, now)) return true;
+                }
+            }
+        }
+
+        private static void ClearConnectionRateLimits(string connectionId)
+        {
+            string prefix = connectionId + ":";
+            foreach (var key in _rateLimits.Keys)
+            {
+                if (key.StartsWith(prefix, StringComparison.Ordinal))
+                    _rateLimits.TryRemove(key, out _);
+            }
+        }
+
+        private static string NormalizeVideoTitle(string? raw, string fallback)
+        {
+            string clean = (raw ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(clean)) return fallback;
+            return clean.Length > MaxTitleChars ? clean[..MaxTitleChars] : clean;
+        }
+
+        private static string? NormalizeSafeVideoUrl(string? rawUrl)
+        {
+            if (string.IsNullOrWhiteSpace(rawUrl)) return null;
+            string clean = rawUrl.Trim();
+            if (clean.Length > MaxVideoUrlChars) return null;
+
+            if (clean.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase) && !clean.Contains(".."))
+                return clean;
+
+            if (Uri.TryCreate(clean, UriKind.Absolute, out var uri) &&
+                (uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ||
+                 uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase)))
+            {
+                return clean;
+            }
+
+            return null;
+        }
+
+        private static string NormalizeSourceType(string? sourceType, string videoUrl)
+        {
+            if (videoUrl.Contains("youtube.com", StringComparison.OrdinalIgnoreCase) ||
+                videoUrl.Contains("youtu.be", StringComparison.OrdinalIgnoreCase))
+            {
+                return "youtube";
+            }
+
+            string clean = (sourceType ?? string.Empty).Trim().ToLowerInvariant();
+            return clean is "youtube" or "catalog" or "direct" or "hls" ? clean : "direct";
+        }
+
+        private static string PickCursorColor(int userId, string connId)
+        {
+            int seed = userId != 0 ? Math.Abs(userId) : (connId?.GetHashCode() ?? 0);
+            return CursorPalette[Math.Abs(seed) % CursorPalette.Length];
+        }
+
+        private void TrackActivityInBackground(
+            int userId,
+            int watchRooms = 0,
+            int voiceJoins = 0,
+            int rouletteSwipes = 0,
+            int momentsSaved = 0,
+            int ratingsSubmitted = 0)
         {
             if (userId <= 0) return;
             _ = Task.Run(async () =>
@@ -40,21 +146,110 @@ namespace WebApplication1.Hubs
             });
         }
 
-        private async Task<string> ResolveTopBadgeLabelAsync(int userId)
+        private async Task<(int UserId, string Username, string Badge, bool IsAuthenticated, bool IsBanned)> ResolveCallerIdentityAsync(
+            int claimedUserId,
+            string? claimedUsername)
         {
-            if (userId <= 0) return string.Empty;
-            try
+            var httpReq = Context.GetHttpContext()?.Request;
+            if (httpReq != null)
             {
-                using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
-                if (user == null) return string.Empty;
-                var dec = await _access.EvaluateUserAsync(db, user);
-                var (_, top, _) = await _badges.ComputeUserBadgesAsync(db, user, dec);
-                return top != null ? $"{top.Icon} {top.Title}" : string.Empty;
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var (authUser, decision) = await _access.ResolveCallerAsync(db, httpReq);
+                    if (authUser != null && decision != null)
+                    {
+                        if (decision.IsBanned)
+                            return (authUser.Id, authUser.Username, string.Empty, true, true);
+
+                        string badge = string.Empty;
+                        try
+                        {
+                            var (_, top, _) = await _badges.ComputeUserBadgesAsync(db, authUser, decision);
+                            if (top != null) badge = $"{top.Icon} {top.Title}";
+                        }
+                        catch { }
+
+                        string authName = string.IsNullOrWhiteSpace(authUser.Username) ? $"Користувач #{authUser.Id}" : authUser.Username.Trim();
+                        if (authName.Length > MaxUsernameChars) authName = authName[..MaxUsernameChars];
+                        return (authUser.Id, authName, badge, true, false);
+                    }
+                }
+                catch { }
             }
-            catch { return string.Empty; }
+
+            // Guest caller: never permit positive IDs (prevents impersonating registered users)
+            int guestId = claimedUserId < 0 ? claimedUserId : -Random.Shared.Next(100_000, 999_999);
+            string guestName = string.IsNullOrWhiteSpace(claimedUsername)
+                ? $"Гість #{Math.Abs(guestId % 1000)}"
+                : claimedUsername.Trim();
+            if (guestName.Length > MaxUsernameChars) guestName = guestName[..MaxUsernameChars];
+
+            return (guestId, guestName, string.Empty, false, false);
         }
+
+        private async Task LeaveCurrentRoomAsync(string connectionId, string? skipIfRoomCode = null)
+        {
+            if (!_store.TryPopConnection(connectionId, out string prevCode)) return;
+
+            if (!string.IsNullOrEmpty(skipIfRoomCode) &&
+                string.Equals(prevCode, skipIfRoomCode, StringComparison.OrdinalIgnoreCase))
+            {
+                _store.MapConnection(connectionId, prevCode);
+                return;
+            }
+
+            var prevRoom = _store.GetRoom(prevCode);
+            await Groups.RemoveFromGroupAsync(connectionId, prevCode);
+            if (prevRoom == null) return;
+
+            List<object>? participantsDto = null;
+            WatchChatMessage? leaveMsg = null;
+            WatchChatMessage? hostMsg = null;
+            bool wasInVoice = false;
+            int newHostUserId = 0;
+
+            lock (prevRoom.SyncLock)
+            {
+                var leaving = prevRoom.Participants.FirstOrDefault(p => p.ConnectionId == connectionId);
+                if (leaving != null)
+                {
+                    wasInVoice = leaving.InVoice;
+                    prevRoom.Participants.Remove(leaving);
+                    prevRoom.LastActivityUtc = DateTime.UtcNow;
+                    prevRoom.AddChat("Система", $"{leaving.Username} вийшов із кімнати", isSystem: true);
+                    leaveMsg = prevRoom.Chat[^1];
+
+                    if (leaving.IsHost && prevRoom.Participants.Count > 0)
+                    {
+                        var nextHost = prevRoom.Participants[0];
+                        nextHost.IsHost = true;
+                        prevRoom.HostUserId = nextHost.UserId;
+                        prevRoom.HostName = nextHost.Username;
+                        newHostUserId = nextHost.UserId;
+                        prevRoom.AddChat("Система", $"Новий хост кімнати: {nextHost.Username}", isSystem: true);
+                        hostMsg = prevRoom.Chat[^1];
+                    }
+
+                    participantsDto = prevRoom.ParticipantsDto();
+                }
+            }
+
+            await Clients.Group(prevRoom.Code).SendAsync("CursorLeft", connectionId);
+            if (wasInVoice) await Clients.Group(prevRoom.Code).SendAsync("VoiceUserLeft", connectionId);
+            if (participantsDto != null) await Clients.Group(prevRoom.Code).SendAsync("ParticipantsUpdated", participantsDto);
+            if (leaveMsg != null) await Clients.Group(prevRoom.Code).SendAsync("ChatMessage", leaveMsg);
+            if (hostMsg != null)
+            {
+                await Clients.Group(prevRoom.Code).SendAsync("HostChanged", newHostUserId);
+                await Clients.Group(prevRoom.Code).SendAsync("ChatMessage", hostMsg);
+            }
+        }
+
+        #endregion
+
+        #region Room Lifecycle & Moderation
 
         public async Task JoinRoom(string roomCode, int userId, string username, string? password)
         {
@@ -65,8 +260,18 @@ namespace WebApplication1.Hubs
                 return;
             }
 
-            string cleanName = string.IsNullOrWhiteSpace(username) ? $"Гість #{userId}" : username.Trim();
-            string topBadge = await ResolveTopBadgeLabelAsync(userId);
+            // Cleanly leave any previous room this connection was attached to (prevents ghost participants)
+            await LeaveCurrentRoomAsync(Context.ConnectionId, skipIfRoomCode: room.Code);
+
+            var (resolvedUserId, cleanName, topBadge, isAuthenticated, isBanned) =
+                await ResolveCallerIdentityAsync(userId, username);
+
+            if (isBanned)
+            {
+                await Clients.Caller.SendAsync("RoomError", "Доступ до кімнат обмежено адміністратором.");
+                return;
+            }
+
             object stateDto;
             List<object> participantsDto;
             WatchChatMessage joinMsg;
@@ -74,9 +279,15 @@ namespace WebApplication1.Hubs
 
             lock (room.SyncLock)
             {
+                bool alreadyInRoom = room.Participants.Any(p => p.ConnectionId == Context.ConnectionId);
+                bool canBypassPassword =
+                    alreadyInRoom ||
+                    (room.Participants.Count == 0 && room.HostUserId == resolvedUserId) ||
+                    (isAuthenticated && room.HostUserId == resolvedUserId);
+
                 if (!string.IsNullOrEmpty(room.Password) &&
-                    room.HostUserId != userId &&
-                    !string.Equals(room.Password, (password ?? "").Trim(), StringComparison.Ordinal))
+                    !canBypassPassword &&
+                    !string.Equals(room.Password, (password ?? string.Empty).Trim(), StringComparison.Ordinal))
                 {
                     badPass = true;
                     stateDto = new { };
@@ -87,17 +298,20 @@ namespace WebApplication1.Hubs
                 {
                     room.Participants.RemoveAll(p => p.ConnectionId == Context.ConnectionId);
 
-                    bool isHost = room.HostUserId == userId || room.Participants.Count == 0;
+                    bool isHost = room.Participants.Count == 0 ||
+                                  (isAuthenticated && room.HostUserId == resolvedUserId);
+
                     if (room.Participants.Count == 0)
                     {
-                        room.HostUserId = userId;
+                        room.HostUserId = resolvedUserId;
                         room.HostName = cleanName;
+                        isHost = true;
                     }
 
                     room.Participants.Add(new WatchParticipant
                     {
                         ConnectionId = Context.ConnectionId,
-                        UserId = userId,
+                        UserId = resolvedUserId,
                         Username = cleanName,
                         Badge = topBadge,
                         IsHost = isHost
@@ -123,10 +337,115 @@ namespace WebApplication1.Hubs
             await Clients.Caller.SendAsync("RoomState", stateDto);
             await Clients.OthersInGroup(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
             await Clients.OthersInGroup(room.Code).SendAsync("ChatMessage", joinMsg);
-            TrackActivityInBackground(userId, watchRooms: 1);
+            TrackActivityInBackground(resolvedUserId, watchRooms: 1);
         }
 
-        // === REAL-TIME WEBRTC VOICE CHAT ===
+        public async Task ToggleControlMode(string roomCode, bool allowEveryone)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null) return;
+
+            WatchChatMessage sysMsg;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (p == null || !p.IsHost) return;
+
+                room.AllowEveryoneControl = allowEveryone;
+                room.LastActivityUtc = DateTime.UtcNow;
+                room.AddChat("Система", allowEveryone
+                    ? "Хост дозволив усім учасникам керувати плеєром і чергою."
+                    : "Керування плеєром і чергою закріплено лише за хостом.", isSystem: true);
+                sysMsg = room.Chat[^1];
+            }
+
+            await Clients.Group(room.Code).SendAsync("ControlModeChanged", allowEveryone);
+            await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+        }
+
+        public async Task TransferHost(string roomCode, string targetConnectionId)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
+
+            int newHostUserId = 0;
+            List<object>? participantsDto = null;
+            WatchChatMessage? sysMsg = null;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
+                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
+
+                actor.IsHost = false;
+                target.IsHost = true;
+                room.HostUserId = target.UserId;
+                room.HostName = target.Username;
+                newHostUserId = target.UserId;
+                room.LastActivityUtc = DateTime.UtcNow;
+                room.AddChat("Система", $"{actor.Username} передав права хоста користувачу {target.Username}", isSystem: true);
+                sysMsg = room.Chat[^1];
+                participantsDto = room.ParticipantsDto();
+            }
+
+            if (participantsDto != null)
+            {
+                await Clients.Group(room.Code).SendAsync("HostChanged", newHostUserId);
+                await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
+                if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+            }
+        }
+
+        public async Task KickParticipant(string roomCode, string targetConnectionId)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
+
+            bool kicked = false;
+            bool wasInVoice = false;
+            List<object>? participantsDto = null;
+            WatchChatMessage? sysMsg = null;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
+                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
+
+                wasInVoice = target.InVoice;
+                room.Participants.Remove(target);
+                room.LastActivityUtc = DateTime.UtcNow;
+                room.AddChat("Система", $"Хост виключив {target.Username} із кімнати", isSystem: true);
+                sysMsg = room.Chat[^1];
+                participantsDto = room.ParticipantsDto();
+                kicked = true;
+            }
+
+            if (kicked)
+            {
+                _store.TryPopConnection(targetConnectionId, out _);
+                ClearConnectionRateLimits(targetConnectionId);
+                await Groups.RemoveFromGroupAsync(targetConnectionId, room.Code);
+                await Clients.Client(targetConnectionId).SendAsync("KickedFromRoom", "Хост виключив вас із кімнати.");
+                await Clients.Group(room.Code).SendAsync("CursorLeft", targetConnectionId);
+                if (wasInVoice) await Clients.Group(room.Code).SendAsync("VoiceUserLeft", targetConnectionId);
+                if (participantsDto != null) await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
+                if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+            }
+        }
+
+        public override async Task OnDisconnectedAsync(Exception? exception)
+        {
+            ClearConnectionRateLimits(Context.ConnectionId);
+            await LeaveCurrentRoomAsync(Context.ConnectionId);
+            await base.OnDisconnectedAsync(exception);
+        }
+
+        #endregion
+
+        #region Real-Time WebRTC Voice Chat
+
         public async Task JoinVoice(string roomCode)
         {
             var room = _store.GetRoom(roomCode);
@@ -135,7 +454,8 @@ namespace WebApplication1.Hubs
             List<object> existingVoicePeers;
             List<object> participantsDto;
             WatchChatMessage? sysMsg = null;
-            string callerName = "";
+            string callerName = string.Empty;
+            int callerUserId = 0;
 
             lock (room.SyncLock)
             {
@@ -150,8 +470,8 @@ namespace WebApplication1.Hubs
                 bool newlyJoined = !p.InVoice;
                 p.InVoice = true;
                 p.IsMuted = false;
-                TrackActivityInBackground(p.UserId, voiceJoins: 1);
                 callerName = p.Username;
+                callerUserId = p.UserId;
                 room.LastActivityUtc = DateTime.UtcNow;
 
                 if (newlyJoined)
@@ -163,6 +483,7 @@ namespace WebApplication1.Hubs
                 participantsDto = room.ParticipantsDto();
             }
 
+            TrackActivityInBackground(callerUserId, voiceJoins: 1);
             await Clients.Caller.SendAsync("VoicePeersList", existingVoicePeers);
             await Clients.OthersInGroup(room.Code).SendAsync("VoiceUserJoined", new { connectionId = Context.ConnectionId, username = callerName });
             await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
@@ -217,14 +538,22 @@ namespace WebApplication1.Hubs
         public async Task SendVoiceSignal(string roomCode, string targetConnectionId, string signalType, string payload)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
+            if (room == null ||
+                string.IsNullOrWhiteSpace(targetConnectionId) ||
+                string.IsNullOrWhiteSpace(signalType) ||
+                string.IsNullOrEmpty(payload) ||
+                payload.Length > MaxVoicePayloadChars ||
+                !AllowedVoiceSignals.Contains(signalType.Trim()))
+            {
+                return;
+            }
 
             string senderName;
             lock (room.SyncLock)
             {
                 var sender = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
                 var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
-                if (sender == null || target == null) return;
+                if (sender == null || target == null || !sender.InVoice || !target.InVoice) return;
                 senderName = sender.Username;
             }
 
@@ -232,16 +561,22 @@ namespace WebApplication1.Hubs
             {
                 fromConnectionId = Context.ConnectionId,
                 fromUsername = senderName,
-                signalType,
+                signalType = signalType.Trim().ToLowerInvariant(),
                 payload
             });
         }
 
-        // === PLAYBACK SYNC ===
+        #endregion
+
+        #region Playback Sync & Video Queue
+
         public async Task SyncPlayback(string roomCode, string action, double timeSeconds, double playbackRate)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null) return;
+            if (room == null || string.IsNullOrWhiteSpace(action)) return;
+
+            string safeAction = action.Trim().ToLowerInvariant();
+            if (safeAction is not ("play" or "pause" or "seek" or "rate")) return;
 
             object syncPayload;
             lock (room.SyncLock)
@@ -258,12 +593,12 @@ namespace WebApplication1.Hubs
                 room.StateUpdatedAtUtc = DateTime.UtcNow;
                 room.LastActivityUtc = DateTime.UtcNow;
 
-                if (action == "play") room.IsPlaying = true;
-                else if (action == "pause") room.IsPlaying = false;
+                if (safeAction == "play") room.IsPlaying = true;
+                else if (safeAction == "pause") room.IsPlaying = false;
 
                 syncPayload = new
                 {
-                    action,
+                    action = safeAction,
                     isPlaying = room.IsPlaying,
                     positionSeconds = Math.Round(room.PositionSeconds, 2),
                     playbackRate = room.PlaybackRate,
@@ -282,6 +617,9 @@ namespace WebApplication1.Hubs
             object payload;
             lock (room.SyncLock)
             {
+                var participant = room.Participants.FirstOrDefault(p => p.ConnectionId == Context.ConnectionId);
+                if (participant == null) return;
+
                 payload = new
                 {
                     action = "resync",
@@ -291,13 +629,53 @@ namespace WebApplication1.Hubs
                     actor = "Синхронізація"
                 };
             }
+
             await Clients.Caller.SendAsync("PlaybackSynced", payload);
+        }
+
+        public async Task HostHeartbeat(string roomCode, double timeSeconds, double playbackRate, bool isPlaying)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || !AllowRate("hb", 1500)) return;
+
+            object? payload = null;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
+                if (p == null || !p.IsHost) return;
+
+                double safeTime = Math.Max(0, double.IsFinite(timeSeconds) ? timeSeconds : 0);
+                double safeRate = Math.Clamp(double.IsFinite(playbackRate) ? playbackRate : 1.0, 0.5, 2.0);
+                room.PositionSeconds = safeTime;
+                room.PlaybackRate = safeRate;
+                room.IsPlaying = isPlaying;
+                room.StateUpdatedAtUtc = DateTime.UtcNow;
+                room.LastActivityUtc = DateTime.UtcNow;
+
+                payload = new
+                {
+                    timeSeconds = Math.Round(safeTime, 2),
+                    playbackRate = safeRate,
+                    isPlaying,
+                    sentAtUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                };
+            }
+
+            if (payload != null)
+                await Clients.OthersInGroup(room.Code).SendAsync("DriftCheck", payload);
         }
 
         public async Task ChangeVideo(string roomCode, string sourceType, int? mediaItemId, string title, string videoUrl)
         {
             var room = _store.GetRoom(roomCode);
             if (room == null) return;
+
+            string? safeUrl = NormalizeSafeVideoUrl(videoUrl);
+            if (safeUrl == null)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Некоректне посилання на відео (дозволено http/https або каталог).");
+                return;
+            }
 
             object? videoPayload = null;
             WatchChatMessage? sysMsg = null;
@@ -313,10 +691,10 @@ namespace WebApplication1.Hubs
                 }
                 else
                 {
-                    room.SourceType = string.IsNullOrWhiteSpace(sourceType) ? "direct" : sourceType.Trim();
+                    room.SourceType = NormalizeSourceType(sourceType, safeUrl);
                     room.MediaItemId = mediaItemId;
-                    room.VideoTitle = string.IsNullOrWhiteSpace(title) ? "Нове відео" : title.Trim();
-                    room.VideoUrl = (videoUrl ?? "").Trim();
+                    room.VideoTitle = NormalizeVideoTitle(title, "Нове відео");
+                    room.VideoUrl = safeUrl;
                     room.IsPlaying = true;
                     room.PositionSeconds = 0;
                     room.StateUpdatedAtUtc = DateTime.UtcNow;
@@ -347,11 +725,17 @@ namespace WebApplication1.Hubs
             if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
         }
 
-        // === PLAYLIST / QUEUE ===
         public async Task AddToQueue(string roomCode, string sourceType, int? mediaItemId, string title, string videoUrl)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null || string.IsNullOrWhiteSpace(videoUrl)) return;
+            if (room == null) return;
+
+            string? safeUrl = NormalizeSafeVideoUrl(videoUrl);
+            if (safeUrl == null)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Некоректне посилання для черги.");
+                return;
+            }
 
             object? queueDto = null;
             WatchChatMessage? sysMsg = null;
@@ -365,17 +749,12 @@ namespace WebApplication1.Hubs
                 else if (room.Queue.Count >= 50) toastErr = "У черзі максимум 50 відео.";
                 else
                 {
-                    string cleanSrc = string.IsNullOrWhiteSpace(sourceType) ? "direct" : sourceType.Trim();
-                    if (videoUrl.Contains("youtube.com", StringComparison.OrdinalIgnoreCase) ||
-                        videoUrl.Contains("youtu.be", StringComparison.OrdinalIgnoreCase))
-                        cleanSrc = "youtube";
-
                     var item = new WatchQueueItem
                     {
-                        SourceType = cleanSrc,
+                        SourceType = NormalizeSourceType(sourceType, safeUrl),
                         MediaItemId = mediaItemId,
-                        Title = string.IsNullOrWhiteSpace(title) ? "Відео в черзі" : title.Trim(),
-                        VideoUrl = videoUrl.Trim(),
+                        Title = NormalizeVideoTitle(title, "Відео з черги"),
+                        VideoUrl = safeUrl,
                         AddedBy = p.Username
                     };
                     room.Queue.Add(item);
@@ -444,9 +823,13 @@ namespace WebApplication1.Hubs
 
                 videoPayload = new
                 {
-                    sourceType = room.SourceType, mediaItemId = room.MediaItemId,
-                    videoTitle = room.VideoTitle, videoUrl = room.VideoUrl,
-                    isPlaying = true, positionSeconds = 0.0, playbackRate = room.PlaybackRate
+                    sourceType = room.SourceType,
+                    mediaItemId = room.MediaItemId,
+                    videoTitle = room.VideoTitle,
+                    videoUrl = room.VideoUrl,
+                    isPlaying = true,
+                    positionSeconds = 0.0,
+                    playbackRate = room.PlaybackRate
                 };
                 queueDto = room.QueueDto();
             }
@@ -458,8 +841,6 @@ namespace WebApplication1.Hubs
                 if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
             }
         }
-
-
 
         public async Task PlayNextFromQueue(string roomCode)
         {
@@ -476,8 +857,8 @@ namespace WebApplication1.Hubs
             lock (room.SyncLock)
             {
                 var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                if (p == null || !p.IsHost) return;
-                if (room.Queue.Count == 0) return;
+                if (p == null || !p.IsHost || room.Queue.Count == 0) return;
+
                 room.Queue.Clear();
                 room.LastActivityUtc = DateTime.UtcNow;
                 room.AddChat("Система", $"Хост {p.Username} очистив чергу відео", isSystem: true);
@@ -487,77 +868,6 @@ namespace WebApplication1.Hubs
 
             if (queueDto != null) await Clients.Group(room.Code).SendAsync("QueueUpdated", queueDto);
             if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
-        }
-
-        public async Task TransferHost(string roomCode, string targetConnectionId)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
-
-            int newHostUserId = 0;
-            List<object>? participantsDto = null;
-            WatchChatMessage? sysMsg = null;
-
-            lock (room.SyncLock)
-            {
-                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
-                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
-
-                actor.IsHost = false;
-                target.IsHost = true;
-                room.HostUserId = target.UserId;
-                room.HostName = target.Username;
-                newHostUserId = target.UserId;
-                room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat("Система", $"{actor.Username} передав права хоста користувачу {target.Username}", isSystem: true);
-                sysMsg = room.Chat[^1];
-                participantsDto = room.ParticipantsDto();
-            }
-
-            if (participantsDto != null)
-            {
-                await Clients.Group(room.Code).SendAsync("HostChanged", newHostUserId);
-                await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
-                if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
-            }
-        }
-
-        public async Task KickParticipant(string roomCode, string targetConnectionId)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
-
-            bool kicked = false;
-            bool wasInVoice = false;
-            List<object>? participantsDto = null;
-            WatchChatMessage? sysMsg = null;
-
-            lock (room.SyncLock)
-            {
-                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
-                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
-
-                wasInVoice = target.InVoice;
-                room.Participants.Remove(target);
-                room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat("Система", $"Хост виключив {target.Username} із кімнати", isSystem: true);
-                sysMsg = room.Chat[^1];
-                participantsDto = room.ParticipantsDto();
-                kicked = true;
-            }
-
-            if (kicked)
-            {
-                _store.TryPopConnection(targetConnectionId, out _);
-                await Groups.RemoveFromGroupAsync(targetConnectionId, room.Code);
-                await Clients.Client(targetConnectionId).SendAsync("KickedFromRoom", "Хост виключив вас із кімнати.");
-                await Clients.Group(room.Code).SendAsync("CursorLeft", targetConnectionId);
-                if (wasInVoice) await Clients.Group(room.Code).SendAsync("VoiceUserLeft", targetConnectionId);
-                if (participantsDto != null) await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
-                if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
-            }
         }
 
         public async Task VoteQueueItem(string roomCode, string itemId)
@@ -576,7 +886,6 @@ namespace WebApplication1.Hubs
                 if (!item.VoterUserIds.Add(p.UserId))
                     item.VoterUserIds.Remove(p.UserId);
 
-                // Sort queue by votes descending (preserve insertion order on ties)
                 var sorted = room.Queue.OrderByDescending(q => q.VoterUserIds.Count).ToList();
                 room.Queue.Clear();
                 room.Queue.AddRange(sorted);
@@ -588,11 +897,15 @@ namespace WebApplication1.Hubs
                 await Clients.Group(room.Code).SendAsync("QueueUpdated", queueDto);
         }
 
+        #endregion
+
+        #region Chat & Reactions
 
         public async Task NotifyTyping(string roomCode)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null) return;
+            if (room == null || !AllowRate("typing", 1500)) return;
+
             string sender;
             lock (room.SyncLock)
             {
@@ -600,16 +913,17 @@ namespace WebApplication1.Hubs
                 if (p == null) return;
                 sender = p.Username;
             }
+
             await Clients.OthersInGroup(room.Code).SendAsync("UserTyping", sender);
         }
 
         public async Task SendChat(string roomCode, string text)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null || string.IsNullOrWhiteSpace(text)) return;
+            if (room == null || string.IsNullOrWhiteSpace(text) || !AllowRate("chat", 350)) return;
 
             string trimmed = text.Trim();
-            if (trimmed.Length > 400) trimmed = trimmed[..400];
+            if (trimmed.Length > MaxChatChars) trimmed = trimmed[..MaxChatChars];
 
             WatchChatMessage msg;
             lock (room.SyncLock)
@@ -617,7 +931,7 @@ namespace WebApplication1.Hubs
                 var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
                 if (p == null) return;
                 room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat(p.Username, trimmed, isSystem: false, isHost: p.IsHost);
+                room.AddChat(p.Username, trimmed, isSystem: false, isHost: p.IsHost, senderBadge: p.Badge);
                 msg = room.Chat[^1];
             }
 
@@ -627,7 +941,7 @@ namespace WebApplication1.Hubs
         public async Task SendReaction(string roomCode, string emoji)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null || string.IsNullOrWhiteSpace(emoji)) return;
+            if (room == null || string.IsNullOrWhiteSpace(emoji) || !AllowRate("react", 350)) return;
 
             string sender;
             lock (room.SyncLock)
@@ -643,16 +957,25 @@ namespace WebApplication1.Hubs
             await Clients.Group(room.Code).SendAsync("ReactionReceived", new { sender, emoji = clean });
         }
 
+        #endregion
 
-        // === MOVIE TINDER / BLIND ROULETTE ===
+        #region Movie Tinder (Blind Roulette)
+
         public async Task AddRouletteCandidate(string roomCode, string sourceType, int? mediaItemId, string title, string videoUrl)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null || string.IsNullOrWhiteSpace(videoUrl)) return;
+            if (room == null) return;
+
+            string? safeUrl = NormalizeSafeVideoUrl(videoUrl);
+            if (safeUrl == null)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Некоректне посилання на відео для рулетки.");
+                return;
+            }
 
             object? rouletteDto = null;
-            string? err = null;
             WatchChatMessage? sysMsg = null;
+            string? err = null;
 
             lock (room.SyncLock)
             {
@@ -660,7 +983,7 @@ namespace WebApplication1.Hubs
                 if (p == null) return;
                 if (room.RoulettePhase == "swiping")
                 {
-                    err = "Зараз іде голосування — дочекайтесь результату або скиньте рулетку.";
+                    err = "Зараз іде голосування — скиньте рулетку, щоб додати нові варіанти.";
                 }
                 else if (room.RouletteCandidates.Count >= 18)
                 {
@@ -668,24 +991,21 @@ namespace WebApplication1.Hubs
                 }
                 else
                 {
-                    string cleanSrc = string.IsNullOrWhiteSpace(sourceType) ? "direct" : sourceType.Trim();
-                    if (videoUrl.Contains("youtube.com", StringComparison.OrdinalIgnoreCase) ||
-                        videoUrl.Contains("youtu.be", StringComparison.OrdinalIgnoreCase))
-                        cleanSrc = "youtube";
-
                     var cand = new WatchRouletteCandidate
                     {
-                        SourceType = cleanSrc,
+                        SourceType = NormalizeSourceType(sourceType, safeUrl),
                         MediaItemId = mediaItemId,
-                        Title = string.IsNullOrWhiteSpace(title) ? "Варіант на вечір" : title.Trim(),
-                        VideoUrl = videoUrl.Trim(),
+                        Title = NormalizeVideoTitle(title, "Варіант фільму"),
+                        VideoUrl = safeUrl,
                         AddedBy = p.Username,
                         AddedByUserId = p.UserId
                     };
+                    room.RouletteCandidates.Add(cand);
                     room.RoulettePhase = "lobby";
                     room.RouletteWinnerId = string.Empty;
-                    room.RouletteCandidates.Add(cand);
+                    room.RouletteExactMatch = false;
                     room.LastActivityUtc = DateTime.UtcNow;
+
                     room.AddChat("Система", $"🎲 {p.Username} запропонував у рулетку: «{cand.Title}»", isSystem: true);
                     sysMsg = room.Chat[^1];
                     rouletteDto = room.RouletteDto();
@@ -741,6 +1061,7 @@ namespace WebApplication1.Hubs
                     room.RouletteWinnerId = string.Empty;
                     room.RouletteExactMatch = false;
                     room.LastActivityUtc = DateTime.UtcNow;
+
                     room.AddChat("Система", "🎲 Запущено сліпу рулетку (Movie Tinder)! Відкрийте «Рулетка» і свайпайте варіанти.", isSystem: true);
                     sysMsg = room.Chat[^1];
                     rouletteDto = room.RouletteDto();
@@ -759,6 +1080,7 @@ namespace WebApplication1.Hubs
 
             object? rouletteDto = null;
             WatchChatMessage? winMsg = null;
+            int actorUserId = 0;
 
             lock (room.SyncLock)
             {
@@ -767,16 +1089,15 @@ namespace WebApplication1.Hubs
                 var c = room.RouletteCandidates.FirstOrDefault(x => x.Id == candidateId);
                 if (c == null) return;
 
+                actorUserId = p.UserId;
                 if (liked) { c.Likes.Add(p.UserId); c.Dislikes.Remove(p.UserId); }
                 else { c.Dislikes.Add(p.UserId); c.Likes.Remove(p.UserId); }
-                TrackActivityInBackground(p.UserId, rouletteSwipes: 1);
-
                 room.LastActivityUtc = DateTime.UtcNow;
 
                 var activeUserIds = room.Participants.Select(x => x.UserId).Distinct().ToHashSet();
                 int totalUsers = Math.Max(1, activeUserIds.Count);
 
-                // Instant 100% match check!
+                // Instant 100% unanimous match
                 if (liked && c.Likes.Count(id => activeUserIds.Contains(id)) >= totalUsers)
                 {
                     room.RoulettePhase = "result";
@@ -787,18 +1108,18 @@ namespace WebApplication1.Hubs
                 }
                 else
                 {
-                    // Check if every participant has swiped every candidate
                     bool allDone = room.RouletteCandidates.All(cand =>
                         activeUserIds.All(uid => cand.Likes.Contains(uid) || cand.Dislikes.Contains(uid)));
 
                     if (allDone && room.RouletteCandidates.Count > 0)
                     {
-                        int topLikes = room.RouletteCandidates.Max(x => x.Likes.Count);
-                        var topPool = room.RouletteCandidates.Where(x => x.Likes.Count == topLikes).ToList();
-                        var winner = topPool[Random.Shared.Next(topPool.Count)];
+                        var winner = room.RouletteCandidates
+                            .OrderByDescending(x => x.Likes.Count(id => activeUserIds.Contains(id)))
+                            .ThenBy(x => x.Dislikes.Count(id => activeUserIds.Contains(id)))
+                            .First();
                         room.RoulettePhase = "result";
                         room.RouletteWinnerId = winner.Id;
-                        room.RouletteExactMatch = winner.Likes.Count >= totalUsers;
+                        room.RouletteExactMatch = winner.Likes.Count(id => activeUserIds.Contains(id)) >= totalUsers;
                         room.AddChat("Система", $"🎲 Рулетка обрала переможця: «{winner.Title}» ({winner.Likes.Count}/{totalUsers} ❤️)", isSystem: true);
                         winMsg = room.Chat[^1];
                     }
@@ -807,6 +1128,7 @@ namespace WebApplication1.Hubs
                 rouletteDto = room.RouletteDto();
             }
 
+            TrackActivityInBackground(actorUserId, rouletteSwipes: 1);
             if (rouletteDto != null) await Clients.Group(room.Code).SendAsync("RouletteUpdated", rouletteDto);
             if (winMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", winMsg);
         }
@@ -858,15 +1180,19 @@ namespace WebApplication1.Hubs
                 room.PositionSeconds = 0;
                 room.StateUpdatedAtUtc = DateTime.UtcNow;
                 room.LastActivityUtc = DateTime.UtcNow;
-                room.Ratings.Clear();
 
                 room.AddChat("Система", $"🎬 Запущено переможця рулетки: «{winner.Title}»", isSystem: true);
                 sysMsg = room.Chat[^1];
+
                 videoPayload = new
                 {
-                    sourceType = room.SourceType, mediaItemId = room.MediaItemId,
-                    videoTitle = room.VideoTitle, videoUrl = room.VideoUrl,
-                    isPlaying = true, positionSeconds = 0.0, playbackRate = room.PlaybackRate
+                    sourceType = room.SourceType,
+                    mediaItemId = room.MediaItemId,
+                    videoTitle = room.VideoTitle,
+                    videoUrl = room.VideoUrl,
+                    isPlaying = true,
+                    positionSeconds = 0.0,
+                    playbackRate = room.PlaybackRate
                 };
             }
 
@@ -874,25 +1200,30 @@ namespace WebApplication1.Hubs
             if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
         }
 
-        // === SHARED MOMENTS & POST-WATCH RATINGS ===
+        #endregion
+
+        #region Shared Moments, Ratings & Polls
+
         public async Task SaveWatchMoment(string roomCode, double timeSeconds, string caption, string emoji, string? frameDataUrl)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null) return;
+            if (room == null || !AllowRate("moment", 2000)) return;
 
             object? momentsDto = null;
             WatchChatMessage? sysMsg = null;
+            int actorUserId = 0;
 
             lock (room.SyncLock)
             {
                 var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
                 if (p == null) return;
 
+                actorUserId = p.UserId;
                 int totalSec = Math.Max(0, (int)Math.Floor(double.IsFinite(timeSeconds) ? timeSeconds : 0));
                 int h = totalSec / 3600, m = (totalSec % 3600) / 60, s = totalSec % 60;
                 string tLabel = h > 0 ? $"{h}:{m:D2}:{s:D2}" : $"{m}:{s:D2}";
 
-                string cleanCaption = (caption ?? "").Trim();
+                string cleanCaption = (caption ?? string.Empty).Trim();
                 if (cleanCaption.Length > 180) cleanCaption = cleanCaption[..180];
                 if (string.IsNullOrEmpty(cleanCaption)) cleanCaption = "Топ момент!";
 
@@ -902,7 +1233,7 @@ namespace WebApplication1.Hubs
                 string safeFrame = string.Empty;
                 if (!string.IsNullOrWhiteSpace(frameDataUrl) &&
                     frameDataUrl.StartsWith("data:image/jpeg;base64,", StringComparison.OrdinalIgnoreCase) &&
-                    frameDataUrl.Length <= 85000)
+                    frameDataUrl.Length <= 85_000)
                 {
                     safeFrame = frameDataUrl;
                 }
@@ -920,7 +1251,6 @@ namespace WebApplication1.Hubs
                 };
 
                 room.Moments.Insert(0, moment);
-                TrackActivityInBackground(p.UserId, momentsSaved: 1);
                 if (room.Moments.Count > 30) room.Moments.RemoveAt(room.Moments.Count - 1);
                 room.LastActivityUtc = DateTime.UtcNow;
 
@@ -929,6 +1259,7 @@ namespace WebApplication1.Hubs
                 momentsDto = room.MomentsDto();
             }
 
+            TrackActivityInBackground(actorUserId, momentsSaved: 1);
             if (momentsDto != null) await Clients.Group(room.Code).SendAsync("MomentsUpdated", momentsDto);
             if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
         }
@@ -959,13 +1290,18 @@ namespace WebApplication1.Hubs
 
             object? ratingsDto = null;
             WatchChatMessage? sysMsg = null;
+            int? ratedMediaId = null;
+            int ratedUserId = 0;
+            int clamped = Math.Clamp(score, 1, 10);
 
             lock (room.SyncLock)
             {
                 var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
                 if (p == null) return;
 
-                int clamped = Math.Clamp(score, 1, 10);
+                ratedUserId = p.UserId;
+                ratedMediaId = room.MediaItemId;
+
                 room.Ratings[p.UserId] = new WatchRatingEntry
                 {
                     UserId = p.UserId,
@@ -978,14 +1314,6 @@ namespace WebApplication1.Hubs
                 ratingsDto = room.RatingsDto();
             }
 
-            int? ratedMediaId = null;
-            int ratedUserId = 0;
-            int ratedScore = Math.Clamp(score, 1, 10);
-            lock (room.SyncLock)
-            {
-                var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                if (p != null) { ratedUserId = p.UserId; ratedMediaId = room.MediaItemId; }
-            }
             if (ratedUserId > 0)
             {
                 TrackActivityInBackground(ratedUserId, ratingsSubmitted: 1);
@@ -1000,10 +1328,18 @@ namespace WebApplication1.Hubs
                             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                             var existing = await db.MediaRoomRatings.FirstOrDefaultAsync(r => r.MediaItemId == mId && r.UserId == ratedUserId);
                             if (existing == null)
-                                db.MediaRoomRatings.Add(new MediaRoomRating { MediaItemId = mId, UserId = ratedUserId, Score = ratedScore, UpdatedAt = DateTime.Now });
+                            {
+                                db.MediaRoomRatings.Add(new MediaRoomRating
+                                {
+                                    MediaItemId = mId,
+                                    UserId = ratedUserId,
+                                    Score = clamped,
+                                    UpdatedAt = DateTime.Now
+                                });
+                            }
                             else
                             {
-                                existing.Score = ratedScore;
+                                existing.Score = clamped;
                                 existing.UpdatedAt = DateTime.Now;
                             }
                             await db.SaveChangesAsync();
@@ -1017,195 +1353,17 @@ namespace WebApplication1.Hubs
             if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
         }
 
-        public async Task ToggleControlMode(string roomCode, bool allowEveryone)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null) return;
-
-            WatchChatMessage sysMsg;
-            lock (room.SyncLock)
-            {
-                var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                if (p == null || !p.IsHost) return;
-
-                room.AllowEveryoneControl = allowEveryone;
-                room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat("Система", allowEveryone
-                    ? "Хост дозволив усім учасникам керувати плеєром і чергою."
-                    : "Керування плеєром і чергою закріплено лише за хостом.", isSystem: true);
-                sysMsg = room.Chat[^1];
-            }
-
-            await Clients.Group(room.Code).SendAsync("ControlModeChanged", allowEveryone);
-            await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
-        }
-
-
-        // === LIVE COLLABORATIVE CURSORS & LASER TELESTRATOR ===
-        private static readonly string[] CursorPalette =
-        {
-            "#f43f5e", "#38bdf8", "#22c55e", "#f59e0b", "#a855f7",
-            "#ec4899", "#14b8a6", "#fb923c", "#60a5fa", "#84cc16"
-        };
-
-        private static string PickCursorColor(int userId, string connId)
-        {
-            int seed = userId > 0 ? userId : Math.Abs(connId.GetHashCode());
-            return CursorPalette[Math.Abs(seed) % CursorPalette.Length];
-        }
-
-        public async Task SendCursor(string roomCode, double x, double y, bool visible)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null) return;
-
-            string? username = null;
-            string color = "#38bdf8";
-            lock (room.SyncLock)
-            {
-                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
-                if (p == null) return;
-                username = p.Username;
-                color = PickCursorColor(p.UserId, p.ConnectionId);
-            }
-
-            double cx = Math.Clamp(double.IsFinite(x) ? x : 0, 0, 1);
-            double cy = Math.Clamp(double.IsFinite(y) ? y : 0, 0, 1);
-
-            await Clients.OthersInGroup(room.Code).SendAsync("CursorMoved", new
-            {
-                connectionId = Context.ConnectionId,
-                username,
-                color,
-                x = Math.Round(cx, 4),
-                y = Math.Round(cy, 4),
-                visible
-            });
-        }
-
-        public async Task SendCursorPing(string roomCode, double x, double y)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null) return;
-
-            string? username = null;
-            string color = "#f43f5e";
-            lock (room.SyncLock)
-            {
-                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
-                if (p == null) return;
-                username = p.Username;
-                color = PickCursorColor(p.UserId, p.ConnectionId);
-                room.LastActivityUtc = DateTime.UtcNow;
-            }
-
-            double cx = Math.Clamp(double.IsFinite(x) ? x : 0.5, 0, 1);
-            double cy = Math.Clamp(double.IsFinite(y) ? y : 0.5, 0, 1);
-
-            await Clients.Group(room.Code).SendAsync("CursorPing", new
-            {
-                connectionId = Context.ConnectionId,
-                username,
-                color,
-                x = Math.Round(cx, 4),
-                y = Math.Round(cy, 4)
-            });
-        }
-
-        private static readonly System.Text.RegularExpressions.Regex SafeHexColorRegex =
-            new(@"^#[0-9a-fA-F]{6}$", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-        public async Task SendDrawSegment(string roomCode, double x1, double y1, double x2, double y2, string? color = null)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null) return;
-
-            string resolvedColor = "#f43f5e";
-            lock (room.SyncLock)
-            {
-                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
-                if (p == null) return;
-                string? trimmed = color?.Trim();
-                resolvedColor = (!string.IsNullOrEmpty(trimmed) && SafeHexColorRegex.IsMatch(trimmed))
-                    ? trimmed
-                    : PickCursorColor(p.UserId, p.ConnectionId);
-                room.LastActivityUtc = DateTime.UtcNow;
-            }
-
-            await Clients.OthersInGroup(room.Code).SendAsync("DrawSegment", new
-            {
-                x1 = Math.Round(Math.Clamp(double.IsFinite(x1) ? x1 : 0, 0, 1), 4),
-                y1 = Math.Round(Math.Clamp(double.IsFinite(y1) ? y1 : 0, 0, 1), 4),
-                x2 = Math.Round(Math.Clamp(double.IsFinite(x2) ? x2 : 0, 0, 1), 4),
-                y2 = Math.Round(Math.Clamp(double.IsFinite(y2) ? y2 : 0, 0, 1), 4),
-                color = resolvedColor
-            });
-        }
-
-        public async Task ClearDrawings(string roomCode)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null) return;
-
-            string? username = null;
-            lock (room.SyncLock)
-            {
-                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
-                if (p == null) return;
-                username = p.Username;
-                room.LastActivityUtc = DateTime.UtcNow;
-            }
-
-            await Clients.Group(room.Code).SendAsync("DrawCleared", new
-            {
-                connectionId = Context.ConnectionId,
-                username
-            });
-        }
-
-        // === HOST AUTO-DRIFT HEARTBEAT (SILENT SYNC CHECK) ===
-        public async Task HostHeartbeat(string roomCode, double timeSeconds, double playbackRate, bool isPlaying)
-        {
-            var room = _store.GetRoom(roomCode);
-            if (room == null) return;
-
-            object? payload = null;
-            lock (room.SyncLock)
-            {
-                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
-                if (p == null || !p.IsHost) return;
-
-                double safeTime = Math.Max(0, double.IsFinite(timeSeconds) ? timeSeconds : 0);
-                double safeRate = Math.Clamp(double.IsFinite(playbackRate) ? playbackRate : 1.0, 0.5, 2.0);
-                room.PositionSeconds = safeTime;
-                room.PlaybackRate = safeRate;
-                room.IsPlaying = isPlaying;
-                room.StateUpdatedAtUtc = DateTime.UtcNow;
-
-                payload = new
-                {
-                    positionSeconds = Math.Round(safeTime, 2),
-                    playbackRate = safeRate,
-                    isPlaying
-                };
-            }
-
-            if (payload != null)
-                await Clients.OthersInGroup(room.Code).SendAsync("DriftCheck", payload);
-        }
-
-        // === QUICK ROOM POLLS ===
         public async Task CreatePoll(string roomCode, string question, List<string> options)
         {
             var room = _store.GetRoom(roomCode);
-            if (room == null) return;
+            if (room == null || !AllowRate("poll", 2000)) return;
 
-            string cleanQ = (question ?? "").Trim();
+            string cleanQ = (question ?? string.Empty).Trim();
             var cleanOpts = (options ?? new List<string>())
-                .Select(o => (o ?? "").Trim())
+                .Select(o => (o ?? string.Empty).Trim())
                 .Where(o => !string.IsNullOrEmpty(o))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(4)
+                .Take(5)
                 .ToList();
 
             if (cleanQ.Length < 2 || cleanOpts.Count < 2)
@@ -1280,57 +1438,116 @@ namespace WebApplication1.Hubs
             if (closed) await Clients.Group(room.Code).SendAsync("PollUpdated", (object?)null);
         }
 
-        public override async Task OnDisconnectedAsync(Exception? exception)
+        #endregion
+
+        #region Live Collaborative Cursors & Laser Telestrator
+
+        public async Task SendCursor(string roomCode, double x, double y, bool visible)
         {
-            if (_store.TryPopConnection(Context.ConnectionId, out string roomCode))
+            var room = _store.GetRoom(roomCode);
+            if (room == null || !AllowRate("cursor", 25)) return;
+
+            string name;
+            string color;
+            lock (room.SyncLock)
             {
-                var room = _store.GetRoom(roomCode);
-                if (room != null)
-                {
-                    List<object>? participantsDto = null;
-                    WatchChatMessage? leaveMsg = null;
-                    WatchChatMessage? hostMsg = null;
-                    bool wasInVoice = false;
-                    int newHostUserId = 0;
-
-                    lock (room.SyncLock)
-                    {
-                        var leaving = room.Participants.FirstOrDefault(p => p.ConnectionId == Context.ConnectionId);
-                        if (leaving != null)
-                        {
-                            wasInVoice = leaving.InVoice;
-                            room.Participants.Remove(leaving);
-                            room.LastActivityUtc = DateTime.UtcNow;
-                            room.AddChat("Система", $"{leaving.Username} вийшов із кімнати", isSystem: true);
-                            leaveMsg = room.Chat[^1];
-
-                            if (leaving.IsHost && room.Participants.Count > 0)
-                            {
-                                var nextHost = room.Participants[0];
-                                nextHost.IsHost = true;
-                                room.HostUserId = nextHost.UserId;
-                                room.HostName = nextHost.Username;
-                                newHostUserId = nextHost.UserId;
-                                room.AddChat("Система", $"Новий хост кімнати: {nextHost.Username}", isSystem: true);
-                                hostMsg = room.Chat[^1];
-                            }
-
-                            participantsDto = room.ParticipantsDto();
-                        }
-                    }
-
-                    await Clients.Group(room.Code).SendAsync("CursorLeft", Context.ConnectionId);
-                    if (wasInVoice) await Clients.Group(room.Code).SendAsync("VoiceUserLeft", Context.ConnectionId);
-                    if (participantsDto != null) await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
-                    if (leaveMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", leaveMsg);
-                    if (hostMsg != null)
-                    {
-                        await Clients.Group(room.Code).SendAsync("HostChanged", newHostUserId);
-                        await Clients.Group(room.Code).SendAsync("ChatMessage", hostMsg);
-                    }
-                }
+                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
+                if (p == null) return;
+                name = p.Username;
+                color = PickCursorColor(p.UserId, p.ConnectionId);
             }
-            await base.OnDisconnectedAsync(exception);
+
+            double cx = Math.Clamp(double.IsFinite(x) ? x : 0, 0, 1);
+            double cy = Math.Clamp(double.IsFinite(y) ? y : 0, 0, 1);
+
+            await Clients.OthersInGroup(room.Code).SendAsync("CursorMoved", new
+            {
+                connectionId = Context.ConnectionId,
+                username = name,
+                color,
+                x = Math.Round(cx, 4),
+                y = Math.Round(cy, 4),
+                visible
+            });
         }
+
+        public async Task SendCursorPing(string roomCode, double x, double y)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || !AllowRate("ping", 350)) return;
+
+            string name;
+            string color;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
+                if (p == null) return;
+                name = p.Username;
+                color = PickCursorColor(p.UserId, p.ConnectionId);
+                room.LastActivityUtc = DateTime.UtcNow;
+            }
+
+            double cx = Math.Clamp(double.IsFinite(x) ? x : 0.5, 0, 1);
+            double cy = Math.Clamp(double.IsFinite(y) ? y : 0.5, 0, 1);
+
+            await Clients.Group(room.Code).SendAsync("CursorPing", new
+            {
+                connectionId = Context.ConnectionId,
+                username = name,
+                color,
+                x = Math.Round(cx, 4),
+                y = Math.Round(cy, 4)
+            });
+        }
+
+        public async Task SendDrawSegment(string roomCode, double x1, double y1, double x2, double y2, string? color = null)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || !AllowRate("draw", 12)) return;
+
+            string safeColor;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
+                if (p == null) return;
+                string candidate = (color ?? string.Empty).Trim();
+                safeColor = SafeHexColorRegex.IsMatch(candidate)
+                    ? candidate
+                    : PickCursorColor(p.UserId, p.ConnectionId);
+                room.LastActivityUtc = DateTime.UtcNow;
+            }
+
+            await Clients.OthersInGroup(room.Code).SendAsync("DrawSegment", new
+            {
+                x1 = Math.Round(Math.Clamp(double.IsFinite(x1) ? x1 : 0, 0, 1), 4),
+                y1 = Math.Round(Math.Clamp(double.IsFinite(y1) ? y1 : 0, 0, 1), 4),
+                x2 = Math.Round(Math.Clamp(double.IsFinite(x2) ? x2 : 0, 0, 1), 4),
+                y2 = Math.Round(Math.Clamp(double.IsFinite(y2) ? y2 : 0, 0, 1), 4),
+                color = safeColor
+            });
+        }
+
+        public async Task ClearDrawings(string roomCode)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null) return;
+
+            string actor;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(u => u.ConnectionId == Context.ConnectionId);
+                if (p == null) return;
+                actor = p.Username;
+                room.LastActivityUtc = DateTime.UtcNow;
+            }
+
+            await Clients.Group(room.Code).SendAsync("DrawCleared", new
+            {
+                actor,
+                connectionId = Context.ConnectionId
+            });
+        }
+
+        #endregion
     }
 }
