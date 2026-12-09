@@ -588,7 +588,6 @@ namespace WebApplication1.Hubs
                 await Clients.Group(room.Code).SendAsync("QueueUpdated", queueDto);
         }
 
-        public Task PlayNextFromQueue(string roomCode) => PlayFromQueue(roomCode, "");
 
         public async Task NotifyTyping(string roomCode)
         {
