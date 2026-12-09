@@ -9,7 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
     <style>
-        body { background: #0e0e12; color: #f4f4f5; }
+        body { background: #0d0d12; color: #f4f4f5; }
         .wt-hero {
             padding: 24px 26px; border-radius: 16px; margin-bottom: 18px;
             background: radial-gradient(circle at 82% 15%, rgba(225, 29, 72, 0.18), transparent 52%),
@@ -94,9 +94,10 @@
         }
         .code-badge {
             font-family: Consolas, monospace; font-size: 13px; font-weight: 700;
-            padding: 3px 9px; border-radius: 6px; background: #272730; color: #fda4af;
-            border: 1px solid #3f3f4a;
+            padding: 4px 10px; border-radius: 7px; background: #242433; color: #fda4af;
+            border: 1px solid #3c3c52; cursor: pointer; transition: border-color 0.14s, background 0.14s;
         }
+        .code-badge:hover { border-color: #e11d48; background: #2d2433; color: #fff; }
 
         .room-layout {
             display: grid;
@@ -516,6 +517,56 @@
         .inter-tile strong { display: block; font-size: 13px; margin-bottom: 2px; }
         .inter-tile span { display: block; font-size: 11px; color: #a1a1aa; }
 
+
+        /* Visual & Mobile Fixes (v13) */
+        .lobby-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .join-code-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+        .guest-nick-bar {
+            display: none; margin-bottom: 14px; padding: 10px 14px;
+            background: #15151f; border: 1px solid #282838; border-radius: 11px;
+            align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        }
+        .guest-nick-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+        #rm-name, #rm-vtitle {
+            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+        }
+
+        @media (max-width: 768px) {
+            .room-top-actions {
+                width: 100%;
+                overflow-x: visible !important;
+                flex-wrap: wrap !important;
+                gap: 6px;
+            }
+            .room-more-menu {
+                position: fixed !important;
+                top: auto !important;
+                bottom: calc(var(--mob-nav-h) + env(safe-area-inset-bottom, 0px) + 10px) !important;
+                left: 12px !important;
+                right: 12px !important;
+                min-width: 0 !important;
+                max-width: none !important;
+                max-height: 70vh;
+                overflow-y: auto;
+                z-index: 1200 !important;
+                border-radius: 14px !important;
+                padding: 8px !important;
+                box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.65) !important;
+            }
+            .rm-menu-item { padding: 10px 12px; font-size: 14px; }
+            .d-input { font-size: 16px; }
+        }
+        @media (max-width: 560px) {
+            .lobby-two { grid-template-columns: 1fr; }
+            .join-code-grid { grid-template-columns: 1fr; }
+            .join-code-grid button { width: 100%; }
+            .guest-nick-controls { width: 100%; }
+            .guest-nick-controls input { flex: 1; width: auto !important; min-width: 0; }
+            .wt-hero { padding: 18px 16px; }
+            .wt-hero h1 { font-size: 23px; }
+            .inter-grid { grid-template-columns: 1fr; }
+        }
+
     </style>
 </head>
 <body class="dark-header">
@@ -547,11 +598,11 @@
                 <a class="d-btn-outline" href="settings.html" style="text-decoration:none;" data-i18n="mic_settings">⚙ Налаштування мікрофона</a>
             </div>
 
-                        <div id="guest-nick-bar" style="display:none;margin-bottom:14px;padding:10px 14px;background:#16161e;border:1px solid #2b2b3a;border-radius:10px;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                        <div id="guest-nick-bar" class="guest-nick-bar">
                 <div style="font-size:13px;color:#d4d4d8;">
                     👋 Ви в гостьовому режимі. Як показувати вас друзям у кімнаті?
                 </div>
-                <div style="display:flex;gap:6px;align-items:center;">
+                <div class="guest-nick-controls">
                     <input type="text" id="guest-nick-inp" class="d-input" style="margin:0;width:180px;padding:6px 10px;" maxlength="28" placeholder="Ваш нікнейм...">
                     <button type="button" class="d-btn-outline" style="padding:6px 12px;" onclick="saveWatchGuestNick()">Зберегти</button>
                 </div>
@@ -584,7 +635,7 @@
                         <select id="cr-cat-sel" class="d-input"></select>
                     </div>
 
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div class="lobby-two">
                         <div>
                             <label class="d-label">Пароль кімнати (необов'язково)</label>
                             <input type="text" id="cr-pass" class="d-input" placeholder="Без пароля">
@@ -606,8 +657,8 @@
                 <div>
                     <div class="d-card" style="margin-bottom:16px;">
                         <h3 style="font-size:17px;" data-i18n="join_code">Увійти за кодом</h3>
-                        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;">
-                            <input type="text" id="jn-code" class="d-input" style="margin:0;text-transform:uppercase;font-family:Consolas,monospace;" placeholder="Код (напр. A1B2C3)" maxlength="10" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')">
+                        <div class="join-code-grid">
+                            <input type="text" id="jn-code" class="d-input" style="margin:0;text-transform:uppercase;font-family:Consolas,monospace;" placeholder="Код або посилання (напр. A1B2C3)" autocomplete="off" spellcheck="false" onpaste="handleWatchCodePaste(event)" oninput="normalizeWatchCodeInput(this)">
                             <input type="text" id="jn-pass" class="d-input" style="margin:0;" placeholder="Пароль (якщо є)">
                             <button class="d-btn-accent" onclick="joinByCode()">Увійти</button>
                         </div>
@@ -809,7 +860,7 @@
 
     
     <!-- MOVIE TINDER / BLIND ROULETTE MODAL -->
-    <div id="roulette-bg" class="modal-bg" onclick="if(event.target===this) closeRouletteModal()">
+    <div id="roulette-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeRouletteModal()">
         <div class="modal-panel" style="background:#15151b;color:#f4f4f5;border-color:#2a2a38;width:min(540px,100%);">
             <div class="modal-top">
                 <h3 style="color:#fff;">🎲 Сліпа рулетка на вечір (Movie Tinder)</h3>
@@ -856,7 +907,7 @@
     </div>
 
     <!-- SAVE MOMENT MODAL -->
-    <div id="moment-bg" class="modal-bg" onclick="if(event.target===this) closeMomentModal()">
+    <div id="moment-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeMomentModal()">
         <div class="modal-panel" style="background:#15151b;color:#f4f4f5;border-color:#2a2a38;width:min(440px,100%);">
             <div class="modal-top">
                 <h3 style="color:#fff;">📸 Зберегти момент</h3>
@@ -878,7 +929,7 @@
     </div>
 
     <!-- POST-WATCH SUMMARY MODAL -->
-    <div id="summary-bg" class="modal-bg" onclick="if(event.target===this) closeSummaryModal()">
+    <div id="summary-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeSummaryModal()">
         <div class="modal-panel" style="background:#15151b;color:#f4f4f5;border-color:#2a2a38;width:min(540px,100%);">
             <div class="modal-top">
                 <h3 style="color:#fff;">🏆 Підсумок вечора</h3>
@@ -900,7 +951,7 @@
     </div>
 
     <!-- CHANGE VIDEO MODAL -->
-    <div id="chg-vid-bg" class="modal-bg" onclick="if(event.target===this) closeChangeVideoModal()">
+    <div id="chg-vid-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeChangeVideoModal()">
         <div class="modal-panel" style="background:#18181d;color:#f4f4f5;border-color:#2e2e38;width:min(500px,100%);">
             <div class="modal-top">
                 <h3 id="vid-modal-title" style="color:#fff;">Змінити відео для всієї кімнати</h3>
@@ -927,7 +978,7 @@
 
 
     <!-- QUICK POLL MODAL -->
-    <div id="poll-bg" class="modal-bg" onclick="if(event.target===this) closePollModal()">
+    <div id="poll-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closePollModal()">
         <div class="modal-panel" style="width:min(420px,100%);background:#16161c;border-color:#2c2c38;color:#f4f4f5;">
             <div class="modal-top" style="border-bottom-color:#262632;">
                 <h3 style="margin:0;">📊 Швидке опитування</h3>
@@ -951,7 +1002,7 @@
 
 
     <!-- WATCH HELP & RULES MODAL -->
-    <div id="watch-help-bg" class="modal-bg" onclick="if(event.target===this) closeWatchHelpModal()">
+    <div id="watch-help-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeWatchHelpModal()">
         <div class="modal-panel" style="width:min(480px,100%);background:#16161c;border-color:#2c2c38;color:#f4f4f5;">
             <div class="modal-top" style="border-bottom-color:#262632;">
                 <h3 style="margin:0;">❓ Допомога та правила кімнат</h3>
@@ -1336,6 +1387,35 @@
             history.replaceState(null, '', `watch.html?room=${code}`);
             enterRoom(code, pass);
         }
+
+
+        function extractWatchRoomCode(raw) {
+            let text = String(raw || '').trim();
+            const m = text.match(/[?&]room=([A-Za-z0-9]{4,10})/i);
+            if (m) text = m[1];
+            return text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+        }
+        function handleWatchCodePaste(ev) {
+            const pasted = ev.clipboardData?.getData('text') || '';
+            if (!pasted) return;
+            ev.preventDefault();
+            ev.target.value = extractWatchRoomCode(pasted);
+        }
+        function normalizeWatchCodeInput(inp) {
+            if (!inp) return;
+            const clean = extractWatchRoomCode(inp.value);
+            if (inp.value !== clean) inp.value = clean;
+        }
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            closeRoomMoreMenu();
+            if (typeof closeRouletteModal === 'function') closeRouletteModal();
+            if (typeof closeMomentModal === 'function') closeMomentModal();
+            if (typeof closeSummaryModal === 'function') closeSummaryModal();
+            if (typeof closeChangeVideoModal === 'function') closeChangeVideoModal();
+            if (typeof closePollModal === 'function') closePollModal();
+            if (typeof closeWatchHelpModal === 'function') closeWatchHelpModal();
+        });
 
         function joinByCode() {
             const code = document.getElementById('jn-code').value.trim().toUpperCase();
