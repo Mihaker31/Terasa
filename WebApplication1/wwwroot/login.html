@@ -42,7 +42,13 @@
                 <input type="tel" id="up-phone" class="input" placeholder="+380991234567" maxlength="19" oninput="checkRegPhone()">
                 <div id="up-phone-err" class="field-error"></div>
                 <label class="label">Пароль (від 8 символів)</label>
-                <input type="password" id="up-pass" class="input" required minlength="8">
+                <input type="password" id="up-pass" class="input" required minlength="8" oninput="updatePwStrength(this.value)">
+                <div id="pw-strength-wrap" style="margin:-6px 0 10px;display:none;">
+                    <div style="height:5px;border-radius:99px;background:#e7e3dc;overflow:hidden;">
+                        <div id="pw-strength-bar" style="height:100%;width:0%;transition:width 0.2s,background 0.2s;"></div>
+                    </div>
+                    <div id="pw-strength-lbl" style="font-size:11.5px;margin-top:3px;color:var(--muted);"></div>
+                </div>
                 <button id="b-up" type="submit" class="btn btn-primary btn-full" style="margin-top:4px;padding:10px;">Створити акаунт</button>
             </form>
 
@@ -70,6 +76,32 @@
         });
         const r = sessionStorage.getItem('logoutReason');
         if (r) { sessionStorage.removeItem('logoutReason'); document.getElementById('err-line').textContent = r; }
+
+
+        function updatePwStrength(v) {
+            const wrap = document.getElementById('pw-strength-wrap');
+            const bar = document.getElementById('pw-strength-bar');
+            const lbl = document.getElementById('pw-strength-lbl');
+            if (!wrap || !bar || !lbl) return;
+            if (!v) { wrap.style.display = 'none'; return; }
+            wrap.style.display = 'block';
+            let score = 0;
+            if (v.length >= 8) score++;
+            if (v.length >= 12) score++;
+            if (/[A-ZА-ЯІЇЄ]/.test(v) && /[a-zа-яіїє]/.test(v)) score++;
+            if (/\d/.test(v)) score++;
+            if (/[^A-Za-zА-Яа-яІЇЄіїє0-9]/.test(v)) score++;
+            const levels = [
+                { w: '20%', c: '#ef4444', t: 'Занадто короткий (мін. 8 символів)' },
+                { w: '40%', c: '#f97316', t: 'Слабкий — додайте цифри або великі літери' },
+                { w: '65%', c: '#eab308', t: 'Середній — добре, але 12+ символів ще надійніше' },
+                { w: '85%', c: '#22c55e', t: 'Надійний пароль' },
+                { w: '100%', c: '#16a34a', t: 'Дуже надійний пароль ✓' }
+            ];
+            const lv = levels[Math.min(4, Math.max(0, v.length < 8 ? 0 : score - 1))];
+            bar.style.width = lv.w; bar.style.background = lv.c;
+            lbl.textContent = lv.t; lbl.style.color = lv.c;
+        }
 
         function setMode(m) {
             document.getElementById('f-in').style.display = m === 'in' ? 'block' : 'none';

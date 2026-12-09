@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Terasa Watch Together — безкоштовний спільний перегляд YouTube, MP4 та HLS із голосовим P2P-чатом без реєстрації.">
     <title>Terasa — Спільний перегляд</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
@@ -503,6 +504,16 @@
                     </div>
                 </div>
                 <a class="d-btn-outline" href="settings.html" style="text-decoration:none;" data-i18n="mic_settings">⚙ Налаштування мікрофона</a>
+            </div>
+
+                        <div id="guest-nick-bar" style="display:none;margin-bottom:14px;padding:10px 14px;background:#16161e;border:1px solid #2b2b3a;border-radius:10px;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div style="font-size:13px;color:#d4d4d8;">
+                    👋 Ви в гостьовому режимі. Як показувати вас друзям у кімнаті?
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="text" id="guest-nick-inp" class="d-input" style="margin:0;width:180px;padding:6px 10px;" maxlength="28" placeholder="Ваш нікнейм...">
+                    <button type="button" class="d-btn-outline" style="padding:6px 12px;" onclick="saveWatchGuestNick()">Зберегти</button>
+                </div>
             </div>
 
             <div class="lobby-grid">
@@ -1049,6 +1060,7 @@
                 }
             } catch { }
             if (AppState.isLoggedIn()) await syncSessionAccess();
+            initWatchGuestNick();
             applyWatchLang(getTerasaSettings().watchLang);
             const [, , flags] = await Promise.all([loadIceConfig(), loadCatalogOptions(), loadFeatureFlags()]);
             if (!isFeatureEnabled(flags, 'VoiceChat')) {
@@ -1629,6 +1641,22 @@
             if (wrap && !wrap.contains(e.target)) closeRoomMoreMenu();
         });
 
+
+        function initWatchGuestNick() {
+            const bar = document.getElementById('guest-nick-bar');
+            const inp = document.getElementById('guest-nick-inp');
+            if (!bar || !inp) return;
+            if (!AppState.isLoggedIn()) {
+                bar.style.display = 'flex';
+                inp.value = AppState.username();
+            }
+        }
+        function saveWatchGuestNick() {
+            const inp = document.getElementById('guest-nick-inp');
+            const saved = setGuestDisplayName(inp?.value || '');
+            if (inp) inp.value = saved;
+            showToast(`Ваш нік у кімнаті: ${saved}`, 'success');
+        }
 
         function openWatchHelpModal() {
             const bg = document.getElementById('watch-help-bg');

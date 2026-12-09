@@ -17,4 +17,14 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.50.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="Controllers\CalcController.cs" />
+    <Compile Remove="Models\CalculationHistory\**\*.cs" />
+    <Compile Remove="Controllers\MarketController.cs" />
+    <Compile Remove="Controllers\CakeProjectsController.cs" />
+    <Compile Remove="Services\CakeSlaReminderWorker.cs" />
+    <Compile Remove="Models\Market\**\*.cs" />
+    <Compile Remove="Market\**\*.cs" />
+  </ItemGroup>
+
 </Project>
