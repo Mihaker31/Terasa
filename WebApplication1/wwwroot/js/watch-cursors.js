@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Terasa Watch Together v23 — Live Collaborative Cursors, Click Ping, Laser Telestrator, Room Polls, Auto-Drift & Hotkeys
+// Terasa Watch Together — Live Collaborative Cursors, Click Ping, Laser Telestrator, Room Polls, Auto-Drift & Hotkeys
 
 let cursorsEnabled = true;
 let pointerModeActive = false;
@@ -7,17 +7,23 @@ let shiftTempPointer = false;
 const remoteCursors = {}; // connectionId -> { el, hideTimer }
 let lastCursorSentAt = 0;
 
-// Matching server CursorPalette from WatchPartyHub.cs so local & remote colors are identical
+// Matches WatchPartyHub.cs CursorPalette so local & remote colors stay consistent
 const LOCAL_CURSOR_PALETTE = [
-    '#f43f5e', '#38bdf8', '#22c55e', '#f59e0b', '#a855f7',
-    '#ec4899', '#14b8a6', '#fb923c', '#60a5fa', '#84cc16'
+    '#f43f5e', '#38bdf8', '#22c55e', '#f59e0b',
+    '#a855f7', '#ec4899', '#14b8a6', '#fb7185'
 ];
+
+const SAFE_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 let customLaserColor = null;
 try {
     const saved = localStorage.getItem('terasa_laser_color');
-    if (saved && /^#[0-9a-fA-F]{6}$/.test(saved)) customLaserColor = saved;
+    if (saved && SAFE_HEX_RE.test(saved)) customLaserColor = saved;
 } catch { }
+
+function safeColor(hex, fallback) {
+    return (typeof hex === 'string' && SAFE_HEX_RE.test(hex.trim())) ? hex.trim() : fallback;
+}
 
 function getMyCursorColor() {
     const id = parseInt(typeof uid !== 'undefined' ? uid : '0', 10) || 0;
@@ -36,14 +42,28 @@ function syncLaserSwatchesUI() {
 }
 
 window.setLaserColor = (hex) => {
-    if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+    if (!hex || !SAFE_HEX_RE.test(hex)) return;
     customLaserColor = hex;
     try { localStorage.setItem('terasa_laser_color', hex); } catch { }
     syncLaserSwatchesUI();
 };
 
+// Laser Telestrator state
+const laserStrokes = []; // { x1, y1, x2, y2, color, createdAt }
+let laserDrawing = false;
+let laserLastPt = null;
+let laserLastSentPt = null;
+let laserRafId = null;
+let lastDrawSentAt = 0;
+let activeRoomPoll = null;
+let driftHeartbeatTimer = null;
+
 function wipeLaserCanvasNow() {
     laserStrokes.length = 0;
+    if (laserRafId) {
+        cancelAnimationFrame(laserRafId);
+        laserRafId = null;
+    }
     const canvas = document.getElementById('laser-canvas');
     if (canvas) {
         const ctx = canvas.getContext('2d');
@@ -62,20 +82,11 @@ window.clearRoomDrawings = () => {
 window.handleRemoteDrawCleared = (data) => {
     wipeLaserCanvasNow();
     const myConnId = conn?.connectionId || '';
-    if (data && data.connectionId && data.connectionId !== myConnId && data.username) {
-        showToast(`🧹 ${data.username} очистив малюнок`, 'info');
+    const who = data?.actor || data?.username || '';
+    if (data && data.connectionId && data.connectionId !== myConnId && who) {
+        showToast(`🧹 ${who} очистив малюнок`, 'info');
     }
 };
-
-// Laser Telestrator state
-const laserStrokes = []; // { x1, y1, x2, y2, color, createdAt }
-let laserDrawing = false;
-let laserLastPt = null;
-let laserLastSentPt = null;
-let laserRafId = null;
-let lastDrawSentAt = 0;
-let activeRoomPoll = null;
-let driftHeartbeatTimer = null;
 
 function isPointerOverlayInteractive() {
     return pointerModeActive || shiftTempPointer;
@@ -98,7 +109,9 @@ function updateCursorToolbarButtons() {
     }
     const canvas = document.getElementById('laser-canvas');
     if (canvas) {
-        canvas.classList.toggle('interactive', isPointerOverlayInteractive());
+        const interactive = isPointerOverlayInteractive();
+        canvas.classList.toggle('interactive', interactive);
+        canvas.style.touchAction = interactive ? 'none' : '';
     }
     const tools = document.getElementById('laser-tools');
     if (tools) {
@@ -115,7 +128,7 @@ window.toggleCursorsVisibility = () => {
     cursorsEnabled = !cursorsEnabled;
     const layer = document.getElementById('cursors-layer');
     if (layer) layer.style.display = cursorsEnabled ? 'block' : 'none';
-    if (!cursorsEnabled && conn && currentRoom) {
+    if (!cursorsEnabled && conn && currentRoom && conn.state === 'Connected') {
         conn.invoke('SendCursor', currentRoom.code, 0, 0, false).catch(() => {});
     }
     updateCursorToolbarButtons();
@@ -124,9 +137,10 @@ window.toggleCursorsVisibility = () => {
 
 window.togglePointerMode = () => {
     pointerModeActive = !pointerModeActive;
+    if (!pointerModeActive) laserDrawing = false;
     updateCursorToolbarButtons();
     if (pointerModeActive) {
-        showToast('Режим вказівника: водіть мишкою поверх відео, клік — пінг, затисніть ЛКМ — малювати (P щоб вимкнути)', 'info');
+        showToast('Режим вказівника: водіть поверх відео, клік — пінг, затисніть ЛКМ — малювати (P щоб вимкнути)', 'info');
     }
 };
 
@@ -166,19 +180,21 @@ window.handleRemoteCursorMoved = (data) => {
     if (!entry) {
         const el = document.createElement('div');
         el.className = 'remote-cursor';
-        const color = data.color || '#38bdf8';
+        const color = safeColor(data.color, '#38bdf8');
         el.innerHTML = `
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="${escapeHtml(color)}" stroke="#09090d" stroke-width="1.8" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.65));">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#09090d" stroke-width="1.8" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.65));">
                 <path d="M4 2l16 10-7.2 1.8L10 21z"/>
             </svg>
-            <span class="remote-cursor-tag" style="background:${escapeHtml(color)};">${escapeHtml(data.username || 'Глядач')}</span>`;
+            <span class="remote-cursor-tag" style="background:${color};">${escapeHtml(data.username || 'Глядач')}</span>`;
         layer.appendChild(el);
         entry = { el, hideTimer: null };
         remoteCursors[data.connectionId] = entry;
     }
 
-    entry.el.style.left = `${(data.x * 100).toFixed(2)}%`;
-    entry.el.style.top = `${(data.y * 100).toFixed(2)}%`;
+    const nx = Math.max(0, Math.min(1, Number(data.x) || 0));
+    const ny = Math.max(0, Math.min(1, Number(data.y) || 0));
+    entry.el.style.left = `${(nx * 100).toFixed(2)}%`;
+    entry.el.style.top = `${(ny * 100).toFixed(2)}%`;
     entry.el.style.opacity = '1';
 
     clearTimeout(entry.hideTimer);
@@ -197,10 +213,12 @@ window.handleRemoteCursorLeft = (connId) => {
 
 window.clearAllRemoteCursors = () => {
     Object.keys(remoteCursors).forEach(id => window.handleRemoteCursorLeft(id));
-    laserStrokes.length = 0;
     pointerModeActive = false;
     shiftTempPointer = false;
-    updateCursorToolbarButtons();
+    laserDrawing = false;
+    laserLastPt = null;
+    laserLastSentPt = null;
+    wipeLaserCanvasNow();
 };
 
 window.handleRemoteCursorPing = (data) => {
@@ -210,11 +228,13 @@ window.handleRemoteCursorPing = (data) => {
 
     const ping = document.createElement('div');
     ping.className = 'cursor-ping-ring';
-    const color = data.color || '#f43f5e';
-    ping.style.left = `${(data.x * 100).toFixed(2)}%`;
-    ping.style.top = `${(data.y * 100).toFixed(2)}%`;
+    const color = safeColor(data.color, '#f43f5e');
+    const nx = Math.max(0, Math.min(1, Number(data.x) || 0.5));
+    const ny = Math.max(0, Math.min(1, Number(data.y) || 0.5));
+    ping.style.left = `${(nx * 100).toFixed(2)}%`;
+    ping.style.top = `${(ny * 100).toFixed(2)}%`;
     ping.style.borderColor = color;
-    ping.innerHTML = `<span class="cursor-ping-lbl" style="background:${escapeHtml(color)};">${escapeHtml(data.username || '')}</span>`;
+    ping.innerHTML = `<span class="cursor-ping-lbl" style="background:${color};">${escapeHtml(data.username || '')}</span>`;
     layer.appendChild(ping);
     setTimeout(() => ping.remove(), 1150);
 };
@@ -241,6 +261,7 @@ function startLaserRenderLoop() {
         if (!canvas) { laserRafId = null; return; }
         resizeLaserCanvas();
         const ctx = canvas.getContext('2d');
+        if (!ctx) { laserRafId = null; return; }
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
         const now = performance.now();
@@ -283,9 +304,13 @@ function startLaserRenderLoop() {
 
 window.handleRemoteDrawSegment = (seg) => {
     if (!cursorsEnabled || !seg) return;
+    if (laserStrokes.length > 600) laserStrokes.splice(0, 100);
     laserStrokes.push({
-        x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2,
-        color: seg.color || '#38bdf8',
+        x1: Math.max(0, Math.min(1, Number(seg.x1) || 0)),
+        y1: Math.max(0, Math.min(1, Number(seg.y1) || 0)),
+        x2: Math.max(0, Math.min(1, Number(seg.x2) || 0)),
+        y2: Math.max(0, Math.min(1, Number(seg.y2) || 0)),
+        color: safeColor(seg.color, '#38bdf8'),
         createdAt: performance.now()
     });
     startLaserRenderLoop();
@@ -318,7 +343,7 @@ function initCursorAndLaserListeners() {
     box.addEventListener('dblclick', (ev) => {
         if (isPointerOverlayInteractive()) return;
         const pt = getNormalizedVideoPos(ev);
-        if (pt && pt.inside && conn && currentRoom) {
+        if (pt && pt.inside && conn && currentRoom && conn.state === 'Connected') {
             conn.invoke('SendCursorPing', currentRoom.code, pt.x, pt.y).catch(() => {});
         }
     });
@@ -348,11 +373,16 @@ function initCursorAndLaserListeners() {
             if (dist > 0.003) {
                 movedWhileDown = true;
                 const myColor = getActiveLaserColor();
-                const seg = { x1: laserLastPt.x, y1: laserLastPt.y, x2: pt.x, y2: pt.y, color: myColor, createdAt: performance.now() };
-                laserStrokes.push(seg);
+                if (laserStrokes.length > 600) laserStrokes.splice(0, 100);
+                laserStrokes.push({
+                    x1: laserLastPt.x, y1: laserLastPt.y,
+                    x2: pt.x, y2: pt.y,
+                    color: myColor,
+                    createdAt: performance.now()
+                });
                 startLaserRenderLoop();
                 const now = performance.now();
-                if (conn && currentRoom && laserLastSentPt && now - lastDrawSentAt > 28) {
+                if (conn && currentRoom && conn.state === 'Connected' && laserLastSentPt && now - lastDrawSentAt > 28) {
                     lastDrawSentAt = now;
                     conn.invoke('SendDrawSegment', currentRoom.code, laserLastSentPt.x, laserLastSentPt.y, pt.x, pt.y, myColor).catch(() => {});
                     laserLastSentPt = pt;
@@ -366,12 +396,12 @@ function initCursorAndLaserListeners() {
         if (!laserDrawing) return;
         laserDrawing = false;
         const pt = getNormalizedVideoPos(ev) || laserLastPt || pointerDownPos;
-        if (movedWhileDown && pt && laserLastSentPt && conn && currentRoom) {
+        if (movedWhileDown && pt && laserLastSentPt && conn && currentRoom && conn.state === 'Connected') {
             const rem = Math.hypot(pt.x - laserLastSentPt.x, pt.y - laserLastSentPt.y);
             if (rem > 0.002) {
                 conn.invoke('SendDrawSegment', currentRoom.code, laserLastSentPt.x, laserLastSentPt.y, pt.x, pt.y, getActiveLaserColor()).catch(() => {});
             }
-        } else if (!movedWhileDown && pt && conn && currentRoom) {
+        } else if (!movedWhileDown && pt && conn && currentRoom && conn.state === 'Connected') {
             conn.invoke('SendCursorPing', currentRoom.code, pt.x, pt.y).catch(() => {});
         }
         laserLastPt = null;
@@ -384,20 +414,25 @@ function initCursorAndLaserListeners() {
 
     // Hold Shift temporarily to point/draw over YouTube without toggling button!
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'Shift' && !shiftTempPointer && currentRoom) {
+        if (e.key === 'Shift' && !shiftTempPointer && currentRoom && !hasOpenOverlayModal()) {
             const tag = (document.activeElement?.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
             shiftTempPointer = true;
             updateCursorToolbarButtons();
         }
     });
-    window.addEventListener('keyup', (e) => {
-        if (e.key === 'Shift' && shiftTempPointer) {
+
+    const releaseShiftOverlay = () => {
+        if (shiftTempPointer) {
             shiftTempPointer = false;
             laserDrawing = false;
+            laserLastPt = null;
+            laserLastSentPt = null;
             updateCursorToolbarButtons();
         }
-    });
+    };
+    window.addEventListener('keyup', (e) => { if (e.key === 'Shift') releaseShiftOverlay(); });
+    window.addEventListener('blur', releaseShiftOverlay);
 }
 
 // ============================================================
@@ -411,7 +446,7 @@ window.startDriftHeartbeat = () => {
         if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
             t = ytPlayer.getCurrentTime() || 0;
             r = ytPlayer.getPlaybackRate ? (ytPlayer.getPlaybackRate() || 1) : 1;
-            playing = ytPlayer.getPlayerState && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING;
+            playing = !!(ytPlayer.getPlayerState && typeof YT !== 'undefined' && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING);
         } else if (htmlVideo) {
             t = htmlVideo.currentTime || 0;
             r = htmlVideo.playbackRate || 1;
@@ -431,18 +466,40 @@ window.stopDriftHeartbeat = () => {
 
 window.handleDriftCheck = (d) => {
     if (!d || isHost || isIgnoring()) return;
+
+    // Compatible with both `positionSeconds` (v12 hub) and `timeSeconds` (v2 hub)
+    const rawPos = Number.isFinite(d.positionSeconds) ? d.positionSeconds : Number(d.timeSeconds);
+    if (!Number.isFinite(rawPos)) return;
+
+    const rate = Number.isFinite(d.playbackRate) && d.playbackRate > 0 ? d.playbackRate : 1;
+    let targetPos = rawPos;
+    if (d.isPlaying !== false && Number.isFinite(d.sentAtUtcMs)) {
+        const transitSec = Math.max(0, Math.min(2.5, (Date.now() - d.sentAtUtcMs) / 1000));
+        targetPos += transitSec * rate;
+    }
+
     if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
         const cur = ytPlayer.getCurrentTime() || 0;
-        if (Math.abs(cur - d.positionSeconds) > 2.3) {
+        if (Math.abs(cur - targetPos) > 2.3) {
             suppressEvents(900);
-            ytPlayer.seekTo(d.positionSeconds, true);
-            lastYtTime = d.positionSeconds;
+            ytPlayer.seekTo(targetPos, true);
+            lastYtTime = targetPos;
             lastYtStamp = Date.now();
         }
+        if (typeof ytPlayer.setPlaybackRate === 'function' && typeof ytPlayer.getPlaybackRate === 'function') {
+            if (Math.abs((ytPlayer.getPlaybackRate() || 1) - rate) > 0.05) {
+                suppressEvents(500);
+                ytPlayer.setPlaybackRate(rate);
+            }
+        }
     } else if (htmlVideo) {
-        if (Math.abs(htmlVideo.currentTime - d.positionSeconds) > 2.2) {
+        if (Math.abs(htmlVideo.currentTime - targetPos) > 2.2) {
             suppressEvents(900);
-            htmlVideo.currentTime = d.positionSeconds;
+            htmlVideo.currentTime = targetPos;
+        }
+        if (Math.abs((htmlVideo.playbackRate || 1) - rate) > 0.05) {
+            suppressEvents(500);
+            htmlVideo.playbackRate = rate;
         }
     }
 };
@@ -453,36 +510,38 @@ window.handleDriftCheck = (d) => {
 window.openPollModal = () => {
     const bg = document.getElementById('poll-bg');
     if (bg) bg.classList.add('open');
+    setTimeout(() => document.getElementById('poll-q')?.focus(), 50);
 };
+
 window.closePollModal = () => {
     const bg = document.getElementById('poll-bg');
     if (bg) bg.classList.remove('open');
 };
 
 window.fillPollPreset = (q, opts) => {
-    document.getElementById('poll-q').value = q;
-    document.getElementById('poll-o1').value = opts[0] || '';
-    document.getElementById('poll-o2').value = opts[1] || '';
-    document.getElementById('poll-o3').value = opts[2] || '';
+    const pq = document.getElementById('poll-q'); if (pq) pq.value = q || '';
+    const o1 = document.getElementById('poll-o1'); if (o1) o1.value = opts[0] || '';
+    const o2 = document.getElementById('poll-o2'); if (o2) o2.value = opts[1] || '';
+    const o3 = document.getElementById('poll-o3'); if (o3) o3.value = opts[2] || '';
 };
 
 window.submitNewPoll = () => {
     if (!conn || !currentRoom) return;
-    const q = document.getElementById('poll-q').value.trim();
+    const q = (document.getElementById('poll-q')?.value || '').trim();
     const opts = [
-        document.getElementById('poll-o1').value.trim(),
-        document.getElementById('poll-o2').value.trim(),
-        document.getElementById('poll-o3').value.trim()
+        (document.getElementById('poll-o1')?.value || '').trim(),
+        (document.getElementById('poll-o2')?.value || '').trim(),
+        (document.getElementById('poll-o3')?.value || '').trim()
     ].filter(Boolean);
     if (q.length < 2 || opts.length < 2) {
         return showToast('Введіть питання та мінімум 2 варіанти', 'warning');
     }
     conn.invoke('CreatePoll', currentRoom.code, q, opts).catch(() => {});
     window.closePollModal();
-    document.getElementById('poll-q').value = '';
-    document.getElementById('poll-o1').value = '';
-    document.getElementById('poll-o2').value = '';
-    document.getElementById('poll-o3').value = '';
+    ['poll-q', 'poll-o1', 'poll-o2', 'poll-o3'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
 };
 
 window.voteActivePoll = (idx) => {
@@ -504,59 +563,72 @@ window.renderRoomPoll = (poll) => {
         box.innerHTML = '';
         return;
     }
-    const myId = parseInt(uid) || 0;
-    const total = poll.totalVotes || 0;
+    const myId = parseInt(uid, 10) || 0;
+    const total = Math.max(0, Number(poll.totalVotes) || 0);
     const canClose = isHost || poll.authorUserId === myId;
     box.style.display = 'block';
     box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
             <strong style="font-size:12.5px;color:#f4f4f5;">📊 ${escapeHtml(poll.question)}</strong>
-            ${canClose ? `<button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;" onclick="closeActivePoll()" title="Закрити опитування">×</button>` : ''}
+            ${canClose ? `<button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;flex-shrink:0;" onclick="closeActivePoll()" title="Закрити опитування">×</button>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;">
             ${(poll.options || []).map(o => {
-                const pct = total > 0 ? Math.round((o.votes / total) * 100) : 0;
-                const voted = (o.voters || []).includes(myId);
+                const votes = Math.max(0, Number(o.votes) || 0);
+                const pct = total > 0 ? Math.min(100, Math.round((votes / total) * 100)) : 0;
+                const voted = Array.isArray(o.voters) && o.voters.includes(myId);
                 return `
                     <button type="button" class="poll-opt-btn ${voted ? 'voted' : ''}" onclick="voteActivePoll(${o.index})">
                         <span class="poll-opt-fill" style="width:${pct}%;"></span>
                         <span style="position:relative;z-index:1;">${voted ? '✓ ' : ''}${escapeHtml(o.text)}</span>
-                        <span style="position:relative;z-index:1;font-weight:700;font-size:11px;">${o.votes} (${pct}%)</span>
+                        <span style="position:relative;z-index:1;font-weight:700;font-size:11px;flex-shrink:0;">${votes} (${pct}%)</span>
                     </button>`;
             }).join('')}
         </div>`;
 };
 
 // ============================================================
-// KEYBOARD SHORTCUTS IN WATCH ROOM
+// KEYBOARD SHORTCUTS IN WATCH ROOM (Layout-Independent via e.code)
 // ============================================================
+function hasOpenOverlayModal() {
+    return !!document.querySelector('.modal-bg.open, #cmdk-bg.open, #mob-sheet-bg.open');
+}
+
 document.addEventListener('keydown', (e) => {
     if (!currentRoom) return;
+    if (hasOpenOverlayModal()) return;
+
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-    const key = e.key.toLowerCase();
-    if (key === 'c') {
+    const code = e.code || '';
+    const key = (e.key || '').toLowerCase();
+
+    if (code === 'KeyC' || key === 'c') {
         e.preventDefault();
         window.toggleCursorsVisibility();
-    } else if (key === 'p') {
+    } else if (code === 'KeyP' || key === 'p') {
         e.preventDefault();
         window.togglePointerMode();
-    } else if (key === 'x' && (isPointerOverlayInteractive() || laserStrokes.length > 0)) {
+    } else if ((code === 'KeyX' || key === 'x') && (isPointerOverlayInteractive() || laserStrokes.length > 0)) {
         e.preventDefault();
         window.clearRoomDrawings();
-    } else if (key === 'f') {
+    } else if (code === 'KeyF' || key === 'f') {
         e.preventDefault();
         if (typeof toggleTheaterMode === 'function') toggleTheaterMode();
-    } else if (key === 'm' && inVoice) {
+    } else if ((code === 'KeyM' || key === 'm') && inVoice) {
         e.preventDefault();
-        if (typeof toggleVoiceMute === 'function') toggleVoiceMute();
-    } else if ((e.code === 'Space' || key === 'k') && canControlPlayer()) {
+        if (typeof toggleVoiceMute === 'function') {
+            Promise.resolve(toggleVoiceMute()).then(() => {
+                if (typeof window.syncPipMicButton === 'function') window.syncPipMicButton();
+            });
+        }
+    } else if ((code === 'Space' || code === 'KeyK' || key === 'k') && canControlPlayer()) {
         e.preventDefault();
         if (ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
             const st = ytPlayer.getPlayerState();
-            if (st === YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
+            if (typeof YT !== 'undefined' && st === YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
             else ytPlayer.playVideo();
         } else if (htmlVideo) {
             if (htmlVideo.paused) htmlVideo.play().catch(() => {});

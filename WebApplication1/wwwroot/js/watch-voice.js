@@ -1,6 +1,17 @@
 // @ts-nocheck
 // Terasa Watch Together — Real-Time WebRTC Voice Chat Module
 
+let voiceJoining = false;
+let voiceReconnectTimer = null;
+let localAnalyserSrc = null;
+const peerVolumePrefs = {};
+const pendingIceByPeer = {}; // Buffers early ICE candidates arriving before offer
+
+function safeCssEscape(val) {
+    const s = String(val || '');
+    if (window.CSS && typeof window.CSS.escape === 'function') return window.CSS.escape(s);
+    return s.replace(/([^\w-])/g, '\\$1');
+}
 
 function showVoiceBanner(kind, title, detail, actionsHtml = '') {
     const box = document.getElementById('voice-err-banner');
@@ -10,7 +21,7 @@ function showVoiceBanner(kind, title, detail, actionsHtml = '') {
     box.innerHTML = `
         <div style="flex:1;min-width:200px;">
             <strong style="display:block;font-size:12.5px;margin-bottom:2px;">${escapeHtml(title)}</strong>
-            <span style="font-size:12px;opacity:0.9;">${escapeHtml(detail)}</span>
+            <span style="font-size:12px;opacity:0.92;">${escapeHtml(detail)}</span>
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             ${actionsHtml}
@@ -23,111 +34,191 @@ function clearVoiceBanner() {
     if (box) { box.style.display = 'none'; box.innerHTML = ''; }
 }
 
+function hasAnyUnhealthyPeer() {
+    return Object.values(voicePeers).some(p => {
+        const st = p?.pc?.iceConnectionState;
+        return st === 'disconnected' || st === 'failed';
+    });
+}
+
+function unlockVoicePlayback() {
+    ensureVoiceAudioCtx();
+    Object.values(voicePeers).forEach(p => {
+        applyPeerVolumeOutput(p);
+        if (p.audioEl) p.audioEl.play().catch(() => {});
+    });
+    clearVoiceBanner();
+    showToast('Звук голосового чату активовано', 'success');
+}
+
 function updateVoiceButtons() {
     const bar = document.getElementById('voice-bar');
     const jBtn = document.getElementById('btn-voice-join');
     const lBtn = document.getElementById('btn-voice-listen');
     const mBtn = document.getElementById('btn-voice-mute');
     const dBtn = document.getElementById('btn-voice-deafen');
-
-    bar.classList.toggle('active', inVoice);
     const rBtn = document.getElementById('btn-voice-reconn');
+    const dkBtn = document.getElementById('btn-voice-duck');
     const pPill = document.getElementById('voice-ping-pill');
+
+    if (bar) bar.classList.toggle('active', inVoice);
     const lang = getTerasaSettings().watchLang === 'en' ? 'en' : 'uk';
+    const dict = (typeof WT_I18N !== 'undefined' && WT_I18N[lang]) ? WT_I18N[lang] : {
+        voice_join: '🎙 Увійти в голос',
+        voice_listen: '🎧 Тільки слухати',
+        voice_leave: 'Вийти з голосу'
+    };
+
+    if (jBtn) jBtn.disabled = voiceJoining;
+    if (lBtn) lBtn.disabled = voiceJoining;
+
     if (inVoice) {
-        jBtn.textContent = WT_I18N[lang].voice_leave;
-        jBtn.className = 'd-btn-accent';
+        if (jBtn) {
+            jBtn.textContent = dict.voice_leave;
+            jBtn.className = 'd-btn-accent';
+        }
         if (lBtn) lBtn.style.display = 'none';
-        mBtn.style.display = localStream ? 'inline-block' : 'none';
-        dBtn.style.display = 'inline-block';
+        if (mBtn) {
+            mBtn.style.display = localStream ? 'inline-block' : 'none';
+            mBtn.textContent = voiceMuted ? '🔇 Мікрофон вимк.' : '🎙 Мікрофон увімк.';
+            mBtn.style.borderColor = voiceMuted ? '#ef4444' : '#22c55e';
+            mBtn.setAttribute('aria-pressed', String(voiceMuted));
+        }
+        if (dBtn) {
+            dBtn.style.display = 'inline-block';
+            dBtn.textContent = voiceDeafened ? '🔕 Звук вимк.' : '🔊 Звук увімк.';
+            dBtn.style.borderColor = voiceDeafened ? '#ef4444' : '#353540';
+            dBtn.setAttribute('aria-pressed', String(voiceDeafened));
+        }
         if (rBtn) rBtn.style.display = 'inline-block';
-        const dkBtn = document.getElementById('btn-voice-duck');
         if (dkBtn) {
             dkBtn.style.display = 'inline-block';
             dkBtn.textContent = autoDuckEnabled ? '🔉 Авто-приглуш.: Увімк.' : '🔊 Авто-приглуш.: Вимк.';
             dkBtn.style.borderColor = autoDuckEnabled ? '#22c55e' : '#353540';
+            dkBtn.setAttribute('aria-pressed', String(autoDuckEnabled));
         }
         if (pPill) pPill.style.display = 'inline-block';
-        mBtn.textContent = voiceMuted ? '🔇 Мікрофон вимк.' : '🎙 Мікрофон увімк.';
-        mBtn.style.borderColor = voiceMuted ? '#ef4444' : '#22c55e';
-        dBtn.textContent = voiceDeafened ? '🔕 Звук вимк.' : '🔊 Звук увімк.';
-        dBtn.style.borderColor = voiceDeafened ? '#ef4444' : '#353540';
     } else {
-        jBtn.textContent = WT_I18N[lang].voice_join;
-        jBtn.className = 'd-btn-green';
-        if (lBtn) { lBtn.style.display = 'inline-block'; lBtn.textContent = WT_I18N[lang].voice_listen; }
-        mBtn.style.display = 'none';
-        dBtn.style.display = 'none';
+        if (jBtn) {
+            jBtn.textContent = voiceJoining ? '⏳ Підключення...' : dict.voice_join;
+            jBtn.className = 'd-btn-green';
+        }
+        if (lBtn) {
+            lBtn.style.display = 'inline-block';
+            lBtn.textContent = dict.voice_listen;
+        }
+        if (mBtn) mBtn.style.display = 'none';
+        if (dBtn) dBtn.style.display = 'none';
         if (rBtn) rBtn.style.display = 'none';
-        const dkBtn = document.getElementById('btn-voice-duck');
         if (dkBtn) dkBtn.style.display = 'none';
         if (pPill) pPill.style.display = 'none';
     }
 }
 
-async function toggleVoiceChat(listenOnly = false) {
+async function toggleVoiceChat(listenOnly = false, forceMuted = null) {
+    if (voiceJoining) return;
     if (inVoice) {
         await leaveVoiceChat(true);
         return;
     }
     if (!conn || !currentRoom) return;
-    ensureVoiceAudioCtx();
 
-    clearVoiceBanner();
-    if (!listenOnly) {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            showVoiceBanner(
-                'error',
-                '🎙 Мікрофон недоступний у цьому браузері',
-                'Голосовий вхід потребує захищеного HTTPS-з’єднання. Перегляд відео працює без обмежень.',
-                '<button type="button" class="d-btn-green" style="padding:4px 10px;font-size:11.5px;" onclick="toggleVoiceChat(true)">🎧 Увійти як слухач</button>'
-            );
-            return;
-        }
-        const uSet = getTerasaSettings();
-        const audioConstraints = {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1,
-            sampleRate: 48000,
-            latency: 0
-        };
-        if (uSet.preferredMicId) audioConstraints.deviceId = { ideal: uSet.preferredMicId };
-        try {
-            localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
-        } catch (err1) {
-            if (err1?.name === 'OverconstrainedError' || err1?.name === 'ConstraintNotSatisfiedError') {
-                try {
-                    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-                } catch (err2) {
-                    return handleMicError(err2);
-                }
-            } else {
-                return handleMicError(err1);
-            }
-        }
-    } else {
-        localStream = null;
-    }
-
-    const startMuted = listenOnly || !!getTerasaSettings().joinVoiceMuted;
-    inVoice = true;
-    voiceMuted = startMuted;
-    voiceDeafened = false;
-    if (localStream) {
-        localStream.getAudioTracks().forEach(t => t.enabled = !startMuted);
-    }
-    setupLocalVoiceMeter(localStream);
-    startVoiceStatsMonitor();
+    voiceJoining = true;
     updateVoiceButtons();
-    await conn.invoke('JoinVoice', currentRoom.code).catch(() => {});
-    if (startMuted && !listenOnly) await conn.invoke('SetVoiceMute', currentRoom.code, true).catch(() => {});
-    if (listenOnly) {
-        await conn.invoke('SetVoiceMute', currentRoom.code, true).catch(() => {});
-        showToast('Ви увійшли в голос як слухач', 'success');
-    } else {
-        showToast('Ви підключилися до голосового чату', 'success');
+    ensureVoiceAudioCtx();
+    clearVoiceBanner();
+
+    let acquiredStream = null;
+    try {
+        if (!listenOnly) {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showVoiceBanner(
+                    'error',
+                    '🎙 Мікрофон недоступний у цьому браузері',
+                    'Голосовий вхід потребує захищеного HTTPS-з’єднання. Перегляд відео працює без обмежень.',
+                    '<button type="button" class="d-btn-green" style="padding:4px 10px;font-size:11.5px;" onclick="toggleVoiceChat(true)">🎧 Увійти як слухач</button>'
+                );
+                return;
+            }
+            const uSet = getTerasaSettings();
+            const audioConstraints = {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                channelCount: 1,
+                sampleRate: 48000,
+                latency: 0
+            };
+            if (uSet.preferredMicId) audioConstraints.deviceId = { ideal: uSet.preferredMicId };
+            try {
+                acquiredStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+            } catch (err1) {
+                if (err1?.name === 'OverconstrainedError' || err1?.name === 'ConstraintNotSatisfiedError') {
+                    try {
+                        acquiredStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                    } catch (err2) {
+                        handleMicError(err2);
+                        return;
+                    }
+                } else {
+                    handleMicError(err1);
+                    return;
+                }
+            }
+
+            // Room may have been closed while user was answering the browser permission prompt
+            if (!conn || !currentRoom) {
+                acquiredStream.getTracks().forEach(t => t.stop());
+                return;
+            }
+
+            // Detect hot-unplug of USB headset / microphone
+            acquiredStream.getAudioTracks().forEach(track => {
+                track.onended = () => {
+                    if (!inVoice || localStream !== acquiredStream) return;
+                    voiceMuted = true;
+                    updateVoiceButtons();
+                    if (conn && currentRoom) {
+                        conn.invoke('SetVoiceMute', currentRoom.code, true).catch(() => {});
+                    }
+                    showVoiceBanner(
+                        'warn',
+                        '🎙 Мікрофон відключено від пристрою',
+                        'Аудіопристрій перервав роботу (можливо, від’єдналася гарнітура). Перепідключіть голос або перейдіть у режим слухача.',
+                        '<button type="button" class="d-btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="reconnectVoice()">↻ Перепідключити</button>' +
+                        '<button type="button" class="d-btn-green" style="padding:4px 10px;font-size:11.5px;" onclick="leaveVoiceChat(true).then(() => toggleVoiceChat(true))">🎧 Тільки слухати</button>'
+                    );
+                };
+            });
+        }
+
+        localStream = acquiredStream;
+        const startMuted = listenOnly || (forceMuted !== null ? !!forceMuted : !!getTerasaSettings().joinVoiceMuted);
+        inVoice = true;
+        voiceMuted = startMuted;
+        voiceDeafened = false;
+
+        if (localStream) {
+            localStream.getAudioTracks().forEach(t => t.enabled = !startMuted);
+        }
+
+        setupLocalVoiceMeter(localStream);
+        startVoiceStatsMonitor();
+        voiceJoining = false;
+        updateVoiceButtons();
+
+        await conn.invoke('JoinVoice', currentRoom.code).catch(() => {});
+        if (startMuted) {
+            await conn.invoke('SetVoiceMute', currentRoom.code, true).catch(() => {});
+        }
+        if (listenOnly) {
+            showToast('Ви увійшли в голос як слухач', 'success');
+        } else {
+            showToast(startMuted ? 'Голос підключено (мікрофон на паузі)' : 'Ви підключилися до голосового чату', 'success');
+        }
+    } finally {
+        voiceJoining = false;
+        updateVoiceButtons();
     }
 }
 
@@ -168,6 +259,7 @@ function handleMicError(err) {
 }
 
 async function leaveVoiceChat(notifyServer = true) {
+    if (voiceReconnectTimer) { clearTimeout(voiceReconnectTimer); voiceReconnectTimer = null; }
     const wasInVoice = inVoice;
     inVoice = false;
     voiceMuted = false;
@@ -176,14 +268,21 @@ async function leaveVoiceChat(notifyServer = true) {
 
     if (voiceMeterTimer) { clearInterval(voiceMeterTimer); voiceMeterTimer = null; }
     if (voiceStatsTimer) { clearInterval(voiceStatsTimer); voiceStatsTimer = null; }
-    restoreDuckingImmediate();
+    if (typeof restoreDuckingImmediate === 'function') restoreDuckingImmediate();
+
+    if (localAnalyserSrc) { try { localAnalyserSrc.disconnect(); } catch { } localAnalyserSrc = null; }
     localAnalyser = null;
-    if (voiceAudioCtx) { try { voiceAudioCtx.close(); } catch { } voiceAudioCtx = null; }
 
     Object.keys(voicePeers).forEach(closeVoicePeer);
+    Object.keys(pendingIceByPeer).forEach(k => delete pendingIceByPeer[k]);
+
     if (localStream) {
-        localStream.getTracks().forEach(t => t.stop());
+        localStream.getTracks().forEach(t => { t.onended = null; t.stop(); });
         localStream = null;
+    }
+    if (voiceAudioCtx) {
+        try { voiceAudioCtx.close(); } catch { }
+        voiceAudioCtx = null;
     }
 
     clearVoiceBanner();
@@ -191,7 +290,7 @@ async function leaveVoiceChat(notifyServer = true) {
     if (notifyServer && wasInVoice && conn && currentRoom) {
         await conn.invoke('LeaveVoice', currentRoom.code).catch(() => {});
     }
-    renderVoiceChips();
+    if (typeof renderVoiceChips === 'function') renderVoiceChips();
 }
 
 async function toggleVoiceMute() {
@@ -203,8 +302,6 @@ async function toggleVoiceMute() {
         await conn.invoke('SetVoiceMute', currentRoom.code, voiceMuted).catch(() => {});
     }
 }
-
-const peerVolumePrefs = {};
 
 function getPeerVolume(peerId) {
     if (peerId in peerVolumePrefs) return peerVolumePrefs[peerId];
@@ -266,17 +363,27 @@ function ensureVoiceAudioCtx() {
 function createStreamAnalyser(stream) {
     try {
         const ctx = ensureVoiceAudioCtx();
-        if (!ctx) return null;
+        if (!ctx) return { src: null, analyser: null };
         const src = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
         src.connect(analyser);
-        return analyser;
-    } catch { return null; }
+        return { src, analyser };
+    } catch {
+        return { src: null, analyser: null };
+    }
 }
 
 function setupLocalVoiceMeter(stream) {
-    localAnalyser = stream ? createStreamAnalyser(stream) : null;
+    if (localAnalyserSrc) { try { localAnalyserSrc.disconnect(); } catch { } localAnalyserSrc = null; }
+    if (stream) {
+        const res = createStreamAnalyser(stream);
+        localAnalyserSrc = res.src;
+        localAnalyser = res.analyser;
+    } else {
+        localAnalyser = null;
+    }
+
     const buf = new Uint8Array(128);
     if (voiceMeterTimer) clearInterval(voiceMeterTimer);
     voiceMeterTimer = setInterval(() => {
@@ -288,10 +395,13 @@ function setupLocalVoiceMeter(stream) {
             for (let i = 0; i < 40; i++) sum += buf[i];
             return (sum / 40) > 16;
         };
+
         const localNow = !voiceMuted && checkLevel(localAnalyser);
         window._localSpeaking = localNow;
-        const myEl = document.querySelector(`.voice-chip[data-vconn="${conn?.connectionId}"]`);
-        if (myEl) myEl.classList.toggle('speaking', localNow);
+        if (conn?.connectionId) {
+            const myEl = document.querySelector(`.voice-chip[data-vconn="${safeCssEscape(conn.connectionId)}"]`);
+            if (myEl) myEl.classList.toggle('speaking', localNow);
+        }
 
         let anySpeaking = localNow;
         for (const [pid, peer] of Object.entries(voicePeers)) {
@@ -299,11 +409,11 @@ function setupLocalVoiceMeter(stream) {
             if (sp) anySpeaking = true;
             if (peer.speaking !== sp) {
                 peer.speaking = sp;
-                const el = document.querySelector(`.voice-chip[data-vconn="${pid}"]`);
+                const el = document.querySelector(`.voice-chip[data-vconn="${safeCssEscape(pid)}"]`);
                 if (el) el.classList.toggle('speaking', sp);
             }
         }
-        updateAutoDucking(anySpeaking);
+        if (typeof updateAutoDucking === 'function') updateAutoDucking(anySpeaking);
     }, 140);
 }
 
@@ -312,7 +422,22 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
     if (voicePeers[peerConnId]) return voicePeers[peerConnId];
 
     const pc = new RTCPeerConnection(VOICE_ICE_CONFIG);
-    const peerState = { pc, audioEl: null, volume: 1, iceQueue: [], analyser: null, speaking: false };
+    const earlyIce = pendingIceByPeer[peerConnId] || [];
+    delete pendingIceByPeer[peerConnId];
+
+    const peerState = {
+        pc,
+        isInitiator: !!isInitiator,
+        audioEl: null,
+        audioSrc: null,
+        gainNode: null,
+        analyser: null,
+        volume: getPeerVolume(peerConnId),
+        iceQueue: earlyIce,
+        speaking: false,
+        disconnectTimer: null,
+        iceRestarted: false
+    };
     voicePeers[peerConnId] = peerState;
 
     if (localStream) {
@@ -322,13 +447,13 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
     }
 
     pc.onicecandidate = (ev) => {
-        if (ev.candidate && conn && currentRoom) {
+        if (ev.candidate && conn && currentRoom && inVoice) {
             conn.invoke('SendVoiceSignal', currentRoom.code, peerConnId, 'ice', JSON.stringify(ev.candidate)).catch(() => {});
         }
     };
 
     pc.ontrack = (ev) => {
-        // Force zero jitter-buffer accumulation for real-time voice
+        // Force minimal jitter-buffer delay for real-time voice
         try {
             if (ev.receiver) {
                 if ('playoutDelayHint' in ev.receiver) ev.receiver.playoutDelayHint = 0;
@@ -342,32 +467,49 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
             audio = document.createElement('audio');
             audio.autoplay = true;
             audio.playsInline = true;
-            audio.volume = peerState.volume;
+            audio.volume = Math.min(1, peerState.volume);
             audio.muted = voiceDeafened;
-            document.getElementById('voice-audio-sink').appendChild(audio);
+            const sink = document.getElementById('voice-audio-sink');
+            if (sink) sink.appendChild(audio);
             peerState.audioEl = audio;
         }
         if (audio.srcObject !== remoteStream) {
             audio.srcObject = remoteStream;
         }
         peerState.volume = getPeerVolume(peerConnId);
-        // Route remote stream through Web Audio GainNode to support 0%–200% volume boost
+
+        // Single shared MediaStreamAudioSourceNode -> both GainNode (0-200% boost) and AnalyserNode (speaking indicator)
         try {
             const ctx = ensureVoiceAudioCtx();
-            if (ctx && !peerState.gainNode) {
+            if (ctx && !peerState.audioSrc) {
                 const src = ctx.createMediaStreamSource(remoteStream);
                 const gain = ctx.createGain();
                 gain.gain.value = voiceDeafened ? 0 : peerState.volume;
                 src.connect(gain);
                 gain.connect(ctx.destination);
+
+                const analyser = ctx.createAnalyser();
+                analyser.fftSize = 256;
+                src.connect(analyser);
+
                 peerState.audioSrc = src;
                 peerState.gainNode = gain;
+                peerState.analyser = analyser;
             }
         } catch { }
+
         applyPeerVolumeOutput(peerState);
-        audio.play().catch(() => {});
-        peerState.analyser = createStreamAnalyser(remoteStream);
-        renderParticipants(roomParticipants);
+        audio.play().catch((err) => {
+            if (err?.name === 'NotAllowedError') {
+                showVoiceBanner(
+                    'warn',
+                    '🔇 Браузер призупинив автовідтворення голосу',
+                    'Натисніть кнопку праворуч, щоб увімкнути звук співрозмовників.',
+                    '<button type="button" class="d-btn-green" style="padding:4px 10px;font-size:11.5px;" onclick="unlockVoicePlayback()">🔊 Увімкнути звук голосу</button>'
+                );
+            }
+        });
+        if (typeof renderParticipants === 'function') renderParticipants(roomParticipants);
     };
 
     const getPeerName = () => {
@@ -376,10 +518,12 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
     };
 
     pc.oniceconnectionstatechange = () => {
+        if (!inVoice || voicePeers[peerConnId]?.pc !== pc) return;
         const st = pc.iceConnectionState;
         if (st === 'connected' || st === 'completed') {
+            peerState.iceRestarted = false;
             if (peerState.disconnectTimer) { clearTimeout(peerState.disconnectTimer); peerState.disconnectTimer = null; }
-            clearVoiceBanner();
+            if (!hasAnyUnhealthyPeer()) clearVoiceBanner();
         } else if (st === 'disconnected') {
             if (peerState.disconnectTimer) clearTimeout(peerState.disconnectTimer);
             showVoiceBanner(
@@ -388,7 +532,19 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
                 'Намагаємося відновити WebRTC-з’єднання автоматично...',
                 '<button type="button" class="d-btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="reconnectVoice()">↻ Перепідключити</button>'
             );
-            peerState.disconnectTimer = setTimeout(() => {
+            peerState.disconnectTimer = setTimeout(async () => {
+                if (!inVoice || voicePeers[peerConnId]?.pc !== pc) return;
+                if (pc.iceConnectionState === 'disconnected' && !peerState.iceRestarted && peerState.isInitiator && typeof pc.restartIce === 'function') {
+                    try {
+                        peerState.iceRestarted = true;
+                        pc.restartIce();
+                        const offer = await pc.createOffer({ iceRestart: true });
+                        offer.sdp = tuneOpusLowLatency(offer.sdp);
+                        await pc.setLocalDescription(offer);
+                        await conn.invoke('SendVoiceSignal', currentRoom.code, peerConnId, 'offer', JSON.stringify(offer)).catch(() => {});
+                        return;
+                    } catch { }
+                }
                 if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
                     showVoiceBanner(
                         'error',
@@ -397,7 +553,7 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
                         '<button type="button" class="d-btn-accent" style="padding:4px 10px;font-size:11.5px;" onclick="reconnectVoice()">↻ Перепідключити голос</button>'
                     );
                 }
-            }, 5000);
+            }, 4500);
         } else if (st === 'failed') {
             showVoiceBanner(
                 'error',
@@ -410,6 +566,7 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
     };
 
     pc.onconnectionstatechange = () => {
+        if (voicePeers[peerConnId]?.pc !== pc) return;
         if (pc.connectionState === 'failed') {
             showVoiceBanner(
                 'error',
@@ -424,22 +581,36 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
     };
 
     if (isInitiator) {
-        const offer = await pc.createOffer();
-        offer.sdp = tuneOpusLowLatency(offer.sdp);
-        await pc.setLocalDescription(offer);
-        await conn.invoke('SendVoiceSignal', currentRoom.code, peerConnId, 'offer', JSON.stringify(offer)).catch(() => {});
+        try {
+            const offer = await pc.createOffer();
+            offer.sdp = tuneOpusLowLatency(offer.sdp);
+            await pc.setLocalDescription(offer);
+            await conn.invoke('SendVoiceSignal', currentRoom.code, peerConnId, 'offer', JSON.stringify(offer)).catch(() => {});
+        } catch {
+            closeVoicePeer(peerConnId);
+            return null;
+        }
     }
 
     return peerState;
 }
 
 async function handleVoiceSignal(sig) {
-    if (!inVoice || !sig?.fromConnectionId) return;
+    if (!inVoice || !sig?.fromConnectionId || !sig?.payload) return;
     const fromId = sig.fromConnectionId;
+
     try {
         if (sig.signalType === 'offer') {
             const peer = await createVoicePeerConnection(fromId, false);
             if (!peer) return;
+
+            // Handle simultaneous-offer WebRTC glare using deterministic polite-peer tie-breaker
+            if (peer.pc.signalingState !== 'stable') {
+                const isPolite = String(conn?.connectionId || '') < String(fromId);
+                if (!isPolite) return;
+                try { await peer.pc.setLocalDescription({ type: 'rollback' }); } catch { }
+            }
+
             await peer.pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(sig.payload)));
             const answer = await peer.pc.createAnswer();
             answer.sdp = tuneOpusLowLatency(answer.sdp);
@@ -448,13 +619,17 @@ async function handleVoiceSignal(sig) {
             await flushIceQueue(peer);
         } else if (sig.signalType === 'answer') {
             const peer = voicePeers[fromId];
-            if (!peer) return;
+            if (!peer || peer.pc.signalingState !== 'have-local-offer') return;
             await peer.pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(sig.payload)));
             await flushIceQueue(peer);
         } else if (sig.signalType === 'ice') {
-            const peer = voicePeers[fromId];
-            if (!peer) return;
             const cand = new RTCIceCandidate(JSON.parse(sig.payload));
+            const peer = voicePeers[fromId];
+            if (!peer) {
+                (pendingIceByPeer[fromId] ||= []).push(cand);
+                if (pendingIceByPeer[fromId].length > 40) pendingIceByPeer[fromId].shift();
+                return;
+            }
             if (peer.pc.remoteDescription && peer.pc.remoteDescription.type) {
                 await peer.pc.addIceCandidate(cand);
             } else {
@@ -465,18 +640,26 @@ async function handleVoiceSignal(sig) {
 }
 
 async function flushIceQueue(peer) {
+    if (!peer || !peer.pc) return;
     while (peer.iceQueue.length) {
         const c = peer.iceQueue.shift();
         try { await peer.pc.addIceCandidate(c); } catch { }
     }
 }
 
-
 async function reconnectVoice() {
+    if (voiceJoining) return;
     const wasListen = !localStream;
+    const wasMuted = voiceMuted;
     showToast('Перепідключення голосового чату...', 'info');
     await leaveVoiceChat(true);
-    setTimeout(() => toggleVoiceChat(wasListen), 250);
+    if (!conn || !currentRoom) return;
+    voiceReconnectTimer = setTimeout(() => {
+        voiceReconnectTimer = null;
+        if (conn && currentRoom && !inVoice) {
+            toggleVoiceChat(wasListen, wasMuted);
+        }
+    }, 300);
 }
 
 function startVoiceStatsMonitor() {
@@ -490,16 +673,23 @@ function startVoiceStatsMonitor() {
             pill.textContent = 'P2P · очікування';
             return;
         }
-        let bestMs = null, relay = false;
+        let bestMs = null;
+        let relay = false;
         for (const p of peers) {
             try {
                 const stats = await p.pc.getStats();
                 stats.forEach(rep => {
-                    if (rep.type === 'candidate-pair' && rep.state === 'succeeded' && typeof rep.currentRoundTripTime === 'number') {
-                        const ms = Math.round(rep.currentRoundTripTime * 1000);
-                        if (bestMs === null || ms < bestMs) bestMs = ms;
+                    if (rep.type === 'candidate-pair' && rep.state === 'succeeded' && (rep.nominated || rep.selected || typeof rep.currentRoundTripTime === 'number')) {
+                        if (typeof rep.currentRoundTripTime === 'number') {
+                            const ms = Math.round(rep.currentRoundTripTime * 1000);
+                            if (bestMs === null || ms < bestMs) {
+                                bestMs = ms;
+                                const loc = rep.localCandidateId ? stats.get(rep.localCandidateId) : null;
+                                const rem = rep.remoteCandidateId ? stats.get(rep.remoteCandidateId) : null;
+                                relay = (loc?.candidateType === 'relay') || (rem?.candidateType === 'relay');
+                            }
+                        }
                     }
-                    if (rep.type === 'local-candidate' && rep.candidateType === 'relay') relay = true;
                 });
             } catch { }
         }
@@ -514,16 +704,26 @@ function startVoiceStatsMonitor() {
 }
 
 function closeVoicePeer(peerConnId) {
+    delete pendingIceByPeer[peerConnId];
     const peer = voicePeers[peerConnId];
     if (!peer) return;
     if (peer.disconnectTimer) { clearTimeout(peer.disconnectTimer); peer.disconnectTimer = null; }
     try { peer.pc.close(); } catch { }
     if (peer.audioSrc) { try { peer.audioSrc.disconnect(); } catch { } }
     if (peer.gainNode) { try { peer.gainNode.disconnect(); } catch { } }
+    if (peer.analyser) { try { peer.analyser.disconnect(); } catch { } }
     if (peer.audioEl) {
         peer.audioEl.srcObject = null;
         peer.audioEl.remove();
     }
     delete voicePeers[peerConnId];
-    renderVoiceChips();
+    if (typeof renderVoiceChips === 'function') renderVoiceChips();
 }
+
+// Release microphone immediately if tab is closed or navigated away
+window.addEventListener('pagehide', () => {
+    if (localStream) {
+        try { localStream.getTracks().forEach(t => { t.onended = null; t.stop(); }); } catch { }
+        localStream = null;
+    }
+});

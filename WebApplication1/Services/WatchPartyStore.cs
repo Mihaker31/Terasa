@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace WebApplication1.Services
 {
@@ -22,7 +24,7 @@ namespace WebApplication1.Services
         public bool IsSystem { get; set; }
         public bool IsHost { get; set; }
         public string Text { get; set; } = string.Empty;
-        public string Time { get; set; } = DateTime.Now.ToString("HH:mm");
+        public string Time { get; set; } = WatchTimeHelper.CurrentKyivHHmm();
     }
 
     public class WatchQueueItem
@@ -59,7 +61,7 @@ namespace WebApplication1.Services
         public string Caption { get; set; } = string.Empty;
         public string Emoji { get; set; } = "🎬";
         public string FrameDataUrl { get; set; } = string.Empty;
-        public string CreatedAt { get; set; } = DateTime.Now.ToString("HH:mm");
+        public string CreatedAt { get; set; } = WatchTimeHelper.CurrentKyivHHmm();
     }
 
     public class WatchRatingEntry
@@ -69,7 +71,6 @@ namespace WebApplication1.Services
         public string Badge { get; set; } = string.Empty;
         public int Score { get; set; }
     }
-
 
     public class WatchPollOption
     {
@@ -88,7 +89,8 @@ namespace WebApplication1.Services
 
         public object ToDto()
         {
-            int total = Options.Sum(o => o.Voters.Count);
+            var opts = Options ?? new List<WatchPollOption>();
+            int total = opts.Sum(o => o.Voters?.Count ?? 0);
             return new
             {
                 id = Id,
@@ -96,19 +98,45 @@ namespace WebApplication1.Services
                 author = Author,
                 authorUserId = AuthorUserId,
                 totalVotes = total,
-                options = Options.Select((o, idx) => new
+                options = opts.Select((o, idx) => new
                 {
                     index = idx,
                     text = o.Text,
-                    votes = o.Voters.Count,
-                    voters = o.Voters.ToList()
+                    votes = o.Voters?.Count ?? 0,
+                    voters = o.Voters != null ? o.Voters.ToList() : new List<int>()
                 }).ToList()
             };
         }
     }
 
+    internal static class WatchTimeHelper
+    {
+        private static readonly TimeZoneInfo? KyivTz = ResolveKyivTimeZone();
+
+        private static TimeZoneInfo? ResolveKyivTimeZone()
+        {
+            foreach (var id in new[] { "Europe/Kyiv", "Europe/Kiev", "FLE Standard Time" })
+            {
+                try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+                catch { }
+            }
+            return null;
+        }
+
+        public static string CurrentKyivHHmm()
+        {
+            var now = KyivTz != null
+                ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, KyivTz)
+                : DateTime.Now;
+            return now.ToString("HH:mm");
+        }
+    }
+
     public class WatchRoom
     {
+        private const int MaxChatHistory = 100;
+        private const double MaxExtrapolatedElapsedSeconds = 6 * 3600; // 6 hours cap against abandoned timers
+
         public object SyncLock { get; } = new();
         public string Code { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
@@ -141,32 +169,63 @@ namespace WebApplication1.Services
         public bool RouletteExactMatch { get; set; } = false;
         public List<WatchRouletteCandidate> RouletteCandidates { get; } = new();
 
-        // Shared Moments & Post-Watch Ratings
+        // Shared Moments, Polls & Post-Watch Ratings
         public List<WatchMoment> Moments { get; } = new();
         public WatchPoll? ActivePoll { get; set; }
         public Dictionary<int, WatchRatingEntry> Ratings { get; } = new();
 
-        public double GetEffectivePositionSeconds()
+        public bool VerifyPassword(string? candidate)
         {
-            if (!IsPlaying) return Math.Max(0, PositionSeconds);
-            double elapsed = (DateTime.UtcNow - StateUpdatedAtUtc).TotalSeconds;
-            return Math.Max(0, PositionSeconds + elapsed * PlaybackRate);
+            if (string.IsNullOrEmpty(Password)) return true;
+            string clean = (candidate ?? string.Empty).Trim();
+            byte[] expectedBytes = Encoding.UTF8.GetBytes(Password);
+            byte[] candidateBytes = Encoding.UTF8.GetBytes(clean);
+            return CryptographicOperations.FixedTimeEquals(expectedBytes, candidateBytes);
         }
 
-        public void AddChat(string sender, string text, bool isSystem = false, bool isHost = false, string senderBadge = "")
+        public double GetEffectivePositionSeconds()
         {
-            Chat.Add(new WatchChatMessage
+            double basePos = double.IsFinite(PositionSeconds) ? Math.Max(0, PositionSeconds) : 0;
+            if (!IsPlaying) return basePos;
+
+            double rate = double.IsFinite(PlaybackRate) ? Math.Clamp(PlaybackRate, 0.5, 2.0) : 1.0;
+            double elapsed = (DateTime.UtcNow - StateUpdatedAtUtc).TotalSeconds;
+            if (!double.IsFinite(elapsed) || elapsed <= 0) return basePos;
+
+            return basePos + Math.Min(elapsed, MaxExtrapolatedElapsedSeconds) * rate;
+        }
+
+        public WatchChatMessage AddChat(
+            string sender,
+            string text,
+            bool isSystem = false,
+            bool isHost = false,
+            string senderBadge = "")
+        {
+            var msg = new WatchChatMessage
             {
-                Sender = sender, SenderBadge = senderBadge, Text = text, IsSystem = isSystem, IsHost = isHost,
-                Time = DateTime.Now.ToString("HH:mm")
-            });
-            if (Chat.Count > 100) Chat.RemoveRange(0, Chat.Count - 100);
+                Sender = string.IsNullOrWhiteSpace(sender) ? "Система" : sender.Trim(),
+                SenderBadge = senderBadge ?? string.Empty,
+                Text = (text ?? string.Empty).Trim(),
+                IsSystem = isSystem,
+                IsHost = isHost,
+                Time = WatchTimeHelper.CurrentKyivHHmm()
+            };
+            Chat.Add(msg);
+            if (Chat.Count > MaxChatHistory)
+                Chat.RemoveRange(0, Chat.Count - MaxChatHistory);
+            return msg;
         }
 
         public List<object> QueueDto() =>
             Queue.Select(q => (object)new
             {
-                q.Id, q.SourceType, q.MediaItemId, q.Title, q.VideoUrl, q.AddedBy,
+                q.Id,
+                q.SourceType,
+                q.MediaItemId,
+                q.Title,
+                q.VideoUrl,
+                q.AddedBy,
                 votes = q.VoterUserIds.Count,
                 voters = q.VoterUserIds.ToList()
             }).ToList();
@@ -174,26 +233,50 @@ namespace WebApplication1.Services
         public List<object> ParticipantsDto() =>
             Participants.Select(p => (object)new
             {
-                p.ConnectionId, p.UserId, p.Username, p.Badge, p.IsHost, p.InVoice, p.IsMuted
+                p.ConnectionId,
+                p.UserId,
+                p.Username,
+                p.Badge,
+                p.IsHost,
+                p.InVoice,
+                p.IsMuted
             }).ToList();
 
         public object RouletteDto()
         {
-            int uniqueUsers = Math.Max(1, Participants.Select(p => p.UserId).Distinct().Count());
+            var activeUserIds = Participants.Select(p => p.UserId).Distinct().ToHashSet();
+            int uniqueUsers = Math.Max(1, activeUserIds.Count);
+
             return new
             {
                 phase = RoulettePhase,
                 winnerId = RouletteWinnerId,
                 exactMatch = RouletteExactMatch,
                 participantsCount = uniqueUsers,
-                candidates = RouletteCandidates.Select(c => new
+                candidates = RouletteCandidates.Select(c =>
                 {
-                    c.Id, c.SourceType, c.MediaItemId, c.Title, c.VideoUrl, c.AddedBy, c.AddedByUserId,
-                    likesCount = c.Likes.Count,
-                    dislikesCount = c.Dislikes.Count,
-                    likedBy = c.Likes.ToList(),
-                    dislikedBy = c.Dislikes.ToList(),
-                    matchPercent = Math.Min(100, (int)Math.Round(c.Likes.Count * 100.0 / uniqueUsers))
+                    int activeLikes = activeUserIds.Count > 0
+                        ? c.Likes.Count(id => activeUserIds.Contains(id))
+                        : c.Likes.Count;
+                    int activeDislikes = activeUserIds.Count > 0
+                        ? c.Dislikes.Count(id => activeUserIds.Contains(id))
+                        : c.Dislikes.Count;
+
+                    return new
+                    {
+                        c.Id,
+                        c.SourceType,
+                        c.MediaItemId,
+                        c.Title,
+                        c.VideoUrl,
+                        c.AddedBy,
+                        c.AddedByUserId,
+                        likesCount = activeLikes,
+                        dislikesCount = activeDislikes,
+                        likedBy = c.Likes.ToList(),
+                        dislikedBy = c.Dislikes.ToList(),
+                        matchPercent = Math.Min(100, (int)Math.Round(activeLikes * 100.0 / uniqueUsers))
+                    };
                 }).ToList()
             };
         }
@@ -201,7 +284,15 @@ namespace WebApplication1.Services
         public List<object> MomentsDto() =>
             Moments.Select(m => (object)new
             {
-                m.Id, m.UserId, m.Author, m.TimeSeconds, m.TimeLabel, m.Caption, m.Emoji, m.FrameDataUrl, m.CreatedAt
+                m.Id,
+                m.UserId,
+                m.Author,
+                m.TimeSeconds,
+                m.TimeLabel,
+                m.Caption,
+                m.Emoji,
+                m.FrameDataUrl,
+                m.CreatedAt
             }).ToList();
 
         public object RatingsDto()
@@ -212,7 +303,7 @@ namespace WebApplication1.Services
             {
                 average = avg,
                 count = list.Count,
-                entries = list.Select(r => new { r.UserId, r.Username, r.Score }).ToList()
+                entries = list.Select(r => new { r.UserId, r.Username, r.Badge, r.Score }).ToList()
             };
         }
 
@@ -244,44 +335,132 @@ namespace WebApplication1.Services
 
     public class WatchPartyStore
     {
+        private const int MaxTotalRooms = 500;
+        private const int MaxRoomsPerHost = 5;
+        private const int EmptyRoomTtlMinutes = 20;
+        private const int NeverJoinedRoomTtlMinutes = 5;
+        private const int IdleRoomHardTtlHours = 12;
+        private const int CleanupThrottleSeconds = 30;
+
+        private const int MaxRoomNameChars = 80;
+        private const int MaxHostNameChars = 28;
+        private const int MaxPasswordChars = 64;
+        private const int MaxVideoTitleChars = 180;
+        private const int MaxVideoUrlChars = 2048;
+
         private readonly ConcurrentDictionary<string, WatchRoom> _rooms = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, string> _connectionToRoom = new();
+        private long _lastCleanupTicks;
+
+        private static string ClampText(string? raw, int maxLen, string fallback = "")
+        {
+            string clean = (raw ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(clean)) return fallback;
+            return clean.Length > maxLen ? clean[..maxLen] : clean;
+        }
+
+        private static string NormalizeSourceType(string? raw, string videoUrl)
+        {
+            if (videoUrl.Contains("youtube.com", StringComparison.OrdinalIgnoreCase) ||
+                videoUrl.Contains("youtu.be", StringComparison.OrdinalIgnoreCase))
+            {
+                return "youtube";
+            }
+
+            string clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
+            return clean is "youtube" or "catalog" or "direct" or "hls" or "embed" ? clean : "direct";
+        }
 
         public WatchRoom CreateRoom(
-            int hostUserId, string hostName, string roomName, string password,
-            bool isPublic, bool allowEveryoneControl, string sourceType,
-            int? mediaItemId, string videoTitle, string videoUrl)
+            int hostUserId,
+            string hostName,
+            string roomName,
+            string password,
+            bool isPublic,
+            bool allowEveryoneControl,
+            string sourceType,
+            int? mediaItemId,
+            string videoTitle,
+            string videoUrl)
         {
-            CleanupStaleRooms();
-            string code = GenerateCode();
+            CleanupStaleRoomsIfDue(force: false);
+            EnforceRoomLimits(hostUserId);
+
+            string cleanHost = ClampText(hostName, MaxHostNameChars, "Гість");
+            string cleanRoomName = ClampText(roomName, MaxRoomNameChars, $"Кімната {cleanHost}");
+            string cleanPassword = ClampText(password, MaxPasswordChars);
+            string cleanUrl = ClampText(videoUrl, MaxVideoUrlChars);
+            string cleanTitle = ClampText(videoTitle, MaxVideoTitleChars, "Відео без назви");
+            string cleanSource = NormalizeSourceType(sourceType, cleanUrl);
+            var now = DateTime.UtcNow;
+
             var room = new WatchRoom
             {
-                Code = code,
-                Name = string.IsNullOrWhiteSpace(roomName) ? $"Кімната {hostName}" : roomName.Trim(),
+                Name = cleanRoomName,
                 HostUserId = hostUserId,
-                HostName = hostName,
-                Password = (password ?? string.Empty).Trim(),
+                HostName = cleanHost,
+                Password = cleanPassword,
                 IsPublic = isPublic,
                 AllowEveryoneControl = allowEveryoneControl,
-                SourceType = string.IsNullOrWhiteSpace(sourceType) ? "direct" : sourceType.Trim(),
+                SourceType = cleanSource,
                 MediaItemId = mediaItemId,
-                VideoTitle = string.IsNullOrWhiteSpace(videoTitle) ? "Відео без назви" : videoTitle.Trim(),
-                VideoUrl = (videoUrl ?? string.Empty).Trim(),
-                CreatedAtUtc = DateTime.UtcNow,
-                LastActivityUtc = DateTime.UtcNow
+                VideoTitle = cleanTitle,
+                VideoUrl = cleanUrl,
+                CreatedAtUtc = now,
+                LastActivityUtc = now,
+                StateUpdatedAtUtc = now
             };
-            room.AddChat("Система", $"Кімнату «{room.Name}» створено. Код: {code}", isSystem: true);
-            _rooms[code] = room;
+
+            // Atomically reserve a cryptographically random room code (no check-then-act race)
+            for (int attempt = 0; attempt < 32; attempt++)
+            {
+                string code = GenerateSecureCode(attempt < 24 ? 6 : 8);
+                room.Code = code;
+                if (_rooms.TryAdd(code, room))
+                {
+                    room.AddChat("Система", $"Кімнату «{room.Name}» створено. Код: {code}", isSystem: true);
+                    return room;
+                }
+            }
+
+            string fallbackCode = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+            room.Code = fallbackCode;
+            _rooms[fallbackCode] = room;
+            room.AddChat("Система", $"Кімнату «{room.Name}» створено. Код: {fallbackCode}", isSystem: true);
             return room;
         }
 
         public WatchRoom? GetRoom(string code) =>
-            string.IsNullOrWhiteSpace(code) ? null : (_rooms.TryGetValue(code.Trim(), out var r) ? r : null);
+            string.IsNullOrWhiteSpace(code)
+                ? null
+                : (_rooms.TryGetValue(code.Trim(), out var r) ? r : null);
 
+        public bool TryRemoveRoom(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return false;
+            string norm = code.Trim().ToUpperInvariant();
+            if (!_rooms.TryRemove(norm, out _)) return false;
+            PurgeConnectionsForRoom(norm);
+            return true;
+        }
+
+        public int GetActiveRoomsCount()
+        {
+            CleanupStaleRoomsIfDue(force: false);
+            int count = 0;
+            foreach (var r in _rooms.Values)
+            {
+                lock (r.SyncLock)
+                {
+                    if (r.Participants.Count > 0) count++;
+                }
+            }
+            return count;
+        }
 
         public object GetLivePresence()
         {
-            CleanupStaleRooms();
+            CleanupStaleRoomsIfDue(force: false);
             int activeRooms = 0;
             int publicRooms = 0;
             int totalViewers = 0;
@@ -329,59 +508,196 @@ namespace WebApplication1.Services
 
         public IEnumerable<object> ListPublicRooms()
         {
-            CleanupStaleRooms();
-            return _rooms.Values
-                .Where(r => r.IsPublic)
-                .OrderByDescending(r => r.Participants.Count)
-                .ThenByDescending(r => r.LastActivityUtc)
-                .Select(r =>
+            CleanupStaleRoomsIfDue(force: false);
+
+            // Snapshot under each room's SyncLock first so sorting never reads mutated collections
+            var snapshots = new List<(
+                int ParticipantsCount,
+                DateTime LastActivityUtc,
+                object Dto)>();
+
+            foreach (var r in _rooms.Values)
+            {
+                lock (r.SyncLock)
                 {
-                    lock (r.SyncLock)
+                    if (!r.IsPublic) continue;
+
+                    int pCount = r.Participants.Count;
+                    var dto = new
                     {
-                        return new
-                        {
-                            code = r.Code, name = r.Name, hostName = r.HostName,
-                            videoTitle = r.VideoTitle, sourceType = r.SourceType,
-                            hasPassword = !string.IsNullOrEmpty(r.Password),
-                            participantsCount = r.Participants.Count,
-                            voiceCount = r.Participants.Count(p => p.InVoice),
-                            queueCount = r.Queue.Count,
-                            isPlaying = r.IsPlaying, createdAt = r.CreatedAtUtc
-                        };
-                    }
-                }).ToList();
+                        code = r.Code,
+                        name = r.Name,
+                        hostName = r.HostName,
+                        videoTitle = r.VideoTitle,
+                        sourceType = r.SourceType,
+                        hasPassword = !string.IsNullOrEmpty(r.Password),
+                        participantsCount = pCount,
+                        voiceCount = r.Participants.Count(p => p.InVoice),
+                        queueCount = r.Queue.Count,
+                        isPlaying = r.IsPlaying,
+                        createdAt = r.CreatedAtUtc
+                    };
+                    snapshots.Add((pCount, r.LastActivityUtc, dto));
+                }
+            }
+
+            return snapshots
+                .OrderByDescending(s => s.ParticipantsCount)
+                .ThenByDescending(s => s.LastActivityUtc)
+                .Select(s => s.Dto)
+                .ToList();
         }
 
-        public void MapConnection(string connectionId, string roomCode) =>
-            _connectionToRoom[connectionId] = roomCode.ToUpperInvariant();
+        public void MapConnection(string connectionId, string roomCode)
+        {
+            if (string.IsNullOrWhiteSpace(connectionId) || string.IsNullOrWhiteSpace(roomCode)) return;
+            _connectionToRoom[connectionId] = roomCode.Trim().ToUpperInvariant();
+        }
 
-        public bool TryPopConnection(string connectionId, out string roomCode) =>
-            _connectionToRoom.TryRemove(connectionId, out roomCode!);
+        public bool TryPopConnection(string connectionId, out string roomCode)
+        {
+            if (string.IsNullOrWhiteSpace(connectionId))
+            {
+                roomCode = string.Empty;
+                return false;
+            }
+            return _connectionToRoom.TryRemove(connectionId, out roomCode!);
+        }
 
         public void CleanupStaleRooms()
         {
+            CleanupStaleRoomsIfDue(force: true);
+        }
+
+        private void CleanupStaleRoomsIfDue(bool force)
+        {
+            long nowTicks = DateTime.UtcNow.Ticks;
+            if (!force)
+            {
+                long prev = Interlocked.Read(ref _lastCleanupTicks);
+                if (nowTicks - prev < TimeSpan.FromSeconds(CleanupThrottleSeconds).Ticks)
+                    return;
+                if (Interlocked.CompareExchange(ref _lastCleanupTicks, nowTicks, prev) != prev)
+                    return;
+            }
+            else
+            {
+                Interlocked.Exchange(ref _lastCleanupTicks, nowTicks);
+            }
+
             var now = DateTime.UtcNow;
             foreach (var kv in _rooms)
             {
+                bool shouldRemove = false;
                 lock (kv.Value.SyncLock)
                 {
-                    if (kv.Value.Participants.Count == 0 && (now - kv.Value.LastActivityUtc).TotalMinutes > 20)
-                        _rooms.TryRemove(kv.Key, out _);
+                    int pCount = kv.Value.Participants.Count;
+                    double idleMinutes = (now - kv.Value.LastActivityUtc).TotalMinutes;
+                    double ageMinutes = (now - kv.Value.CreatedAtUtc).TotalMinutes;
+
+                    if (pCount == 0 && (
+                        idleMinutes > EmptyRoomTtlMinutes ||
+                        (kv.Value.Chat.Count <= 1 && ageMinutes > NeverJoinedRoomTtlMinutes)))
+                    {
+                        shouldRemove = true;
+                    }
+                    else if (idleMinutes > IdleRoomHardTtlHours * 60)
+                    {
+                        shouldRemove = true;
+                    }
+                }
+
+                if (shouldRemove && _rooms.TryRemove(kv.Key, out _))
+                {
+                    PurgeConnectionsForRoom(kv.Key);
+                }
+            }
+
+            // Clean any orphaned connection mappings pointing to removed rooms
+            foreach (var connKv in _connectionToRoom)
+            {
+                if (!_rooms.ContainsKey(connKv.Value))
+                    _connectionToRoom.TryRemove(connKv.Key, out _);
+            }
+        }
+
+        private void EnforceRoomLimits(int hostUserId)
+        {
+            // 1. Cap rooms created by the same host (evict oldest empty room first, then oldest room)
+            if (hostUserId != 0)
+            {
+                var hostRooms = new List<(string Code, int Participants, DateTime LastActivity)>();
+                foreach (var kv in _rooms)
+                {
+                    lock (kv.Value.SyncLock)
+                    {
+                        if (kv.Value.HostUserId == hostUserId)
+                            hostRooms.Add((kv.Key, kv.Value.Participants.Count, kv.Value.LastActivityUtc));
+                    }
+                }
+
+                if (hostRooms.Count >= MaxRoomsPerHost)
+                {
+                    int toEvict = hostRooms.Count - MaxRoomsPerHost + 1;
+                    var victims = hostRooms
+                        .OrderBy(x => x.Participants > 0 ? 1 : 0)
+                        .ThenBy(x => x.LastActivity)
+                        .Take(toEvict);
+
+                    foreach (var v in victims)
+                    {
+                        if (_rooms.TryRemove(v.Code, out _))
+                            PurgeConnectionsForRoom(v.Code);
+                    }
+                }
+            }
+
+            // 2. Global memory cap: evict oldest empty/inactive rooms if ceiling is reached
+            if (_rooms.Count >= MaxTotalRooms)
+            {
+                CleanupStaleRoomsIfDue(force: true);
+                if (_rooms.Count >= MaxTotalRooms)
+                {
+                    var allRooms = new List<(string Code, int Participants, DateTime LastActivity)>();
+                    foreach (var kv in _rooms)
+                    {
+                        lock (kv.Value.SyncLock)
+                        {
+                            allRooms.Add((kv.Key, kv.Value.Participants.Count, kv.Value.LastActivityUtc));
+                        }
+                    }
+
+                    int toEvict = _rooms.Count - MaxTotalRooms + 1;
+                    var victims = allRooms
+                        .OrderBy(x => x.Participants)
+                        .ThenBy(x => x.LastActivity)
+                        .Take(toEvict);
+
+                    foreach (var v in victims)
+                    {
+                        if (_rooms.TryRemove(v.Code, out _))
+                            PurgeConnectionsForRoom(v.Code);
+                    }
                 }
             }
         }
 
-        private string GenerateCode()
+        private void PurgeConnectionsForRoom(string roomCode)
+        {
+            foreach (var kv in _connectionToRoom)
+            {
+                if (string.Equals(kv.Value, roomCode, StringComparison.OrdinalIgnoreCase))
+                    _connectionToRoom.TryRemove(kv.Key, out _);
+            }
+        }
+
+        private static string GenerateSecureCode(int length)
         {
             const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-            for (int attempt = 0; attempt < 20; attempt++)
-            {
-                var buf = new char[6];
-                for (int i = 0; i < 6; i++) buf[i] = chars[Random.Shared.Next(chars.Length)];
-                string code = new string(buf);
-                if (!_rooms.ContainsKey(code)) return code;
-            }
-            return Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+            var buf = new char[length];
+            for (int i = 0; i < length; i++)
+                buf[i] = chars[RandomNumberGenerator.GetInt32(chars.Length)];
+            return new string(buf);
         }
     }
 }

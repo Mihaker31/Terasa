@@ -1,13 +1,17 @@
 {
   "compilerOptions": {
+    "target": "ES2022",
     "allowJs": true,
     "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
     "strict": false,
     "noImplicitAny": false,
     "noImplicitThis": false,
     "strictNullChecks": false
   },
   "include": [
+    "wwwroot/terasa-globals.d.ts",
     "wwwroot/**/*"
   ],
   "exclude": [

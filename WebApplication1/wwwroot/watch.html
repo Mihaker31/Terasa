@@ -923,7 +923,7 @@
                 <button type="button" class="emoji-pick" onclick="pickMomEmoji('💀', this)">💀</button>
                 <button type="button" class="emoji-pick" onclick="pickMomEmoji('🎬', this)">🎬</button>
             </div>
-            <input type="text" id="mom-caption" class="d-input" maxlength="160" placeholder="Короткий підпис або мем до моменту..." onkeydown="if(event.key==='Enter')submitMoment()">
+            <input type="text" id="mom-caption" class="d-input" maxlength="160" placeholder="Короткий підпис або мем до моменту...">
             <button class="d-btn-accent" style="width:100%;padding:10px;" onclick="submitMoment()">Зберегти в стрічку кімнати</button>
         </div>
     </div>
@@ -1030,7 +1030,11 @@
     <script src="app.js"></script>
     <script>
         // @ts-nocheck
-        const uid = AppState.effectiveUserId();
+        /** @returns {any} */
+        const $id = (id) => document.getElementById(id);
+        /** @type {any} */
+        const win = window;
+        var uid = AppState.effectiveUserId();
         let catalogMedia = [];
         let createSourceType = 'youtube';
         let changeSourceType = 'youtube';
@@ -1124,8 +1128,8 @@
 
         function applyWatchLang(lang) {
             const l = lang === 'en' ? 'en' : 'uk';
-            document.getElementById('lg-uk')?.classList.toggle('active', l === 'uk');
-            document.getElementById('lg-en')?.classList.toggle('active', l === 'en');
+            $id('lg-uk')?.classList.toggle('active', l === 'uk');
+            $id('lg-en')?.classList.toggle('active', l === 'en');
             const dict = WT_I18N[l];
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const k = el.getAttribute('data-i18n');
@@ -1166,15 +1170,15 @@
         function canControlPlayer() { return isHost || allowEveryone; }
 
         // YouTube API loader
-        window.onYouTubeIframeAPIReady = () => {
+        win.onYouTubeIframeAPIReady = () => {
             ytApiLoaded = true;
             ytReadyCallbacks.forEach(cb => cb());
             ytReadyCallbacks = [];
         };
         function ensureYouTubeApi(cb) {
-            if (ytApiLoaded && window.YT && window.YT.Player) return cb();
+            if (ytApiLoaded && win.YT && win.YT.Player) return cb();
             ytReadyCallbacks.push(cb);
-            if (!document.getElementById('yt-api-script')) {
+            if (!$id('yt-api-script')) {
                 const s = document.createElement('script');
                 s.id = 'yt-api-script';
                 s.src = 'https://www.youtube.com/iframe_api';
@@ -1188,6 +1192,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
+            $id('mom-caption')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitMoment(); });
             try {
                 if (localStorage.getItem('terasa_mob_chat_collapsed') === '1') {
                     setMobileChatCollapsed(true, false);
@@ -1198,10 +1203,10 @@
             applyWatchLang(getTerasaSettings().watchLang);
             const [, , flags] = await Promise.all([loadIceConfig(), loadCatalogOptions(), loadFeatureFlags()]);
             if (!isFeatureEnabled(flags, 'VoiceChat')) {
-                const vb = document.getElementById('voice-bar'); if (vb) vb.style.display = 'none';
+                const vb = $id('voice-bar'); if (vb) vb.style.display = 'none';
             }
             if (!isFeatureEnabled(flags, 'MovieTinder')) {
-                const rb = document.getElementById('btn-roulette'); if (rb) rb.style.display = 'none';
+                const rb = $id('btn-roulette'); if (rb) rb.style.display = 'none';
             }
             await loadPublicRooms();
 
@@ -1226,31 +1231,31 @@
             const opts = catalogMedia.length
                 ? catalogMedia.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`).join('')
                 : '<option value="">База Кінозалу порожня — додайте фільми в Адмінці</option>';
-            document.getElementById('cr-cat-sel').innerHTML = opts;
-            document.getElementById('ch-cat-sel').innerHTML = opts;
-            const rlSel = document.getElementById('rl-cat-sel'); if (rlSel) rlSel.innerHTML = opts;
+            $id('cr-cat-sel').innerHTML = opts;
+            $id('ch-cat-sel').innerHTML = opts;
+            const rlSel = $id('rl-cat-sel'); if (rlSel) rlSel.innerHTML = opts;
         }
 
         function setCreateSource(src, btn) {
             createSourceType = src;
             document.querySelectorAll('#cr-src-tabs .src-tab').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            document.getElementById('cr-src-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
-            document.getElementById('cr-src-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
-            document.getElementById('cr-url-lbl').textContent = src === 'youtube' ? 'Посилання на YouTube' : 'Посилання на сторінку фільму, .mp4 або .m3u8';
-            document.getElementById('cr-url').placeholder = src === 'youtube' ? 'https://www.youtube.com/watch?v=...' : 'https://uaserials... / https://.../video.mp4 або .m3u8';
+            $id('cr-src-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
+            $id('cr-src-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
+            $id('cr-url-lbl').textContent = src === 'youtube' ? 'Посилання на YouTube' : 'Посилання на сторінку фільму, .mp4 або .m3u8';
+            $id('cr-url').placeholder = src === 'youtube' ? 'https://www.youtube.com/watch?v=...' : 'https://uaserials... / https://.../video.mp4 або .m3u8';
         }
 
         function setChangeSource(src, btn) {
             changeSourceType = src;
             document.querySelectorAll('#ch-src-tabs .src-tab').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            document.getElementById('ch-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
-            document.getElementById('ch-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
+            $id('ch-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
+            $id('ch-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
         }
 
         async function loadPublicRooms() {
-            const box = document.getElementById('public-rooms-list');
+            const box = $id('public-rooms-list');
             if (!box) return;
             box.innerHTML = '<div style="padding:10px 0;color:#a1a1aa;">⏳ Завантаження публічних кімнат...</div>';
             const ctrl = new AbortController();
@@ -1336,18 +1341,18 @@
         }
 
         async function createAndEnterRoom() {
-            const btn = document.getElementById('cr-btn');
+            const btn = $id('cr-btn');
             const payload = {
-                name: document.getElementById('cr-name').value.trim(),
-                password: document.getElementById('cr-pass').value.trim(),
-                isPublic: document.getElementById('cr-pub').checked,
-                allowEveryoneControl: document.getElementById('cr-allctrl').checked,
+                name: $id('cr-name').value.trim(),
+                password: $id('cr-pass').value.trim(),
+                isPublic: $id('cr-pub').checked,
+                allowEveryoneControl: $id('cr-allctrl').checked,
                 guestUserId: parseInt(uid, 10) || 0,
                 guestName: AppState.username(),
                 sourceType: createSourceType,
-                mediaItemId: createSourceType === 'catalog' ? (parseInt(document.getElementById('cr-cat-sel').value) || null) : null,
-                videoUrl: createSourceType === 'catalog' ? '' : document.getElementById('cr-url').value.trim(),
-                videoTitle: createSourceType === 'catalog' ? '' : document.getElementById('cr-vtitle').value.trim()
+                mediaItemId: createSourceType === 'catalog' ? (parseInt($id('cr-cat-sel').value) || null) : null,
+                videoUrl: createSourceType === 'catalog' ? '' : $id('cr-url').value.trim(),
+                videoTitle: createSourceType === 'catalog' ? '' : $id('cr-vtitle').value.trim()
             };
 
             if (createSourceType === 'catalog' && !payload.mediaItemId)
@@ -1413,13 +1418,13 @@
             if (typeof closeMomentModal === 'function') closeMomentModal();
             if (typeof closeSummaryModal === 'function') closeSummaryModal();
             if (typeof closeChangeVideoModal === 'function') closeChangeVideoModal();
-            if (typeof closePollModal === 'function') closePollModal();
+            if (typeof win.closePollModal === 'function') win.closePollModal();
             if (typeof closeWatchHelpModal === 'function') closeWatchHelpModal();
         });
 
         function joinByCode() {
-            const code = document.getElementById('jn-code').value.trim().toUpperCase();
-            const pass = document.getElementById('jn-pass').value.trim();
+            const code = $id('jn-code').value.trim().toUpperCase();
+            const pass = $id('jn-pass').value.trim();
             if (!code) return showToast('Введіть код кімнати', 'warning');
             history.replaceState(null, '', `watch.html?room=${code}`);
             enterRoom(code, pass);
@@ -1427,15 +1432,15 @@
 
         // === SIGNALR CONNECTION ===
         async function enterRoom(code, password) {
-            if (typeof signalR === 'undefined') {
+            if (typeof win.signalR === 'undefined') {
                 return showToast('Не вдалося завантажити бібліотеку SignalR (перевірте інтернет)', 'error');
             }
 
             if (conn) { try { await conn.stop(); } catch { } }
 
-            conn = new signalR.HubConnectionBuilder()
+            conn = new win.signalR.HubConnectionBuilder()
                 .withUrl('/hubs/watchparty', {
-                    transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling
+                    transport: win.signalR.HttpTransportType.WebSockets | win.signalR.HttpTransportType.LongPolling
                 })
                 .withAutomaticReconnect()
                 .build();
@@ -1458,11 +1463,11 @@
                 isHost = String(state.hostUserId) === String(uid);
                 allowEveryone = !!state.allowEveryoneControl;
 
-                document.getElementById('lobby-view').style.display = 'none';
-                document.getElementById('room-view').style.display = 'block';
+                $id('lobby-view').style.display = 'none';
+                $id('room-view').style.display = 'block';
                 maybeShowRoomOnboarding();
-                document.getElementById('rm-name').textContent = state.name;
-                document.getElementById('rm-code').textContent = state.code;
+                $id('rm-name').textContent = state.name;
+                $id('rm-code').textContent = state.code;
                 updateRoleUI();
 
                 renderParticipants(state.participants || []);
@@ -1470,9 +1475,9 @@
                 renderRoulette(state.roulette);
                 renderMoments(state.moments || []);
                 renderRatings(state.ratings);
-                if (window.renderRoomPoll) window.renderRoomPoll(state.activePoll || null);
-                if (window.startDriftHeartbeat) window.startDriftHeartbeat();
-                const feed = document.getElementById('chat-feed');
+                if (win.renderRoomPoll) win.renderRoomPoll(state.activePoll || null);
+                if (win.startDriftHeartbeat) win.startDriftHeartbeat();
+                const feed = $id('chat-feed');
                 feed.innerHTML = '';
                 (state.chat || []).forEach(appendChatMessage);
 
@@ -1481,7 +1486,7 @@
 
             conn.on('PlaybackSynced', (p) => {
                 applyRemoteSync(p);
-                document.getElementById('last-sync-note').textContent =
+                $id('last-sync-note').textContent =
                     `${p.actor}: ${p.action === 'play' ? 'Відтворення' : p.action === 'pause' ? 'Пауза' : 'Перемотка'} (${formatTime(p.positionSeconds)})`;
             });
 
@@ -1525,13 +1530,13 @@
             conn.on('RouletteUpdated', (r) => renderRoulette(r));
             conn.on('MomentsUpdated', (list) => renderMoments(list));
             conn.on('RatingsUpdated', (r) => renderRatings(r));
-            conn.on('CursorMoved', (d) => window.handleRemoteCursorMoved && window.handleRemoteCursorMoved(d));
-            conn.on('CursorLeft', (id) => window.handleRemoteCursorLeft && window.handleRemoteCursorLeft(id));
-            conn.on('CursorPing', (d) => window.handleRemoteCursorPing && window.handleRemoteCursorPing(d));
-            conn.on('DrawSegment', (s) => window.handleRemoteDrawSegment && window.handleRemoteDrawSegment(s));
-            conn.on('DrawCleared', (d) => window.handleRemoteDrawCleared && window.handleRemoteDrawCleared(d));
-            conn.on('DriftCheck', (d) => window.handleDriftCheck && window.handleDriftCheck(d));
-            conn.on('PollUpdated', (p) => window.renderRoomPoll && window.renderRoomPoll(p));
+            conn.on('CursorMoved', (d) => win.handleRemoteCursorMoved && win.handleRemoteCursorMoved(d));
+            conn.on('CursorLeft', (id) => win.handleRemoteCursorLeft && win.handleRemoteCursorLeft(id));
+            conn.on('CursorPing', (d) => win.handleRemoteCursorPing && win.handleRemoteCursorPing(d));
+            conn.on('DrawSegment', (s) => win.handleRemoteDrawSegment && win.handleRemoteDrawSegment(s));
+            conn.on('DrawCleared', (d) => win.handleRemoteDrawCleared && win.handleRemoteDrawCleared(d));
+            conn.on('DriftCheck', (d) => win.handleDriftCheck && win.handleDriftCheck(d));
+            conn.on('PollUpdated', (p) => win.renderRoomPoll && win.renderRoomPoll(p));
             conn.on('ReactionReceived', (r) => spawnFloatingReaction(r.emoji));
             conn.on('ControlModeChanged', (allowAll) => {
                 allowEveryone = !!allowAll;
@@ -1563,27 +1568,27 @@
         }
 
         function updateRoleUI() {
-            const ctrlBtn = document.getElementById('btn-ctrl-mode');
+            const ctrlBtn = $id('btn-ctrl-mode');
             if (ctrlBtn) {
                 ctrlBtn.style.display = isHost ? 'flex' : 'none';
                 ctrlBtn.textContent = allowEveryone ? 'Керують: Усі' : 'Керує: Тільки хост';
             }
-            const hostSec = document.getElementById('rm-menu-host-sec');
+            const hostSec = $id('rm-menu-host-sec');
             if (hostSec) hostSec.style.display = isHost ? 'block' : 'none';
-            const clrQBtn = document.getElementById('btn-clear-queue-host');
+            const clrQBtn = $id('btn-clear-queue-host');
             if (clrQBtn) clrQBtn.style.display = (isHost && roomQueue.length > 0) ? 'flex' : 'none';
 
-            document.getElementById('btn-change-vid').style.display = canControlPlayer() ? 'inline-block' : 'none';
-            document.getElementById('btn-add-queue').style.display = canControlPlayer() ? 'flex' : 'none';
-            document.getElementById('btn-next-queue').style.display = (canControlPlayer() && roomQueue.length > 0) ? 'flex' : 'none';
+            $id('btn-change-vid').style.display = canControlPlayer() ? 'inline-block' : 'none';
+            $id('btn-add-queue').style.display = canControlPlayer() ? 'flex' : 'none';
+            $id('btn-next-queue').style.display = (canControlPlayer() && roomQueue.length > 0) ? 'flex' : 'none';
 
             const roleText = isHost
                 ? 'Ви — хост кімнати'
                 : (allowEveryone ? 'Керування для всіх' : 'Керує хост');
-            const rh = document.getElementById('rm-role-hint');
+            const rh = $id('rm-role-hint');
             if (rh) rh.textContent = roleText;
 
-            const rp = document.getElementById('rm-role-pill');
+            const rp = $id('rm-role-pill');
             if (rp) {
                 rp.className = 'status-chip' + (isHost ? ' host' : allowEveryone ? ' ctrl' : '');
                 rp.textContent = isHost ? '👑 Ви — хост' : (allowEveryone ? '🎮 Керують усі' : '👁 Глядач');
@@ -1595,14 +1600,14 @@
             if (hlsInst) { hlsInst.destroy(); hlsInst = null; }
             if (ytPlayer && typeof ytPlayer.destroy === 'function') { try { ytPlayer.destroy(); } catch { } ytPlayer = null; }
             htmlVideo = null;
-            document.getElementById('player-mount').innerHTML = '';
-            document.getElementById('sub-bar').style.display = 'none';
+            $id('player-mount').innerHTML = '';
+            $id('sub-bar').style.display = 'none';
         }
 
         function mountRoomPlayer(sourceType, mediaItemId, title, url, startPos, shouldPlay, rate) {
             destroyPlayers();
-            document.getElementById('rm-vtitle').textContent = title || 'Відео';
-            const mount = document.getElementById('player-mount');
+            $id('rm-vtitle').textContent = title || 'Відео';
+            const mount = $id('player-mount');
 
             activeCatalogMedia = mediaItemId ? catalogMedia.find(m => m.id === mediaItemId) : null;
 
@@ -1618,7 +1623,7 @@
 
                 ensureYouTubeApi(() => {
                     suppressEvents(1500);
-                    ytPlayer = new YT.Player('yt-player-host', {
+                    ytPlayer = new win.YT.Player('yt-player-host', {
                         videoId: ytId,
                         playerVars: { rel: 0, modestbranding: 1, origin: window.location.origin },
                         events: {
@@ -1637,7 +1642,7 @@
                                     const st = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
                                     const r = ytPlayer.getPlaybackRate ? (ytPlayer.getPlaybackRate() || 1) : 1;
                                     const elapsed = (now - lastYtStamp) / 1000;
-                                    const expected = (st === YT.PlayerState.PLAYING) ? (lastYtTime + elapsed * r) : lastYtTime;
+                                    const expected = (st === win.YT.PlayerState.PLAYING) ? (lastYtTime + elapsed * r) : lastYtTime;
                                     if (!isIgnoring() && canControlPlayer() && Math.abs(cur - expected) > 1.6) {
                                         suppressEvents(500);
                                         conn.invoke('SyncPlayback', currentRoom.code, 'seek', cur, r).catch(() => {});
@@ -1650,11 +1655,11 @@
                                 if (isIgnoring() || !canControlPlayer() || !conn || !currentRoom) return;
                                 const t = ev.target.getCurrentTime ? ev.target.getCurrentTime() : 0;
                                 const r = ev.target.getPlaybackRate ? ev.target.getPlaybackRate() : 1;
-                                if (ev.data === YT.PlayerState.PLAYING) {
+                                if (ev.data === win.YT.PlayerState.PLAYING) {
                                     conn.invoke('SyncPlayback', currentRoom.code, 'play', t, r).catch(() => {});
-                                } else if (ev.data === YT.PlayerState.PAUSED) {
+                                } else if (ev.data === win.YT.PlayerState.PAUSED) {
                                     conn.invoke('SyncPlayback', currentRoom.code, 'pause', t, r).catch(() => {});
-                                } else if (ev.data === YT.PlayerState.ENDED && isHost && roomQueue.length > 0) {
+                                } else if (ev.data === win.YT.PlayerState.ENDED && isHost && roomQueue.length > 0) {
                                     conn.invoke('PlayNextFromQueue', currentRoom.code).catch(() => {});
                                 }
                             }
@@ -1700,11 +1705,11 @@
                 if (shouldPlay) video.play().catch(() => { showToast('Натисніть Play, щоб розпочати синхронний перегляд', 'info'); });
             };
 
-            if ((/\.m3u8(\?|$)/i.test(url) || url.includes('/clean-hls?')) && typeof Hls !== 'undefined' && Hls.isSupported()) {
-                hlsInst = new Hls();
+            if ((/\.m3u8(\?|$)/i.test(url) || url.includes('/clean-hls?')) && typeof win.Hls !== 'undefined' && win.Hls.isSupported()) {
+                hlsInst = new win.Hls();
                 hlsInst.loadSource(url);
                 hlsInst.attachMedia(video);
-                hlsInst.on(Hls.Events.MANIFEST_PARSED, onReadySeek);
+                hlsInst.on(win.Hls.Events.MANIFEST_PARSED, onReadySeek);
             } else {
                 video.src = url;
                 video.addEventListener('loadedmetadata', onReadySeek, { once: true });
@@ -1738,11 +1743,11 @@
         }
 
         function setupRoomSubtitlesAndAudio(video, media) {
-            document.getElementById('sub-bar').style.display = 'flex';
-            const aWrap = document.getElementById('rm-audio-wrap');
-            const aSel = document.getElementById('rm-audio-sel');
-            const sSel = document.getElementById('rm-sub-sel');
-            const sHint = document.getElementById('rm-sub-empty-hint');
+            $id('sub-bar').style.display = 'flex';
+            const aWrap = $id('rm-audio-wrap');
+            const aSel = $id('rm-audio-sel');
+            const sSel = $id('rm-sub-sel');
+            const sHint = $id('rm-sub-empty-hint');
 
             const tracks = media?.audioTracks || [];
             if (tracks.length > 1) {
@@ -1773,7 +1778,7 @@
 
         function onRoomAudioChange() {
             if (!activeCatalogMedia || !htmlVideo) return;
-            const idx = parseInt(document.getElementById('rm-audio-sel').value);
+            const idx = parseInt($id('rm-audio-sel').value);
             const t = (activeCatalogMedia.audioTracks || [])[idx];
             if (!t || t.trackKind !== 'VideoDub') return;
             const pos = htmlVideo.currentTime;
@@ -1784,7 +1789,7 @@
 
         function onRoomSubChange() {
             if (!htmlVideo) return;
-            const idx = parseInt(document.getElementById('rm-sub-sel').value);
+            const idx = parseInt($id('rm-sub-sel').value);
             for (let i = 0; i < htmlVideo.textTracks.length; i++) {
                 htmlVideo.textTracks[i].mode = (i === idx) ? 'showing' : 'disabled';
             }
@@ -1804,10 +1809,10 @@
                 tr.kind = 'subtitles'; tr.label = f.name; tr.srclang = 'uk'; tr.src = blobUrl;
                 htmlVideo.appendChild(tr);
                 const newIdx = htmlVideo.textTracks.length - 1;
-                const sel = document.getElementById('rm-sub-sel');
+                const sel = $id('rm-sub-sel');
                 sel.innerHTML += `<option value="${newIdx}" selected>${escapeHtml(f.name)}</option>`;
                 sel.style.display = 'inline-block';
-                const sHint = document.getElementById('rm-sub-empty-hint'); if (sHint) sHint.style.display = 'none';
+                const sHint = $id('rm-sub-empty-hint'); if (sHint) sHint.style.display = 'none';
                 onRoomSubChange();
                 showToast(`Субтитри «${f.name}» підключено`, 'success');
             };
@@ -1842,27 +1847,27 @@
 
         function toggleRoomMoreMenu(ev) {
             if (ev) ev.stopPropagation();
-            const menu = document.getElementById('room-more-menu');
-            const hostSec = document.getElementById('rm-menu-host-sec');
-            const ctrlBtn = document.getElementById('btn-ctrl-mode');
+            const menu = $id('room-more-menu');
+            const hostSec = $id('rm-menu-host-sec');
+            const ctrlBtn = $id('btn-ctrl-mode');
             if (hostSec && ctrlBtn) {
                 hostSec.style.display = ctrlBtn.style.display === 'none' ? 'none' : 'block';
             }
             if (menu) menu.classList.toggle('open');
         }
         function closeRoomMoreMenu() {
-            const menu = document.getElementById('room-more-menu');
+            const menu = $id('room-more-menu');
             if (menu) menu.classList.remove('open');
         }
         document.addEventListener('click', (e) => {
-            const wrap = document.getElementById('room-more-wrap');
-            if (wrap && !wrap.contains(e.target)) closeRoomMoreMenu();
+            const wrap = $id('room-more-wrap');
+            if (wrap && e.target instanceof Node && !wrap.contains(e.target)) closeRoomMoreMenu();
         });
 
 
         function initWatchGuestNick() {
-            const bar = document.getElementById('guest-nick-bar');
-            const inp = document.getElementById('guest-nick-inp');
+            const bar = $id('guest-nick-bar');
+            const inp = $id('guest-nick-inp');
             if (!bar || !inp) return;
             if (!AppState.isLoggedIn()) {
                 bar.style.display = 'flex';
@@ -1870,22 +1875,22 @@
             }
         }
         function saveWatchGuestNick() {
-            const inp = document.getElementById('guest-nick-inp');
+            const inp = $id('guest-nick-inp');
             const saved = setGuestDisplayName(inp?.value || '');
             if (inp) inp.value = saved;
             showToast(`Ваш нік у кімнаті: ${saved}`, 'success');
         }
 
         function openWatchHelpModal() {
-            const bg = document.getElementById('watch-help-bg');
+            const bg = $id('watch-help-bg');
             if (bg) bg.classList.add('open');
         }
         function closeWatchHelpModal() {
-            const bg = document.getElementById('watch-help-bg');
+            const bg = $id('watch-help-bg');
             if (bg) bg.classList.remove('open');
         }
-        function setRoomStatus(state, customText) {
-            const b = document.getElementById('rm-sync-badge');
+        function setRoomStatus(state, customText = '') {
+            const b = $id('rm-sync-badge');
             if (!b) return;
             const map = {
                 loading:      { txt: '⏳ Відео завантажується...', color: '#fbbf24' },
@@ -1905,11 +1910,11 @@
             try {
                 if (localStorage.getItem('terasa_wt_onboarded_v1') === '1') return;
             } catch { }
-            const b = document.getElementById('room-onboard');
+            const b = $id('room-onboard');
             if (b) b.style.display = 'flex';
         }
         function dismissRoomOnboarding() {
-            const b = document.getElementById('room-onboard');
+            const b = $id('room-onboard');
             if (b) b.style.display = 'none';
             try { localStorage.setItem('terasa_wt_onboarded_v1', '1'); } catch { }
         }
@@ -1942,26 +1947,26 @@
 
         function openVideoModal(mode) {
             videoModalMode = mode || 'change';
-            document.getElementById('vid-modal-title').textContent = mode === 'queue' ? 'Додати відео в чергу кімнати' : 'Змінити відео для всієї кімнати';
-            document.getElementById('vid-modal-btn').textContent = mode === 'queue' ? '+ Додати в чергу' : 'Запустити для всіх';
-            document.getElementById('chg-vid-bg').classList.add('open');
+            $id('vid-modal-title').textContent = mode === 'queue' ? 'Додати відео в чергу кімнати' : 'Змінити відео для всієї кімнати';
+            $id('vid-modal-btn').textContent = mode === 'queue' ? '+ Додати в чергу' : 'Запустити для всіх';
+            $id('chg-vid-bg').classList.add('open');
         }
         function openChangeVideoModal() { openVideoModal('change'); }
-        function closeChangeVideoModal() { document.getElementById('chg-vid-bg').classList.remove('open'); }
+        function closeChangeVideoModal() { $id('chg-vid-bg').classList.remove('open'); }
 
         async function applyVideoChange() {
             if (!conn || !currentRoom) return;
             let src = changeSourceType, mid = null, title = '', url = '';
             if (src === 'catalog') {
-                mid = parseInt(document.getElementById('ch-cat-sel').value) || null;
+                mid = parseInt($id('ch-cat-sel').value) || null;
                 const m = catalogMedia.find(x => x.id === mid);
                 if (!m) return showToast('Оберіть фільм із каталогу', 'warning');
                 title = m.title;
                 const defTr = (m.audioTracks || []).find(a => a.trackKind === 'VideoDub' && a.isDefault) || (m.audioTracks || []).find(a => a.trackKind === 'VideoDub');
                 url = defTr ? defTr.streamUrl : m.streamUrl;
             } else {
-                const rawIn = document.getElementById('ch-url').value.trim();
-                const rawTit = document.getElementById('ch-title').value.trim();
+                const rawIn = $id('ch-url').value.trim();
+                const rawTit = $id('ch-title').value.trim();
                 if (!rawIn) return showToast('Вставте посилання', 'warning');
                 const resolved = await resolveSmartVideoInput(rawIn, rawTit, src);
                 if (!resolved.ok) return;
@@ -1972,8 +1977,8 @@
             if (videoModalMode !== 'queue' && roomParticipants.length > 1 && !confirm(`Змінити поточне відео на «${title || 'нове'}» для всіх учасників (${roomParticipants.length})?`)) return;
             const hubMethod = videoModalMode === 'queue' ? 'AddToQueue' : 'ChangeVideo';
             conn.invoke(hubMethod, currentRoom.code, src, mid, title, url).catch(() => {});
-            document.getElementById('ch-url').value = '';
-            document.getElementById('ch-title').value = '';
+            $id('ch-url').value = '';
+            $id('ch-title').value = '';
             closeChangeVideoModal();
         }
 
@@ -1982,7 +1987,7 @@
         let mobileUnreadCount = 0;
 
         function updateMobileUnreadUI() {
-            const b = document.getElementById('mob-unread-badge');
+            const b = $id('mob-unread-badge');
             if (!b) return;
             if (mobileUnreadCount > 0 && mobileChatCollapsed) {
                 b.textContent = mobileUnreadCount > 99 ? '99+' : String(mobileUnreadCount);
@@ -1995,8 +2000,8 @@
 
         function setMobileChatCollapsed(collapsed, persist = true) {
             mobileChatCollapsed = !!collapsed;
-            const card = document.getElementById('side-card');
-            const btn = document.getElementById('btn-mob-chat-toggle');
+            const card = $id('side-card');
+            const btn = $id('btn-mob-chat-toggle');
             if (card) card.classList.toggle('mob-collapsed', mobileChatCollapsed);
             if (btn) {
                 btn.textContent = mobileChatCollapsed ? '▴' : '▾';
@@ -2017,27 +2022,27 @@
         function switchSideTab(which) {
             if (which === 'moments') which = 'interactive';
             if (mobileChatCollapsed) setMobileChatCollapsed(false, true);
-            document.getElementById('stab-chat')?.classList.toggle('active', which === 'chat');
-            document.getElementById('stab-users')?.classList.toggle('active', which === 'users');
-            document.getElementById('stab-queue')?.classList.toggle('active', which === 'queue');
-            document.getElementById('stab-interactive')?.classList.toggle('active', which === 'interactive');
-            document.getElementById('chat-feed').style.display = which === 'chat' ? 'flex' : 'none';
-            document.getElementById('chat-form').style.display = which === 'chat' ? 'flex' : 'none';
-            document.getElementById('typing-bar').style.display = which === 'chat' ? 'block' : 'none';
-            document.getElementById('part-list').style.display = which === 'users' ? 'block' : 'none';
-            document.getElementById('queue-list').style.display = which === 'queue' ? 'block' : 'none';
-            document.getElementById('interactive-pane').style.display = which === 'interactive' ? 'block' : 'none';
+            $id('stab-chat')?.classList.toggle('active', which === 'chat');
+            $id('stab-users')?.classList.toggle('active', which === 'users');
+            $id('stab-queue')?.classList.toggle('active', which === 'queue');
+            $id('stab-interactive')?.classList.toggle('active', which === 'interactive');
+            $id('chat-feed').style.display = which === 'chat' ? 'flex' : 'none';
+            $id('chat-form').style.display = which === 'chat' ? 'flex' : 'none';
+            $id('typing-bar').style.display = which === 'chat' ? 'block' : 'none';
+            $id('part-list').style.display = which === 'users' ? 'block' : 'none';
+            $id('queue-list').style.display = which === 'queue' ? 'block' : 'none';
+            $id('interactive-pane').style.display = which === 'interactive' ? 'block' : 'none';
         }
 
         function renderQueue(list) {
             roomQueue = list || [];
-            document.getElementById('queue-cnt').textContent = roomQueue.length;
-            const nextBtn = document.getElementById('btn-next-queue');
+            $id('queue-cnt').textContent = String(roomQueue.length);
+            const nextBtn = $id('btn-next-queue');
             if (nextBtn) nextBtn.style.display = (canControlPlayer() && roomQueue.length > 0) ? 'flex' : 'none';
-            const clrQBtn = document.getElementById('btn-clear-queue-host');
+            const clrQBtn = $id('btn-clear-queue-host');
             if (clrQBtn) clrQBtn.style.display = (isHost && roomQueue.length > 0) ? 'flex' : 'none';
 
-            const box = document.getElementById('queue-list');
+            const box = $id('queue-list');
             if (!roomQueue.length) {
                 box.innerHTML = `<div style="text-align:center;color:#a1a1aa;font-size:13px;padding:24px 10px;">
                     Черга порожня.<br>Додайте наступні серії або ролики через «+ У чергу» — вони запускатимуться автоматично.
@@ -2095,7 +2100,7 @@
         }
 
         function appendChatMessage(m) {
-            const feed = document.getElementById('chat-feed');
+            const feed = $id('chat-feed');
             const div = document.createElement('div');
             div.className = 'chat-msg' + (m.isSystem ? ' sys' : '');
             if (m.isSystem) {
@@ -2109,7 +2114,7 @@
                 mobileUnreadCount++;
                 updateMobileUnreadUI();
             }
-            if (typeof window.syncMessageToPip === "function") window.syncMessageToPip(m);
+            if (typeof win.syncMessageToPip === "function") win.syncMessageToPip(m);
         }
 
 
@@ -2122,7 +2127,7 @@
             conn.invoke('NotifyTyping', currentRoom.code).catch(() => {});
         }
         function showTypingHint(name) {
-            const el = document.getElementById('typing-bar');
+            const el = $id('typing-bar');
             if (!el) return;
             el.textContent = `${name} друкує...`;
             clearTimeout(typingHideTimer);
@@ -2132,7 +2137,7 @@
             const layout = document.querySelector('.room-layout');
             if (!layout) return;
             const on = layout.classList.toggle('theater');
-            const btn = document.getElementById('btn-theater');
+            const btn = $id('btn-theater');
             if (btn) btn.textContent = on ? 'Звичайний вид' : 'Широкий екран';
         }
         function formatChatTextWithTimecodes(raw) {
@@ -2155,7 +2160,7 @@
         }
 
         function sendChat() {
-            const inp = document.getElementById('chat-input');
+            const inp = $id('chat-input');
             const txt = inp.value.trim();
             if (!txt || !conn || !currentRoom) return;
             conn.invoke('SendChat', currentRoom.code, txt).catch(() => {});
@@ -2168,7 +2173,7 @@
         }
 
         function spawnFloatingReaction(emoji) {
-            const layer = document.getElementById('reactions-layer');
+            const layer = $id('reactions-layer');
             const el = document.createElement('div');
             el.className = 'float-react';
             el.textContent = emoji;
@@ -2179,12 +2184,12 @@
 
         function renderParticipants(list) {
             roomParticipants = list || [];
-            document.getElementById('part-cnt').textContent = roomParticipants.length;
-            const up = document.getElementById('rm-users-pill');
+            $id('part-cnt').textContent = String(roomParticipants.length);
+            const up = $id('rm-users-pill');
             if (up) up.textContent = `👥 ${roomParticipants.length}`;
             const myConnId = conn?.connectionId || '';
 
-            document.getElementById('part-list').innerHTML = roomParticipants.map(p => {
+            $id('part-list').innerHTML = roomParticipants.map(p => {
                 const isMe = p.connectionId === myConnId;
                 const peerVol = (typeof getPeerVolume === 'function' ? getPeerVolume(p.connectionId) : (voicePeers[p.connectionId]?.volume ?? 1));
                 const peerVolPct = Math.round(peerVol * 100);
@@ -2216,7 +2221,7 @@
         }
 
         function renderVoiceChips() {
-            const wrap = document.getElementById('voice-peers');
+            const wrap = $id('voice-peers');
             if (!wrap) return;
             const voiceList = roomParticipants.filter(p => p.inVoice);
             if (!voiceList.length) {
@@ -2226,7 +2231,7 @@
             const myConnId = conn?.connectionId || '';
             wrap.innerHTML = voiceList.map(p => {
                 const isMe = p.connectionId === myConnId;
-                const speaking = isMe ? (window._localSpeaking && !voiceMuted) : !!voicePeers[p.connectionId]?.speaking;
+                const speaking = isMe ? (win._localSpeaking && !voiceMuted) : !!voicePeers[p.connectionId]?.speaking;
                 const cls = 'voice-chip' + (p.isMuted ? ' muted' : '') + (speaking ? ' speaking' : '');
                 return `<span class="${cls}" data-vconn="${escapeHtml(p.connectionId)}">
                     <span class="voice-dot"></span>
@@ -2249,17 +2254,17 @@
             if (!force && currentRoom && isHost && roomParticipants.length > 1) {
                 if (!confirm('Ви хост цієї кімнати. Вийти? Права хоста перейдуть наступному учаснику.')) return;
             }
-            if (typeof window.closeDocumentPiP === "function") window.closeDocumentPiP();
-            if (typeof window.stopDriftHeartbeat === "function") window.stopDriftHeartbeat();
-            if (typeof window.clearAllRemoteCursors === "function") window.clearAllRemoteCursors();
-            if (typeof window.renderRoomPoll === "function") window.renderRoomPoll(null);
+            if (typeof win.closeDocumentPiP === "function") win.closeDocumentPiP();
+            if (typeof win.stopDriftHeartbeat === "function") win.stopDriftHeartbeat();
+            if (typeof win.clearAllRemoteCursors === "function") win.clearAllRemoteCursors();
+            if (typeof win.renderRoomPoll === "function") win.renderRoomPoll(null);
             await leaveVoiceChat(true);
             destroyPlayers();
             if (conn) { try { await conn.stop(); } catch { } conn = null; }
             currentRoom = null;
             history.replaceState(null, '', 'watch.html');
-            document.getElementById('room-view').style.display = 'none';
-            document.getElementById('lobby-view').style.display = 'block';
+            $id('room-view').style.display = 'none';
+            $id('lobby-view').style.display = 'block';
             loadPublicRooms();
         }
 

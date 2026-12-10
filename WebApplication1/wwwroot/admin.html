@@ -423,7 +423,7 @@
                             </div>
                         </div>
                         <div class="inline-row">
-                            <input type="text" id="tmdb-q" class="input" style="margin:0;flex:1;min-width:180px;" placeholder="Пошук фільму чи серіалу (напр. Дюна, Марсіанин)..." onkeydown="if(event.key==='Enter')searchTmdb()">
+                            <input type="text" id="tmdb-q" class="input" style="margin:0;flex:1;min-width:180px;" placeholder="Пошук фільму чи серіалу (напр. Дюна, Марсіанин)...">
                             <button type="button" id="btn-tmdb-search" class="btn btn-dark btn-sm" style="height:39px;" onclick="searchTmdb()">🔍 Знайти</button>
                         </div>
                         <div id="tmdb-results" class="tmdb-grid"></div>
@@ -656,29 +656,33 @@
 
     <script src="app.js"></script>
     <script>
-        const uid = requireAuth();
+        // @ts-nocheck
+        /** @returns {any} */
+        const $id = (id) => document.getElementById(id);
+        var adminUid = requireAuth();
         let usersCache = [];
         let cinemaCache = [];
 
         document.addEventListener('DOMContentLoaded', async () => {
-            if (!uid) return;
+            if (!adminUid) return;
+            $id('tmdb-q')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchTmdb(); });
             const prof = await syncSessionAccess();
             if (!prof || !prof.canAccessAdmin) {
                 showToast('Доступ лише для адміністраторів', 'error');
                 setTimeout(() => location.href = 'menu.html', 500);
                 return;
             }
-            document.getElementById('adm-root').style.display = 'block';
+            $id('adm-root').style.display = 'block';
 
             const hash = location.hash.replace('#', '');
-            if (hash && document.getElementById('p-' + hash)) {
+            if (hash && $id('p-' + hash)) {
                 tab(hash, document.querySelector(`.adm-nav button[data-tab="${hash}"]`), false);
             }
             await loadAll();
         });
 
         function tab(name, btn, updateHash = true) {
-            const pane = document.getElementById('p-' + name);
+            const pane = $id('p-' + name);
             if (!pane) return;
             document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
             document.querySelectorAll('.adm-nav button').forEach(b => b.classList.remove('active'));
@@ -690,7 +694,7 @@
         }
 
         async function loadAll() {
-            const btn = document.getElementById('btn-refresh-all');
+            const btn = $id('btn-refresh-all');
             if (btn) btn.disabled = true;
             try {
                 await Promise.all([
@@ -713,13 +717,13 @@
                 const res = await apiFetch('/api/admin/hub-stats');
                 if (!res.ok) return;
                 const s = await res.json();
-                document.getElementById('k-u').textContent = s.usersCount ?? 0;
-                document.getElementById('k-rm').textContent = s.activeRooms ?? 0;
-                document.getElementById('k-m').textContent = s.mediaCount ?? 0;
-                document.getElementById('k-md').textContent = s.modsCount ?? 0;
-                const uSub = document.getElementById('k-u-sub');
+                $id('k-u').textContent = s.usersCount ?? 0;
+                $id('k-rm').textContent = s.activeRooms ?? 0;
+                $id('k-m').textContent = s.mediaCount ?? 0;
+                $id('k-md').textContent = s.modsCount ?? 0;
+                const uSub = $id('k-u-sub');
                 if (uSub) uSub.textContent = s.bannedCount > 0 ? `Заблоковано: ${s.bannedCount}` : 'Усі активні';
-                const mdSub = document.getElementById('k-md-sub');
+                const mdSub = $id('k-md-sub');
                 if (mdSub) mdSub.textContent = s.pendingMods > 0 ? `На модерації: ${s.pendingMods}` : 'Усі перевірені';
             } catch { }
         }
@@ -730,7 +734,7 @@
                 const [uRes, rRes] = await Promise.all([apiFetch('/api/admin/users'), apiFetch('/api/admin/rules')]);
                 if (rRes.ok) {
                     const rules = await rRes.json();
-                    document.getElementById('rules-tb').innerHTML = rules.map(r => `
+                    $id('rules-tb').innerHTML = rules.map(r => `
                         <tr>
                             <td><code>${escapeHtml(r.identifier)}</code></td>
                             <td>${escapeHtml(r.identifierType)}</td>
@@ -751,7 +755,7 @@
 
         function renderUsersTable() {
             const isOwner = AppState.isOwner();
-            const q = (document.getElementById('u-filter')?.value || '').trim().toLowerCase();
+            const q = ($id('u-filter')?.value || '').trim().toLowerCase();
             const list = q
                 ? usersCache.filter(u =>
                     (u.username || '').toLowerCase().includes(q) ||
@@ -759,7 +763,7 @@
                     (u.phone || '').toLowerCase().includes(q))
                 : usersCache;
 
-            document.getElementById('users-tb').innerHTML = list.map(u => `
+            $id('users-tb').innerHTML = list.map(u => `
                 <tr>
                     <td><strong>${escapeHtml(u.username)}</strong></td>
                     <td>
@@ -774,25 +778,25 @@
         }
 
         async function saveRule() {
-            const identifier = document.getElementById('r-id').value.trim();
+            const identifier = $id('r-id').value.trim();
             if (!identifier) return showToast('Вкажіть Email або телефон', 'warning');
             try {
                 const res = await apiFetch('/api/admin/rules', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         identifier,
-                        note: document.getElementById('r-note').value.trim(),
-                        allowAdmin: document.getElementById('r-admin').checked,
-                        blockSite: document.getElementById('r-ban').checked
+                        note: $id('r-note').value.trim(),
+                        allowAdmin: $id('r-admin').checked,
+                        blockSite: $id('r-ban').checked
                     })
                 });
                 const d = await res.json().catch(() => ({}));
                 if (res.ok) {
                     showToast(d.message || 'Правило збережено', 'success');
-                    document.getElementById('r-id').value = '';
-                    document.getElementById('r-note').value = '';
-                    document.getElementById('r-admin').checked = false;
-                    document.getElementById('r-ban').checked = false;
+                    $id('r-id').value = '';
+                    $id('r-note').value = '';
+                    $id('r-admin').checked = false;
+                    $id('r-ban').checked = false;
                     loadAccess(); loadStats();
                 } else showToast(d.message || 'Помилка збереження', 'error');
             } catch { showToast('Помилка з’єднання', 'error'); }
@@ -834,7 +838,7 @@
                 const res = await apiFetch('/api/cinema/tmdb-key');
                 if (!res.ok) return;
                 const d = await res.json();
-                const inp = document.getElementById('tmdb-key');
+                const inp = $id('tmdb-key');
                 if (inp) {
                     inp.value = '';
                     inp.placeholder = d.configured ? 'Ключ збережено на сервері' : 'TMDB API Key';
@@ -843,7 +847,7 @@
         }
 
         async function saveTmdbKey() {
-            const apiKey = document.getElementById('tmdb-key').value.trim();
+            const apiKey = $id('tmdb-key').value.trim();
             if (!apiKey) return showToast('Введіть TMDB API Key', 'warning');
             try {
                 const res = await apiFetch('/api/cinema/tmdb-key', {
@@ -857,10 +861,10 @@
         }
 
         async function searchTmdb() {
-            const q = document.getElementById('tmdb-q').value.trim();
+            const q = $id('tmdb-q').value.trim();
             if (!q) return;
-            const box = document.getElementById('tmdb-results');
-            const btn = document.getElementById('btn-tmdb-search');
+            const box = $id('tmdb-results');
+            const btn = $id('btn-tmdb-search');
             box.innerHTML = '<div style="font-size:12.5px;color:#a1a1aa;">Пошук у TMDB...</div>';
             if (btn) btn.disabled = true;
             try {
@@ -889,28 +893,28 @@
                 const res = await apiFetch(`/api/cinema/tmdb/details?type=${encodeURIComponent(type)}&id=${id}`);
                 const d = await res.json().catch(() => ({}));
                 if (!res.ok) return showToast(d.message || 'Помилка TMDB', 'error');
-                document.getElementById('m-title').value = d.title || '';
-                document.getElementById('m-orig').value = d.originalTitle || '';
-                document.getElementById('m-type').value = d.mediaType || 'Фільм';
-                document.getElementById('m-year').value = d.releaseYear || 2024;
-                document.getElementById('m-rat').value = d.rating || 8.0;
-                document.getElementById('m-eps').value = d.episodesCount || 1;
-                document.getElementById('m-gen').value = d.genre || '';
-                document.getElementById('m-dur').value = d.duration || '';
-                document.getElementById('m-poster').value = d.posterUrl || '';
-                document.getElementById('m-desc').value = d.description || '';
-                document.getElementById('tmdb-results').innerHTML = '';
+                $id('m-title').value = d.title || '';
+                $id('m-orig').value = d.originalTitle || '';
+                $id('m-type').value = d.mediaType || 'Фільм';
+                $id('m-year').value = d.releaseYear || 2024;
+                $id('m-rat').value = d.rating || 8.0;
+                $id('m-eps').value = d.episodesCount || 1;
+                $id('m-gen').value = d.genre || '';
+                $id('m-dur').value = d.duration || '';
+                $id('m-poster').value = d.posterUrl || '';
+                $id('m-desc').value = d.description || '';
+                $id('tmdb-results').innerHTML = '';
                 showToast(`Заповнено: ${d.title}`, 'success');
             } catch { showToast('Помилка з’єднання', 'error'); }
         }
 
         async function extractCinemaPageUrl() {
-            const urlInp = document.getElementById('m-url');
-            const titleInp = document.getElementById('m-title');
+            const urlInp = $id('m-url');
+            const titleInp = $id('m-title');
             const rawUrl = (urlInp?.value || '').trim();
             if (!rawUrl) return showToast('Спершу вставте посилання на сторінку фільму', 'warning');
 
-            const btn = document.getElementById('btn-extract-vid');
+            const btn = $id('btn-extract-vid');
             if (btn) { btn.disabled = true; btn.textContent = '⏳ Пошук...'; }
             try {
                 const res = await apiFetch('/api/watchparty/resolve-url', {
@@ -932,7 +936,7 @@
         }
 
         async function uploadCinemaFile(kind, inputId, targetId) {
-            const inp = document.getElementById(inputId);
+            const inp = $id(inputId);
             const f = inp?.files?.[0];
             if (!f) return;
             const fd = new FormData();
@@ -943,7 +947,7 @@
                 const res = await apiFetch('/api/cinema/upload-media', { method: 'POST', body: fd });
                 const d = await res.json().catch(() => ({}));
                 if (res.ok) {
-                    document.getElementById(targetId).value = d.url;
+                    $id(targetId).value = d.url;
                     showToast('Файл завантажено!', 'success');
                 } else showToast(d.message || 'Помилка завантаження', 'error');
             } catch {
@@ -958,19 +962,19 @@
                 const res = await apiFetch('/api/cinema/items');
                 if (!res.ok) return;
                 cinemaCache = await res.json();
-                const sel = document.getElementById('trk-media');
+                const sel = $id('trk-media');
                 if (sel) {
                     sel.innerHTML = cinemaCache.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`).join('')
                         || '<option value="">Спочатку додайте фільм</option>';
                 }
-                const cnt = document.getElementById('adm-cin-cnt');
-                if (cnt) cnt.textContent = cinemaCache.length;
+                const cnt = $id('adm-cin-cnt');
+                if (cnt) cnt.textContent = String(cinemaCache.length);
                 renderCinemaList();
             } catch { }
         }
 
         function renderCinemaList() {
-            const q = (document.getElementById('cin-filter')?.value || '').trim().toLowerCase();
+            const q = ($id('cin-filter')?.value || '').trim().toLowerCase();
             const list = q
                 ? cinemaCache.filter(m =>
                     (m.title || '').toLowerCase().includes(q) ||
@@ -978,7 +982,7 @@
                     (m.genre || '').toLowerCase().includes(q))
                 : cinemaCache;
 
-            document.getElementById('adm-cinema-list').innerHTML = list.map(m => `
+            $id('adm-cinema-list').innerHTML = list.map(m => `
                 <div class="cin-row">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                         <div>
@@ -996,33 +1000,33 @@
         }
 
         async function addMedia() {
-            const title = document.getElementById('m-title').value.trim();
+            const title = $id('m-title').value.trim();
             if (!title) return showToast('Вкажіть назву фільму', 'warning');
-            const btn = document.getElementById('btn-add-media');
+            const btn = $id('btn-add-media');
             if (btn) btn.disabled = true;
             try {
                 const res = await apiFetch('/api/cinema/items', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         title,
-                        originalTitle: document.getElementById('m-orig').value.trim(),
-                        mediaType: document.getElementById('m-type').value,
-                        releaseYear: +document.getElementById('m-year').value || 2024,
-                        rating: +document.getElementById('m-rat').value || 8.0,
-                        episodesCount: +document.getElementById('m-eps').value || 1,
-                        genre: document.getElementById('m-gen').value.trim(),
-                        duration: document.getElementById('m-dur').value.trim(),
-                        streamUrl: document.getElementById('m-url').value.trim(),
-                        posterUrl: document.getElementById('m-poster').value.trim(),
-                        description: document.getElementById('m-desc').value.trim(),
-                        sourceLicense: (document.getElementById('m-source')?.value || '').trim()
+                        originalTitle: $id('m-orig').value.trim(),
+                        mediaType: $id('m-type').value,
+                        releaseYear: +$id('m-year').value || 2024,
+                        rating: +$id('m-rat').value || 8.0,
+                        episodesCount: +$id('m-eps').value || 1,
+                        genre: $id('m-gen').value.trim(),
+                        duration: $id('m-dur').value.trim(),
+                        streamUrl: $id('m-url').value.trim(),
+                        posterUrl: $id('m-poster').value.trim(),
+                        description: $id('m-desc').value.trim(),
+                        sourceLicense: ($id('m-source')?.value || '').trim()
                     })
                 });
                 const d = await res.json().catch(() => ({}));
                 if (res.ok) {
                     showToast(d.message || 'Фільм додано', 'success');
                     ['m-title', 'm-orig', 'm-url', 'm-poster', 'm-desc', 'm-source'].forEach(id => {
-                        const el = document.getElementById(id); if (el) el.value = '';
+                        const el = $id(id); if (el) el.value = '';
                     });
                     loadCinema(); loadStats();
                 } else showToast(d.message || 'Помилка додавання', 'error');
@@ -1032,7 +1036,7 @@
 
         async function runBulkImport() {
             let arr;
-            try { arr = JSON.parse(document.getElementById('bulk-json').value); }
+            try { arr = JSON.parse($id('bulk-json').value); }
             catch { return showToast('Некоректний JSON-формат', 'error'); }
             try {
                 const res = await apiFetch('/api/cinema/import', {
@@ -1041,25 +1045,25 @@
                 });
                 const d = await res.json().catch(() => ({}));
                 showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
-                if (res.ok) { document.getElementById('bulk-json').value = ''; loadCinema(); loadStats(); }
+                if (res.ok) { $id('bulk-json').value = ''; loadCinema(); loadStats(); }
             } catch { showToast('Помилка з’єднання', 'error'); }
         }
 
         async function addAudioTrack() {
-            const mid = document.getElementById('trk-media').value;
+            const mid = $id('trk-media').value;
             if (!mid) return showToast('Оберіть фільм', 'warning');
             try {
                 const res = await apiFetch(`/api/cinema/items/${mid}/audio`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        label: document.getElementById('at-lbl').value.trim(),
-                        languageCode: document.getElementById('at-lang').value.trim() || 'uk',
-                        trackKind: document.getElementById('at-kind').value,
-                        streamUrl: document.getElementById('at-url').value.trim()
+                        label: $id('at-lbl').value.trim(),
+                        languageCode: $id('at-lang').value.trim() || 'uk',
+                        trackKind: $id('at-kind').value,
+                        streamUrl: $id('at-url').value.trim()
                     })
                 });
                 const d = await res.json().catch(() => ({}));
-                if (res.ok) { showToast(d.message || 'Озвучку додано', 'success'); document.getElementById('at-lbl').value = ''; document.getElementById('at-url').value = ''; loadCinema(); }
+                if (res.ok) { showToast(d.message || 'Озвучку додано', 'success'); $id('at-lbl').value = ''; $id('at-url').value = ''; loadCinema(); }
                 else showToast(d.message || 'Помилка', 'error');
             } catch { showToast('Помилка з’єднання', 'error'); }
         }
@@ -1070,18 +1074,18 @@
         }
 
         async function uploadSubtitleTrack() {
-            const mid = document.getElementById('trk-media').value;
-            const f = document.getElementById('sb-file').files[0];
+            const mid = $id('trk-media').value;
+            const f = $id('sb-file').files[0];
             if (!mid || !f) return showToast('Оберіть фільм та файл .srt/.vtt', 'warning');
             const fd = new FormData();
-            fd.append('label', document.getElementById('sb-lbl').value.trim() || 'Українська');
-            fd.append('languageCode', document.getElementById('sb-lang').value.trim() || 'uk');
-            fd.append('isDefault', document.getElementById('sb-def').checked ? 'true' : 'false');
+            fd.append('label', $id('sb-lbl').value.trim() || 'Українська');
+            fd.append('languageCode', $id('sb-lang').value.trim() || 'uk');
+            fd.append('isDefault', $id('sb-def').checked ? 'true' : 'false');
             fd.append('subtitleFile', f);
             try {
                 const res = await apiFetch(`/api/cinema/items/${mid}/subtitles`, { method: 'POST', body: fd });
                 const d = await res.json().catch(() => ({}));
-                if (res.ok) { showToast(d.message || 'Субтитри завантажено', 'success'); document.getElementById('sb-file').value = ''; loadCinema(); }
+                if (res.ok) { showToast(d.message || 'Субтитри завантажено', 'success'); $id('sb-file').value = ''; loadCinema(); }
                 else showToast(d.message || 'Помилка', 'error');
             } catch { showToast('Помилка з’єднання', 'error'); }
         }
@@ -1111,7 +1115,7 @@
                 const res = await apiFetch('/api/mods?includePending=true');
                 if (!res.ok) return;
                 const list = await res.json();
-                document.getElementById('mods-tb').innerHTML = list.map(m => `
+                $id('mods-tb').innerHTML = list.map(m => `
                     <tr>
                         <td><strong>${escapeHtml(m.title)}</strong><div style="font-size:11.5px;color:#71717a;">${escapeHtml(m.gameName)}</div></td>
                         <td>${escapeHtml(m.authorName)}</td>
@@ -1138,12 +1142,12 @@
                 if (!res.ok) return;
                 const s = await res.json();
                 const isOwner = AppState.isOwner();
-                const bDb = document.getElementById('btn-backup-db');
-                const bTg = document.getElementById('btn-backup-tg');
+                const bDb = $id('btn-backup-db');
+                const bTg = $id('btn-backup-tg');
                 if (bDb) bDb.style.display = isOwner ? 'inline-flex' : 'none';
                 if (bTg) bTg.style.display = isOwner ? 'inline-flex' : 'none';
 
-                document.getElementById('storage-info-box').innerHTML = `
+                $id('storage-info-box').innerHTML = `
                     <div style="margin-bottom:6px;">
                         <strong>Статус Volume:</strong>
                         <span class="pill ${s.isPersistentCloudVolume ? 'pill-green' : 'pill-amber'}">
@@ -1178,7 +1182,7 @@
         }
 
         async function sendBackupToTelegram() {
-            const btn = document.getElementById('btn-backup-tg');
+            const btn = $id('btn-backup-tg');
             if (btn) btn.disabled = true;
             try {
                 const res = await apiFetch('/api/admin/backup-telegram', { method: 'POST' });
@@ -1190,7 +1194,7 @@
         }
 
         async function loadFeatureFlagsAdmin() {
-            const box = document.getElementById('feature-flags-box');
+            const box = $id('feature-flags-box');
             if (!box) return;
             try {
                 const res = await apiFetch('/api/admin/features');
@@ -1206,7 +1210,7 @@
 
         async function saveFeatureFlags() {
             const payload = {};
-            document.querySelectorAll('.ff-chk').forEach(el => { payload[el.dataset.key] = el.checked; });
+            document.querySelectorAll('.ff-chk').forEach((/** @type {any} */ el) => { payload[el.dataset.key] = el.checked; });
             try {
                 const res = await apiFetch('/api/admin/features', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1219,7 +1223,7 @@
         }
 
         async function loadAuditLogs() {
-            const tb = document.getElementById('audit-tb');
+            const tb = $id('audit-tb');
             if (!tb) return;
             try {
                 const res = await apiFetch('/api/admin/audit-logs?limit=60');
@@ -1244,16 +1248,16 @@
                 const res = await apiFetch('/api/admin/security');
                 if (!res.ok) return;
                 const d = await res.json(), s = d.ddos;
-                document.getElementById('sec-tot').textContent = s.totalRequests;
-                document.getElementById('sec-min').textContent = s.requestsLastMinute;
-                document.getElementById('sec-blk').textContent = s.blockedRequests;
-                document.getElementById('sec-en').checked = s.enabled;
-                document.getElementById('sec-gen').value = s.maxGeneralPerMinute;
-                document.getElementById('sec-auth').value = s.maxAuthPerMinute;
-                document.getElementById('sec-flood').value = s.floodBanThreshold;
-                document.getElementById('sec-banmin').value = s.autoBanMinutes;
+                $id('sec-tot').textContent = s.totalRequests;
+                $id('sec-min').textContent = s.requestsLastMinute;
+                $id('sec-blk').textContent = s.blockedRequests;
+                $id('sec-en').checked = s.enabled;
+                $id('sec-gen').value = s.maxGeneralPerMinute;
+                $id('sec-auth').value = s.maxAuthPerMinute;
+                $id('sec-flood').value = s.floodBanThreshold;
+                $id('sec-banmin').value = s.autoBanMinutes;
 
-                const vtInp = document.getElementById('sec-vt');
+                const vtInp = $id('sec-vt');
                 vtInp.value = '';
                 vtInp.placeholder = d.virusTotalConfigured
                     ? 'Ключ збережено на сервері (введіть новий, щоб замінити)'
@@ -1263,13 +1267,13 @@
                     ...(s.manualBlockedIps || []).map(x => ({ ip: x.ip, info: 'Вручну: ' + (x.reason || 'без причини') })),
                     ...(s.tempBannedIps || []).map(x => ({ ip: x.ip, info: 'Автобан' }))
                 ];
-                document.getElementById('banned-ips-box').innerHTML = allBans.map(b => `
+                $id('banned-ips-box').innerHTML = allBans.map(b => `
                     <div class="ban-row">
                         <span><code>${escapeHtml(b.ip)}</code> — ${escapeHtml(b.info)}</span>
                         <button type="button" class="btn btn-outline btn-sm" onclick="unblockIp('${escapeJsArg(b.ip)}')">Розблокувати</button>
                     </div>`).join('') || '<p style="font-size:12.5px;color:#a1a1aa;margin:0;">Заблокованих IP немає.</p>';
 
-                document.getElementById('ddos-log-box').innerHTML = (s.recentEvents || []).map(e => `
+                $id('ddos-log-box').innerHTML = (s.recentEvents || []).map(e => `
                     <div class="ddos-row">
                         <code>${escapeHtml(e.ip)}</code> • ${escapeHtml(e.path)} — <strong style="color:#f87171;">${escapeHtml(e.reason)}</strong>
                     </div>`).join('') || 'Поки чисто.';
@@ -1281,12 +1285,12 @@
                 const res = await apiFetch('/api/admin/security/config', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        enabled: document.getElementById('sec-en').checked,
-                        maxGeneralPerMinute: +document.getElementById('sec-gen').value || 150,
-                        maxAuthPerMinute: +document.getElementById('sec-auth').value || 15,
-                        floodBanThreshold: +document.getElementById('sec-flood').value || 260,
-                        autoBanMinutes: +document.getElementById('sec-banmin').value || 10,
-                        virusTotalApiKey: document.getElementById('sec-vt').value.trim()
+                        enabled: $id('sec-en').checked,
+                        maxGeneralPerMinute: +$id('sec-gen').value || 150,
+                        maxAuthPerMinute: +$id('sec-auth').value || 15,
+                        floodBanThreshold: +$id('sec-flood').value || 260,
+                        autoBanMinutes: +$id('sec-banmin').value || 10,
+                        virusTotalApiKey: $id('sec-vt').value.trim()
                     })
                 });
                 const d = await res.json().catch(() => ({}));
@@ -1296,16 +1300,16 @@
         }
 
         async function blockIp() {
-            const ip = document.getElementById('blk-ip').value.trim();
+            const ip = $id('blk-ip').value.trim();
             if (!ip) return showToast('Вкажіть IP-адресу', 'warning');
             try {
                 const res = await apiFetch('/api/admin/security/block-ip', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ip, reason: document.getElementById('blk-rsn').value.trim() })
+                    body: JSON.stringify({ ip, reason: $id('blk-rsn').value.trim() })
                 });
                 const d = await res.json().catch(() => ({}));
                 showToast(d.message || 'IP заблоковано', res.ok ? 'success' : 'error');
-                if (res.ok) { document.getElementById('blk-ip').value = ''; document.getElementById('blk-rsn').value = ''; loadSecurity(); }
+                if (res.ok) { $id('blk-ip').value = ''; $id('blk-rsn').value = ''; loadSecurity(); }
             } catch { showToast('Помилка з’єднання', 'error'); }
         }
 
@@ -1325,12 +1329,12 @@
                 const res = await apiFetch('/api/admin/telegram');
                 if (!res.ok) return;
                 const d = await res.json();
-                const tok = document.getElementById('tg-token');
+                const tok = $id('tg-token');
                 tok.value = '';
                 tok.placeholder = d.hasBotToken
                     ? 'Токен збережено на сервері (залиште порожнім, щоб не змінювати)'
                     : 'Вставте Telegram Bot Token';
-                document.getElementById('tg-chat').value = d.chatId || '';
+                $id('tg-chat').value = d.chatId || '';
             } catch { }
         }
 
@@ -1339,8 +1343,8 @@
                 const res = await apiFetch('/api/admin/telegram', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        botToken: document.getElementById('tg-token').value.trim(),
-                        chatId: document.getElementById('tg-chat').value.trim()
+                        botToken: $id('tg-token').value.trim(),
+                        chatId: $id('tg-chat').value.trim()
                     })
                 });
                 const d = await res.json().catch(() => ({}));
@@ -1362,14 +1366,14 @@
                 const res = await apiFetch('/api/admin/site-settings');
                 if (!res.ok) return;
                 const d = await res.json();
-                document.getElementById('g-title').value = d.siteTitle || 'Terasa';
-                document.getElementById('g-turn-url').value = d.turnServerUrl || '';
-                const tu = document.getElementById('g-turn-u');
-                const tc = document.getElementById('g-turn-c');
+                $id('g-title').value = d.siteTitle || 'Terasa';
+                $id('g-turn-url').value = d.turnServerUrl || '';
+                const tu = $id('g-turn-u');
+                const tc = $id('g-turn-c');
                 tu.value = ''; tc.value = '';
                 tu.placeholder = d.hasTurnUsername ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN username';
                 tc.placeholder = d.hasTurnCredential ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN credential';
-                const clr = document.getElementById('g-turn-clear');
+                const clr = $id('g-turn-clear');
                 if (clr) clr.checked = false;
             } catch { }
         }
@@ -1379,11 +1383,11 @@
                 const res = await apiFetch('/api/admin/site-settings', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        siteTitle: document.getElementById('g-title').value.trim() || 'Terasa',
-                        turnServerUrl: document.getElementById('g-turn-url').value.trim(),
-                        turnUsername: document.getElementById('g-turn-u').value.trim(),
-                        turnCredential: document.getElementById('g-turn-c').value.trim(),
-                        clearTurnCredentials: !!document.getElementById('g-turn-clear')?.checked
+                        siteTitle: $id('g-title').value.trim() || 'Terasa',
+                        turnServerUrl: $id('g-turn-url').value.trim(),
+                        turnUsername: $id('g-turn-u').value.trim(),
+                        turnCredential: $id('g-turn-c').value.trim(),
+                        clearTurnCredentials: !!$id('g-turn-clear')?.checked
                     })
                 });
                 const d = await res.json().catch(() => ({}));

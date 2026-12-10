@@ -1,0 +1,67 @@
+// Ambient global declarations for Visual Studio JS/HTML IntelliSense (never loaded by browser)
+declare var signalR: any;
+declare var YT: any;
+declare var Hls: any;
+
+declare function setLaserColor(hex: string): void;
+declare function clearRoomDrawings(): void;
+declare function toggleDocumentPiP(): Promise<void> | void;
+declare function closeDocumentPiP(): void;
+declare function openPollModal(): void;
+declare function closePollModal(): void;
+declare function fillPollPreset(q: string, opts: string[]): void;
+declare function submitNewPoll(): void;
+declare function voteActivePoll(idx: number): void;
+declare function closeActivePoll(): void;
+declare function renderRoomPoll(poll: any): void;
+declare function togglePointerMode(): void;
+declare function toggleCursorsVisibility(): void;
+declare function clearAllRemoteCursors(): void;
+declare function startDriftHeartbeat(): void;
+declare function stopDriftHeartbeat(): void;
+declare function handleDriftCheck(d: any): void;
+declare function handleRemoteCursorMoved(d: any): void;
+declare function handleRemoteCursorLeft(id: string): void;
+declare function handleRemoteCursorPing(d: any): void;
+declare function handleRemoteDrawSegment(s: any): void;
+declare function handleRemoteDrawCleared(d: any): void;
+declare function syncMessageToPip(m: any): void;
+declare function syncPipMicButton(): void;
+declare function openCommandPalette(): void;
+declare function closeCommandPalette(): void;
+
+interface Window {
+    signalR?: any;
+    YT?: any;
+    Hls?: any;
+    onYouTubeIframeAPIReady?: () => void;
+    _localSpeaking?: boolean;
+    _terasaProfile?: any;
+    _terasaPresence?: any;
+    openCommandPalette?: () => void;
+    closeCommandPalette?: () => void;
+    setLaserColor?: (hex: string) => void;
+    clearRoomDrawings?: () => void;
+    toggleDocumentPiP?: () => Promise<void> | void;
+    closeDocumentPiP?: () => void;
+    openPollModal?: () => void;
+    closePollModal?: () => void;
+    fillPollPreset?: (q: string, opts: string[]) => void;
+    submitNewPoll?: () => void;
+    voteActivePoll?: (idx: number) => void;
+    closeActivePoll?: () => void;
+    renderRoomPoll?: (poll: any) => void;
+    togglePointerMode?: () => void;
+    toggleCursorsVisibility?: () => void;
+    clearAllRemoteCursors?: () => void;
+    startDriftHeartbeat?: () => void;
+    stopDriftHeartbeat?: () => void;
+    handleDriftCheck?: (d: any) => void;
+    handleRemoteCursorMoved?: (d: any) => void;
+    handleRemoteCursorLeft?: (id: string) => void;
+    handleRemoteCursorPing?: (d: any) => void;
+    handleRemoteDrawSegment?: (s: any) => void;
+    handleRemoteDrawCleared?: (d: any) => void;
+    syncMessageToPip?: (m: any) => void;
+    syncPipMicButton?: () => void;
+}

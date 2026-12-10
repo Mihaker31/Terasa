@@ -1,24 +1,63 @@
 // @ts-nocheck
-// Terasa Watch Together — Auto-Ducking, Movie Tinder Roulette, Shared Moments & Summary Card
+// Terasa Watch Together — Auto-Ducking, Movie Tinder Roulette, Shared Moments, Summary Card & Document PiP
 
+// ============================================================
 // AUTO-DUCKING ENGINE (Whisper Mode — Smooth Volume Lowering)
 // ============================================================
+let duckAnimRaf = null;
+let duckCurrentNorm = null;
+
 function toggleAutoDucking() {
     autoDuckEnabled = !autoDuckEnabled;
     saveTerasaSettings({ autoDucking: autoDuckEnabled });
     if (!autoDuckEnabled) restoreDuckingImmediate();
-    updateVoiceButtons();
+    if (typeof updateVoiceButtons === 'function') updateVoiceButtons();
     showToast(autoDuckEnabled ? 'Авто-приглушення фільму увімкнено' : 'Авто-приглушення вимкнено', 'info');
 }
 
-function setMediaVolumeSmooth(targetNorm) {
-    const v = Math.max(0, Math.min(1, targetNorm));
+function getCurrentMediaNormVolume() {
+    if (htmlVideo && Number.isFinite(htmlVideo.volume)) return htmlVideo.volume;
+    if (ytPlayer && typeof ytPlayer.getVolume === 'function') {
+        const yv = Number(ytPlayer.getVolume());
+        if (Number.isFinite(yv)) return yv / 100;
+    }
+    return 1.0;
+}
+
+function applyRawMediaVolume(norm) {
+    const v = Math.max(0, Math.min(1, norm));
+    duckCurrentNorm = v;
     if (htmlVideo) {
         try { htmlVideo.volume = v; } catch { }
     }
     if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
         try { ytPlayer.setVolume(Math.round(v * 100)); } catch { }
     }
+}
+
+function setMediaVolumeSmooth(targetNorm, durationMs = 180) {
+    const target = Math.max(0, Math.min(1, targetNorm));
+    if (duckAnimRaf) {
+        cancelAnimationFrame(duckAnimRaf);
+        duckAnimRaf = null;
+    }
+    const startVal = duckCurrentNorm !== null ? duckCurrentNorm : getCurrentMediaNormVolume();
+    if (durationMs <= 0 || Math.abs(target - startVal) < 0.01) {
+        applyRawMediaVolume(target);
+        return;
+    }
+    const startTs = performance.now();
+    const tick = (now) => {
+        const progress = Math.min(1, (now - startTs) / durationMs);
+        const eased = 1 - Math.pow(1 - progress, 2);
+        applyRawMediaVolume(startVal + (target - startVal) * eased);
+        if (progress < 1) {
+            duckAnimRaf = requestAnimationFrame(tick);
+        } else {
+            duckAnimRaf = null;
+        }
+    };
+    duckAnimRaf = requestAnimationFrame(tick);
 }
 
 function updateAutoDucking(someoneSpeaking) {
@@ -30,32 +69,53 @@ function updateAutoDucking(someoneSpeaking) {
     if (someoneSpeaking) {
         if (duckReleaseTimer) { clearTimeout(duckReleaseTimer); duckReleaseTimer = null; }
         if (!isDucked) {
-            if (htmlVideo && htmlVideo.volume > 0.35) duckBaselineHtmlVol = htmlVideo.volume;
-            if (ytPlayer && typeof ytPlayer.getVolume === 'function') {
-                const yv = ytPlayer.getVolume();
-                if (yv > 35) duckBaselineYtVol = yv;
+            // Always capture the user's real current volume before ducking (even if <= 35%)
+            if (htmlVideo && Number.isFinite(htmlVideo.volume)) {
+                duckBaselineHtmlVol = htmlVideo.volume;
             }
+            if (ytPlayer && typeof ytPlayer.getVolume === 'function') {
+                const yv = Number(ytPlayer.getVolume());
+                if (Number.isFinite(yv)) duckBaselineYtVol = yv;
+            }
+            const baseNorm = htmlVideo ? duckBaselineHtmlVol : (duckBaselineYtVol / 100);
             isDucked = true;
-            setMediaVolumeSmooth(Math.min(0.28, (htmlVideo ? duckBaselineHtmlVol : duckBaselineYtVol / 100) * 0.3));
+            setMediaVolumeSmooth(Math.min(baseNorm, Math.max(0.05, baseNorm * 0.3)), 160);
             if (pill) pill.classList.add('active');
         }
     } else if (isDucked && !duckReleaseTimer) {
         duckReleaseTimer = setTimeout(() => {
             duckReleaseTimer = null;
-            restoreDuckingImmediate();
+            restoreDuckingSmooth();
         }, 750);
     }
 }
 
-function restoreDuckingImmediate() {
+function restoreDuckingSmooth() {
     if (duckReleaseTimer) { clearTimeout(duckReleaseTimer); duckReleaseTimer = null; }
     if (isDucked) {
         isDucked = false;
-        if (htmlVideo) { try { htmlVideo.volume = Math.max(0.1, Math.min(1, duckBaselineHtmlVol)); } catch { } }
+        const target = htmlVideo
+            ? Math.max(0, Math.min(1, duckBaselineHtmlVol))
+            : Math.max(0, Math.min(1, duckBaselineYtVol / 100));
+        setMediaVolumeSmooth(target, 260);
+    }
+    const pill = document.getElementById('duck-pill');
+    if (pill) pill.classList.remove('active');
+}
+
+function restoreDuckingImmediate() {
+    if (duckReleaseTimer) { clearTimeout(duckReleaseTimer); duckReleaseTimer = null; }
+    if (duckAnimRaf) { cancelAnimationFrame(duckAnimRaf); duckAnimRaf = null; }
+    if (isDucked) {
+        isDucked = false;
+        if (htmlVideo) {
+            try { htmlVideo.volume = Math.max(0, Math.min(1, duckBaselineHtmlVol)); } catch { }
+        }
         if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
-            try { ytPlayer.setVolume(Math.max(10, Math.min(100, duckBaselineYtVol))); } catch { }
+            try { ytPlayer.setVolume(Math.max(0, Math.min(100, Math.round(duckBaselineYtVol)))); } catch { }
         }
     }
+    duckCurrentNorm = null;
     const pill = document.getElementById('duck-pill');
     if (pill) pill.classList.remove('active');
 }
@@ -63,26 +123,41 @@ function restoreDuckingImmediate() {
 // ============================================================
 // MOVIE TINDER / BLIND ROULETTE
 // ============================================================
+let rlAddingBusy = false;
+
 function openRouletteModal() {
-    document.getElementById('roulette-bg').classList.add('open');
+    const bg = document.getElementById('roulette-bg');
+    if (bg) bg.classList.add('open');
     renderRoulette(roomRoulette);
 }
+
 function closeRouletteModal() {
-    document.getElementById('roulette-bg').classList.remove('open');
+    const bg = document.getElementById('roulette-bg');
+    if (bg) bg.classList.remove('open');
 }
+
 function setRlSource(src, btn) {
     rlSourceType = src;
     document.querySelectorAll('#rl-src-tabs .src-tab').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('rl-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
-    document.getElementById('rl-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
-    document.getElementById('rl-url').placeholder = src === 'youtube' ? 'https://www.youtube.com/watch?v=...' : 'https://.../movie.mp4 або .m3u8';
+    if (btn) btn.classList.add('active');
+    const urlWrap = document.getElementById('rl-url-wrap');
+    const catWrap = document.getElementById('rl-cat-wrap');
+    const urlInp = document.getElementById('rl-url');
+    if (urlWrap) urlWrap.style.display = src === 'catalog' ? 'none' : 'block';
+    if (catWrap) catWrap.style.display = src === 'catalog' ? 'block' : 'none';
+    if (urlInp) {
+        urlInp.placeholder = src === 'youtube'
+            ? 'https://www.youtube.com/watch?v=...'
+            : 'https://.../movie.mp4 або .m3u8';
+    }
 }
-function addRouletteItem() {
-    if (!conn || !currentRoom) return;
+
+async function addRouletteItem() {
+    if (!conn || !currentRoom || rlAddingBusy) return;
     let src = rlSourceType, mid = null, title = '', url = '';
+
     if (src === 'catalog') {
-        mid = parseInt(document.getElementById('rl-cat-sel').value) || null;
+        mid = parseInt(document.getElementById('rl-cat-sel')?.value || '', 10) || null;
         const m = catalogMedia.find(x => x.id === mid);
         if (!m) return showToast('Оберіть фільм із Кінозалу', 'warning');
         title = m.title;
@@ -91,26 +166,59 @@ function addRouletteItem() {
         url = defTr ? defTr.streamUrl : (m.streamUrl || '');
         if (!url) return showToast('У цього фільму ще немає відеопотоку', 'warning');
     } else {
-        url = document.getElementById('rl-url').value.trim();
-        title = document.getElementById('rl-title').value.trim() || 'Варіант відео';
-        if (!url) return showToast('Вставте посилання на відео', 'warning');
+        const rawUrl = (document.getElementById('rl-url')?.value || '').trim();
+        const rawTitle = (document.getElementById('rl-title')?.value || '').trim();
+        if (!rawUrl) return showToast('Вставте посилання на відео', 'warning');
+        if (!/^https?:\/\//i.test(rawUrl)) {
+            return showToast('Посилання має починатися з http:// або https://', 'warning');
+        }
+        if (src === 'youtube' && typeof extractYouTubeId === 'function' && !extractYouTubeId(rawUrl)) {
+            return showToast('Некоректне посилання на YouTube', 'warning');
+        }
+
+        rlAddingBusy = true;
+        try {
+            if (typeof resolveSmartVideoInput === 'function') {
+                const resolved = await resolveSmartVideoInput(rawUrl, rawTitle, src);
+                if (!resolved?.ok) return;
+                src = resolved.sourceType || src;
+                url = resolved.resolvedUrl || rawUrl;
+                title = resolved.title || rawTitle || 'Варіант відео';
+            } else {
+                url = rawUrl;
+                title = rawTitle || 'Варіант відео';
+            }
+        } finally {
+            rlAddingBusy = false;
+        }
     }
+
     conn.invoke('AddRouletteCandidate', currentRoom.code, src, mid, title, url).catch(() => {});
-    document.getElementById('rl-title').value = '';
-    document.getElementById('rl-url').value = '';
+    const tEl = document.getElementById('rl-title');
+    const uEl = document.getElementById('rl-url');
+    if (tEl) tEl.value = '';
+    if (uEl) uEl.value = '';
 }
+
 function removeRouletteItem(id) {
     if (conn && currentRoom) conn.invoke('RemoveRouletteCandidate', currentRoom.code, id).catch(() => {});
 }
+
 function startRouletteSwipe() {
     if (conn && currentRoom) conn.invoke('StartRouletteSwipe', currentRoom.code).catch(() => {});
 }
+
 function castSwipe(id, liked) {
-    if (conn && currentRoom) conn.invoke('CastRouletteSwipe', currentRoom.code, id, liked).catch(() => {});
+    if (conn && currentRoom) conn.invoke('CastRouletteSwipe', currentRoom.code, id, !!liked).catch(() => {});
 }
+
 function resetRoulette(clearAll) {
+    if (clearAll && (roomRoulette?.candidates?.length || 0) > 0) {
+        if (!confirm('Очистити всі варіанти в рулетці?')) return;
+    }
     if (conn && currentRoom) conn.invoke('ResetRoulette', currentRoom.code, !!clearAll).catch(() => {});
 }
+
 function playRouletteWinner() {
     if (conn && currentRoom) {
         conn.invoke('PlayRouletteWinner', currentRoom.code).catch(() => {});
@@ -129,33 +237,36 @@ function renderRoulette(r) {
     const pLobby = document.getElementById('rl-phase-lobby');
     const pSwipe = document.getElementById('rl-phase-swipe');
     const pResult = document.getElementById('rl-phase-result');
-    if (!pLobby) return;
+    if (!pLobby || !pSwipe || !pResult) return;
 
     pLobby.style.display = roomRoulette.phase === 'lobby' ? 'block' : 'none';
     pSwipe.style.display = roomRoulette.phase === 'swiping' ? 'block' : 'none';
     pResult.style.display = roomRoulette.phase === 'result' ? 'block' : 'none';
 
-    const myUidNum = parseInt(uid) || 0;
+    const myUidNum = parseInt(uid, 10) || 0;
 
     if (roomRoulette.phase === 'lobby') {
         const listEl = document.getElementById('rl-list');
-        listEl.innerHTML = cands.map((c, idx) => `
-            <div class="part-row">
-                <div style="min-width:0;">
-                    <div style="font-weight:700;font-size:13px;">${idx + 1}. ${escapeHtml(c.title)}</div>
-                    <div style="font-size:11.5px;color:#a1a1aa;">Додав: ${escapeHtml(c.addedBy)} • ${escapeHtml(c.sourceType)}</div>
-                </div>
-                ${(isHost || c.addedByUserId === myUidNum) ? `<button class="d-btn-outline" style="padding:3px 8px;" onclick="removeRouletteItem('${escapeJsArg(c.id)}')">×</button>` : ''}
-            </div>`).join('') || '<div style="text-align:center;color:#a1a1aa;font-size:13px;padding:14px;">Варіантів поки немає. Додайте хоча б 2!</div>';
+        if (listEl) {
+            listEl.innerHTML = cands.map((c, idx) => `
+                <div class="part-row">
+                    <div style="min-width:0;">
+                        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${idx + 1}. ${escapeHtml(c.title)}</div>
+                        <div style="font-size:11.5px;color:#a1a1aa;">Додав: ${escapeHtml(c.addedBy)} • ${escapeHtml(c.sourceType)}</div>
+                    </div>
+                    ${(isHost || c.addedByUserId === myUidNum) ? `<button type="button" class="d-btn-outline" style="padding:3px 8px;flex-shrink:0;" onclick="removeRouletteItem('${escapeJsArg(c.id)}')" title="Прибрати">×</button>` : ''}
+                </div>`).join('') || '<div style="text-align:center;color:#a1a1aa;font-size:13px;padding:14px;">Варіантів поки немає. Додайте хоча б 2!</div>';
+        }
 
         const sBtn = document.getElementById('rl-start-btn');
         const clBtn = document.getElementById('rl-clear-btn');
         if (sBtn) sBtn.style.display = canControlPlayer() ? 'block' : 'none';
-        if (clBtn) clBtn.style.display = canControlPlayer() ? 'block' : 'none';
+        if (clBtn) clBtn.style.display = (canControlPlayer() && cands.length > 0) ? 'block' : 'none';
     } else if (roomRoulette.phase === 'swiping') {
         const remaining = cands.filter(c => !(c.likedBy || []).includes(myUidNum) && !(c.dislikedBy || []).includes(myUidNum));
         const doneCount = cands.length - remaining.length;
         const stage = document.getElementById('rl-swipe-stage');
+        if (!stage) return;
 
         if (remaining.length > 0) {
             const cur = remaining[0];
@@ -165,7 +276,7 @@ function renderRoulette(r) {
                     <span>${doneCount + 1} / ${cands.length}</span>
                 </div>
                 <div class="tinder-card">
-                    <span class="pill pill-amber" style="margin-bottom:8px;">${escapeHtml(cur.sourceType.toUpperCase())}</span>
+                    <span class="pill pill-amber" style="margin-bottom:8px;">${escapeHtml(String(cur.sourceType || '').toUpperCase())}</span>
                     <h4>${escapeHtml(cur.title)}</h4>
                     <div style="font-size:12.5px;color:#a1a1aa;">Запропонував: ${escapeHtml(cur.addedBy)}</div>
                     <div class="tinder-actions">
@@ -178,31 +289,33 @@ function renderRoulette(r) {
                 <div class="tinder-card">
                     <h4>Ви проголосували за всі ${cands.length} варіанти!</h4>
                     <div style="font-size:13px;color:#a1a1aa;margin-top:6px;">Чекаємо на решту учасників кімнати… Щойно буде 100% збіг або всі закінчать, з'явиться переможець.</div>
-                    ${canControlPlayer() ? `<button class="d-btn-outline" style="margin-top:14px;" onclick="resetRoulette(false)">Повернутись до списку</button>` : ''}
+                    ${canControlPlayer() ? `<button type="button" class="d-btn-outline" style="margin-top:14px;" onclick="resetRoulette(false)">Повернутись до списку</button>` : ''}
                 </div>`;
         }
     } else if (roomRoulette.phase === 'result') {
         const winner = cands.find(c => c.id === roomRoulette.winnerId) || cands[0];
         const ranked = [...cands].sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
         const st = document.getElementById('rl-result-stage');
+        if (!st) return;
+
         st.innerHTML = `
             <div class="tinder-card" style="border-color:#22c55e;">
                 <div style="font-size:13px;font-weight:700;color:#4ade80;margin-bottom:6px;">
                     ${roomRoulette.exactMatch ? '💘 100% ЗБІГ УСІЄЇ КОМПАНІЇ!' : '🎲 ПЕРЕМОЖЕЦЬ РУЛЕТКИ'}
                 </div>
                 <h4>${escapeHtml(winner?.title || 'Переможець')}</h4>
-                <div style="font-size:13px;color:#d4d4d8;margin-top:4px;">❤️ ${winner?.likesCount || 0} / ${roomRoulette.participantsCount} (${winner?.matchPercent || 0}% збіг)</div>
+                <div style="font-size:13px;color:#d4d4d8;margin-top:4px;">❤️ ${winner?.likesCount || 0} / ${roomRoulette.participantsCount || 1} (${winner?.matchPercent || 0}% збіг)</div>
                 ${canControlPlayer() ? `
                     <div style="display:flex;gap:8px;margin-top:16px;justify-content:center;flex-wrap:wrap;">
-                        <button class="d-btn-green" style="padding:10px 18px;" onclick="playRouletteWinner()">▶ Запустити переможця зараз</button>
-                        <button class="d-btn-outline" onclick="resetRoulette(false)">Зіграти ще</button>
+                        <button type="button" class="d-btn-green" style="padding:10px 18px;" onclick="playRouletteWinner()">▶ Запустити переможця зараз</button>
+                        <button type="button" class="d-btn-outline" onclick="resetRoulette(false)">Зіграти ще</button>
                     </div>` : ''}
             </div>
             <div style="font-size:12px;color:#a1a1aa;margin:10px 0 6px 0;">Усі результати:</div>
             ${ranked.map((c, i) => `
                 <div class="part-row">
-                    <span style="font-size:13px;">${i + 1}. ${escapeHtml(c.title)}</span>
-                    <span style="font-size:12px;color:#4ade80;font-weight:700;">❤️ ${c.likesCount} (${c.matchPercent}%)</span>
+                    <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${i + 1}. ${escapeHtml(c.title)}</span>
+                    <span style="font-size:12px;color:#4ade80;font-weight:700;flex-shrink:0;">❤️ ${c.likesCount || 0} (${c.matchPercent || 0}%)</span>
                 </div>`).join('')}`;
     }
 }
@@ -211,7 +324,11 @@ function renderRoulette(r) {
 document.addEventListener('keydown', (e) => {
     const bg = document.getElementById('roulette-bg');
     if (!bg || !bg.classList.contains('open') || roomRoulette.phase !== 'swiping') return;
-    const myUidNum = parseInt(uid) || 0;
+    if (document.getElementById('cmdk-bg')?.classList.contains('open')) return;
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+    const myUidNum = parseInt(uid, 10) || 0;
     const rem = (roomRoulette.candidates || []).filter(c => !(c.likedBy || []).includes(myUidNum) && !(c.dislikedBy || []).includes(myUidNum));
     if (!rem.length) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); castSwipe(rem[0].id, false); }
@@ -242,30 +359,44 @@ function tryCaptureVideoFrame() {
     }
 }
 
+function isSafeMomentFrameUrl(url) {
+    return typeof url === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/i.test(url) && url.length <= 86000;
+}
+
 function openMomentModal() {
     momTimeSec = getCurrentPlayerSec();
     momFrameData = tryCaptureVideoFrame();
-    document.getElementById('mom-time-info').textContent = `Таймкод: ${formatTime(momTimeSec)} • ${currentRoom?.videoTitle || ''}`;
+    const infoEl = document.getElementById('mom-time-info');
+    if (infoEl) infoEl.textContent = `Таймкод: ${formatTime(momTimeSec)} • ${currentRoom?.videoTitle || ''}`;
     const img = document.getElementById('mom-frame-prev');
-    if (momFrameData) { img.src = momFrameData; img.style.display = 'block'; }
-    else { img.style.display = 'none'; }
-    document.getElementById('mom-caption').value = '';
-    document.getElementById('moment-bg').classList.add('open');
-    setTimeout(() => document.getElementById('mom-caption').focus(), 60);
+    if (img) {
+        if (momFrameData) { img.src = momFrameData; img.style.display = 'block'; }
+        else { img.removeAttribute('src'); img.style.display = 'none'; }
+    }
+    const capInp = document.getElementById('mom-caption');
+    if (capInp) capInp.value = '';
+    document.getElementById('moment-bg')?.classList.add('open');
+    setTimeout(() => capInp?.focus(), 60);
 }
-function closeMomentModal() { document.getElementById('moment-bg').classList.remove('open'); }
+
+function closeMomentModal() {
+    document.getElementById('moment-bg')?.classList.remove('open');
+}
+
 function pickMomEmoji(em, btn) {
     momEmoji = em;
     document.querySelectorAll('.emoji-pick').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    if (btn) btn.classList.add('active');
 }
+
 function submitMoment() {
     if (!conn || !currentRoom) return;
-    const cap = document.getElementById('mom-caption').value.trim() || 'Топ момент!';
+    const cap = (document.getElementById('mom-caption')?.value || '').trim() || 'Топ момент!';
     conn.invoke('SaveWatchMoment', currentRoom.code, momTimeSec, cap, momEmoji, momFrameData).catch(() => {});
     closeMomentModal();
     showToast('Момент збережено у стрічку кімнати!', 'success');
 }
+
 function deleteMoment(id) {
     if (conn && currentRoom) conn.invoke('DeleteWatchMoment', currentRoom.code, id).catch(() => {});
 }
@@ -273,36 +404,40 @@ function deleteMoment(id) {
 function renderMoments(list) {
     roomMoments = list || [];
     const cnt = document.getElementById('mom-cnt');
-    if (cnt) cnt.textContent = roomMoments.length;
+    if (cnt) cnt.textContent = roomMoments.length > 0 ? `(${roomMoments.length})` : '';
     const box = document.getElementById('moments-list');
     if (!box) return;
     if (!roomMoments.length) {
-        box.innerHTML = '<div style="text-align:center;color:#a1a1aa;font-size:13px;padding:24px 10px;">Моментів ще немає.<br>Натисніть «📸 Момент» під відео, щоб зберегти смішну або епічну сцену!</div>';
+        box.innerHTML = '<div style="text-align:center;color:#a1a1aa;font-size:13px;padding:18px 10px;">Моментів ще немає.<br>Натисніть «📸 Момент» вище, щоб зберегти смішну або епічну сцену!</div>';
         return;
     }
-    const myUidNum = parseInt(uid) || 0;
+    const myUidNum = parseInt(uid, 10) || 0;
     box.innerHTML = roomMoments.map(m => `
         <div class="moment-card">
-            ${m.frameDataUrl ? `<img src="${m.frameDataUrl}" alt="">` : ''}
+            ${isSafeMomentFrameUrl(m.frameDataUrl) ? `<img src="${escapeHtml(m.frameDataUrl)}" alt="Кадр моменту">` : ''}
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <button type="button" class="tc-link" onclick="jumpToTimecode(${Math.floor(m.timeSeconds)})">▶ ${escapeHtml(m.timeLabel)}</button>
+                <button type="button" class="tc-link" onclick="jumpToTimecode(${Math.floor(m.timeSeconds || 0)})">▶ ${escapeHtml(m.timeLabel)}</button>
                 <div style="display:flex;align-items:center;gap:6px;">
                     <span style="font-size:11px;color:#a1a1aa;">${escapeHtml(m.author)}</span>
-                    ${(isHost || m.userId === myUidNum) ? `<button class="d-btn-outline" style="padding:1px 6px;font-size:11px;" onclick="deleteMoment('${escapeJsArg(m.id)}')">×</button>` : ''}
+                    ${(isHost || m.userId === myUidNum) ? `<button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;" onclick="deleteMoment('${escapeJsArg(m.id)}')" title="Видалити момент">×</button>` : ''}
                 </div>
             </div>
-            <div style="font-size:13px;color:#f4f4f5;">${escapeHtml(m.emoji)} ${escapeHtml(m.caption)}</div>
+            <div style="font-size:13px;color:#f4f4f5;word-break:break-word;">${escapeHtml(m.emoji)} ${escapeHtml(m.caption)}</div>
         </div>`).join('');
     if (document.getElementById('summary-bg')?.classList.contains('open')) drawSummaryCanvas();
 }
 
 function openSummaryModal() {
-    document.getElementById('sum-title').textContent = currentRoom?.videoTitle || 'Фільм';
-    document.getElementById('summary-bg').classList.add('open');
+    const tEl = document.getElementById('sum-title');
+    if (tEl) tEl.textContent = currentRoom?.videoTitle || 'Фільм';
+    document.getElementById('summary-bg')?.classList.add('open');
     renderRatings(roomRatings);
     drawSummaryCanvas();
 }
-function closeSummaryModal() { document.getElementById('summary-bg').classList.remove('open'); }
+
+function closeSummaryModal() {
+    document.getElementById('summary-bg')?.classList.remove('open');
+}
 
 function submitMyRating(score) {
     if (conn && currentRoom) conn.invoke('SubmitRoomRating', currentRoom.code, score).catch(() => {});
@@ -310,7 +445,7 @@ function submitMyRating(score) {
 
 function renderRatings(r) {
     roomRatings = r || { average: 0, count: 0, entries: [] };
-    const myUidNum = parseInt(uid) || 0;
+    const myUidNum = parseInt(uid, 10) || 0;
     const myEntry = (roomRatings.entries || []).find(e => e.userId === myUidNum);
     const grid = document.getElementById('sum-score-grid');
     if (grid) {
@@ -336,17 +471,54 @@ function renderRatings(r) {
     if (document.getElementById('summary-bg')?.classList.contains('open')) drawSummaryCanvas();
 }
 
+function fitCanvasText(ctx, text, maxWidth) {
+    const s = String(text || '');
+    if (ctx.measureText(s).width <= maxWidth) return s;
+    let lo = 0, hi = s.length;
+    while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(s.slice(0, mid) + '…').width <= maxWidth) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo > 0 ? s.slice(0, lo) + '…' : '…';
+}
+
+function wrapCanvasLines(ctx, text, maxWidth, maxLines = 2) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [''];
+    const lines = [];
+    let current = '';
+    for (let i = 0; i < words.length; i++) {
+        const candidate = current ? `${current} ${words[i]}` : words[i];
+        if (ctx.measureText(candidate).width <= maxWidth) {
+            current = candidate;
+        } else {
+            if (current) lines.push(current);
+            if (lines.length === maxLines - 1) {
+                const rest = words.slice(i).join(' ');
+                lines.push(fitCanvasText(ctx, rest, maxWidth));
+                return lines;
+            }
+            current = fitCanvasText(ctx, words[i], maxWidth);
+        }
+    }
+    if (current) lines.push(current);
+    return lines.slice(0, maxLines);
+}
+
 function drawSummaryCanvas() {
     const c = document.getElementById('summary-canvas');
     if (!c) return;
     const ctx = c.getContext('2d');
+    if (!ctx) return;
     const W = c.width, H = c.height;
+    const innerMaxW = W - 128;
 
     // Rich dark cinema gradient background
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#13131a');
-    bg.addColorStop(0.5, '#191622');
-    bg.addColorStop(1, '#111116');
+    bg.addColorStop(0, '#12121a');
+    bg.addColorStop(0.5, '#191624');
+    bg.addColorStop(1, '#101016');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
@@ -370,32 +542,29 @@ function drawSummaryCanvas() {
     ctx.fillText('TERASA · WATCH TOGETHER', 94, 93);
     ctx.fillStyle = '#9ca3af';
     ctx.font = '500 20px Inter, Arial, sans-serif';
-    ctx.fillText(new Date().toLocaleDateString('uk-UA'), W - 180, 93);
+    const dateStr = new Date().toLocaleDateString('uk-UA');
+    const dateW = ctx.measureText(dateStr).width;
+    ctx.fillText(dateStr, W - 64 - dateW, 93);
 
-    // Movie title (wrap up to 2 lines)
+    // Movie title (pixel-accurate wrapping up to 2 lines)
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 44px Inter, Arial, sans-serif';
-    const title = currentRoom?.videoTitle || 'Спільний перегляд';
-    const words = title.split(' ');
-    let line1 = '', line2 = '';
-    for (const wd of words) {
-        if ((line1 + ' ' + wd).trim().length <= 26) line1 = (line1 + ' ' + wd).trim();
-        else line2 = (line2 + ' ' + wd).trim();
-    }
-    ctx.fillText(line1, 64, 185);
-    if (line2) ctx.fillText(line2.slice(0, 28), 64, 240);
+    const titleLines = wrapCanvasLines(ctx, currentRoom?.videoTitle || 'Спільний перегляд', innerMaxW, 2);
+    ctx.fillText(titleLines[0] || '', 64, 185);
+    if (titleLines[1]) ctx.fillText(titleLines[1], 64, 240);
 
     ctx.fillStyle = '#a1a1aa';
     ctx.font = '500 22px Inter, Arial, sans-serif';
-    ctx.fillText(`Кімната: ${currentRoom?.name || ''}  •  Глядачів: ${roomParticipants.length}`, 64, line2 ? 286 : 235);
+    const roomMeta = fitCanvasText(ctx, `Кімната: ${currentRoom?.name || ''}  •  Глядачів: ${roomParticipants.length}`, innerMaxW);
+    ctx.fillText(roomMeta, 64, titleLines[1] ? 286 : 235);
 
     // Rating Box
-    const rTop = line2 ? 325 : 280;
+    const rTop = titleLines[1] ? 325 : 280;
     ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    ctx.fillRect(64, rTop, W - 128, 170);
+    ctx.fillRect(64, rTop, innerMaxW, 170);
     ctx.strokeStyle = 'rgba(255,255,255,0.1)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(64, rTop, W - 128, 170);
+    ctx.strokeRect(64, rTop, innerMaxW, 170);
 
     ctx.fillStyle = '#fbbf24';
     ctx.font = '700 58px Inter, Arial, sans-serif';
@@ -403,10 +572,10 @@ function drawSummaryCanvas() {
 
     ctx.fillStyle = '#d4d4d8';
     ctx.font = '500 22px Inter, Arial, sans-serif';
-    const rLine = roomRatings.count > 0
-        ? roomRatings.entries.slice(0, 5).map(e => `${e.username}: ${e.score}/10`).join('   ·   ')
+    const rLineRaw = roomRatings.count > 0
+        ? roomRatings.entries.slice(0, 6).map(e => `${e.username}: ${e.score}/10`).join('   ·   ')
         : 'Оцініть фільм у вікні вище, щоб додати бали друзів';
-    ctx.fillText(rLine.slice(0, 62), 92, rTop + 134);
+    ctx.fillText(fitCanvasText(ctx, rLineRaw, innerMaxW - 56), 92, rTop + 134);
 
     // Top Moments Section
     let y = rTop + 230;
@@ -419,20 +588,22 @@ function drawSummaryCanvas() {
     if (!topMoms.length) {
         ctx.fillStyle = '#9ca3af';
         ctx.font = '500 22px Inter, Arial, sans-serif';
-        ctx.fillText('Зберігайте найкращі сцени кнопкою «📸 Момент» під плеєром', 64, y + 36);
+        ctx.fillText(fitCanvasText(ctx, 'Зберігайте найкращі сцени у вкладці «Інтерактив» → «📸 Момент»', innerMaxW), 64, y + 36);
     } else {
         topMoms.forEach(m => {
             ctx.fillStyle = 'rgba(255,255,255,0.045)';
-            ctx.fillRect(64, y, W - 128, 92);
+            ctx.fillRect(64, y, innerMaxW, 92);
             ctx.fillStyle = '#fda4af';
             ctx.font = '700 21px Consolas, monospace';
-            ctx.fillText(m.timeLabel, 86, y + 36);
+            const tLabel = String(m.timeLabel || '0:00');
+            ctx.fillText(tLabel, 86, y + 36);
+            const tLabelW = ctx.measureText(tLabel).width;
             ctx.fillStyle = '#9ca3af';
             ctx.font = '500 19px Inter, Arial, sans-serif';
-            ctx.fillText(`— ${m.author}`, 180, y + 36);
+            ctx.fillText(fitCanvasText(ctx, `— ${m.author || ''}`, innerMaxW - 60 - tLabelW), 102 + tLabelW, y + 36);
             ctx.fillStyle = '#ffffff';
             ctx.font = '600 23px Inter, Arial, sans-serif';
-            ctx.fillText(`${m.emoji} ${m.caption}`.slice(0, 52), 86, y + 72);
+            ctx.fillText(fitCanvasText(ctx, `${m.emoji || '🎬'} ${m.caption || ''}`, innerMaxW - 44), 86, y + 72);
             y += 108;
         });
     }
@@ -446,32 +617,62 @@ function drawSummaryCanvas() {
 function downloadSummaryPng() {
     drawSummaryCanvas();
     const c = document.getElementById('summary-canvas');
-    const a = document.createElement('a');
-    a.download = `terasa_watch_summary_${Date.now()}.png`;
-    a.href = c.toDataURL('image/png');
-    a.click();
-    showToast('PNG-картку підсумку збережено!', 'success');
+    if (!c) return;
+    try {
+        const a = document.createElement('a');
+        a.download = `terasa_watch_summary_${Date.now()}.png`;
+        a.href = c.toDataURL('image/png');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('PNG-картку підсумку збережено!', 'success');
+    } catch {
+        showToast('Не вдалося експортувати PNG-картку', 'error');
+    }
 }
 
 function copySummaryTelegram() {
     const lines = [
-        `🎬 Підсумок вечора в Terasa Watch Together`,
+        '🎬 Підсумок вечора в Terasa Watch Together',
         `Фільм: ${currentRoom?.videoTitle || ''}`,
         roomRatings.count > 0
             ? `⭐ Оцінка компанії: ${roomRatings.average}/10 (${roomRatings.entries.map(e => `${e.username} ${e.score}`).join(', ')})`
-            : `⭐ Оцінок ще немає`,
+            : '⭐ Оцінок ще немає',
         ...(roomMoments.length ? ['', '📸 Топ-моменти:', ...roomMoments.slice(0, 5).map(m => `• [${m.timeLabel}] ${m.emoji} ${m.caption} (${m.author})`)] : [])
     ];
-    navigator.clipboard?.writeText(lines.join('\n'));
-    showToast('Підсумок скопійовано для Telegram!', 'success');
+    const text = lines.join('\n');
+
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text)
+            .then(() => showToast('Підсумок скопійовано для Telegram!', 'success'))
+            .catch(() => fallbackCopyText(text));
+    } else {
+        fallbackCopyText(text);
+    }
 }
 
+function fallbackCopyText(text) {
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        showToast(ok ? 'Підсумок скопійовано для Telegram!' : 'Не вдалося скопіювати автоматично', ok ? 'success' : 'warning');
+    } catch {
+        showToast('Не вдалося скопіювати автоматично', 'warning');
+    }
+}
 
 // ============================================================
 // DOCUMENT PICTURE-IN-PICTURE API (Floating Video + Live Chat + Mic)
 // ============================================================
 let activePipWindow = null;
 let pipVideoPlaceholder = null;
+let restoringPip = false;
 
 function updatePipButtonState(open) {
     const btn = document.getElementById('btn-doc-pip');
@@ -480,26 +681,41 @@ function updatePipButtonState(open) {
     btn.style.borderColor = open ? '#e11d48' : '';
 }
 
-window.closeDocumentPiP = () => {
-    if (activePipWindow && !activePipWindow.closed) {
-        try { activePipWindow.close(); } catch { }
+window.syncPipMicButton = () => {
+    if (!activePipWindow || activePipWindow.closed) return;
+    const micBtn = activePipWindow.document.getElementById('pip-mic-btn');
+    if (micBtn) {
+        micBtn.textContent = inVoice ? (voiceMuted ? '🔇 Мікро' : '🎙 Мікро') : '🎙 Голос';
     }
+};
+
+window.closeDocumentPiP = () => {
+    const win = activePipWindow;
     restoreVideoFromPip();
+    if (win && !win.closed) {
+        try { win.close(); } catch { }
+    }
 };
 
 function restoreVideoFromPip() {
-    const vbox = activePipWindow?.document?.getElementById('video-box') || document.getElementById('video-box');
-    const stageCard = document.getElementById('stage-card');
-    if (vbox && pipVideoPlaceholder && pipVideoPlaceholder.parentNode) {
-        pipVideoPlaceholder.parentNode.replaceChild(vbox, pipVideoPlaceholder);
-        pipVideoPlaceholder = null;
-    } else if (vbox && stageCard && !stageCard.contains(vbox)) {
-        const subBar = document.getElementById('sub-bar');
-        if (subBar) stageCard.insertBefore(vbox, subBar);
-        else stageCard.appendChild(vbox);
+    if (restoringPip) return;
+    restoringPip = true;
+    try {
+        const vbox = activePipWindow?.document?.getElementById('video-box') || document.getElementById('video-box');
+        const stageCard = document.getElementById('stage-card');
+        if (vbox && pipVideoPlaceholder && pipVideoPlaceholder.parentNode) {
+            pipVideoPlaceholder.parentNode.replaceChild(vbox, pipVideoPlaceholder);
+            pipVideoPlaceholder = null;
+        } else if (vbox && stageCard && !stageCard.contains(vbox)) {
+            const subBar = document.getElementById('sub-bar');
+            if (subBar) stageCard.insertBefore(vbox, subBar);
+            else stageCard.appendChild(vbox);
+        }
+        activePipWindow = null;
+        updatePipButtonState(false);
+    } finally {
+        restoringPip = false;
     }
-    activePipWindow = null;
-    updatePipButtonState(false);
 }
 
 window.syncMessageToPip = (m) => {
@@ -525,7 +741,7 @@ window.toggleDocumentPiP = async () => {
     // Native Document Picture-in-Picture (Chrome / Edge / Firefox 151+)
     if ('documentPictureInPicture' in window) {
         const videoBox = document.getElementById('video-box');
-        if (!videoBox) return;
+        if (!videoBox || !videoBox.parentNode) return;
 
         try {
             const pipWin = await window.documentPictureInPicture.requestWindow({
@@ -538,10 +754,10 @@ window.toggleDocumentPiP = async () => {
             const style = pipWin.document.createElement('style');
             style.textContent = `
                 * { box-sizing: border-box; }
-                html, body { margin:0; padding:0; height:100%; background:#0e0e12; color:#f4f4f5; font-family:Inter,system-ui,sans-serif; overflow:hidden; }
+                html, body { margin:0; padding:0; height:100%; background:#0d0d12; color:#f4f4f5; font-family:Inter,system-ui,sans-serif; overflow:hidden; }
                 .pip-shell { display:flex; flex-direction:column; height:100vh; }
-                .pip-bar { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 10px; background:#16161d; border-bottom:1px solid #262632; font-size:12px; }
-                .pip-btn { padding:4px 8px; border-radius:6px; border:1px solid #343442; background:#1f1f29; color:#f4f4f5; font-size:11.5px; font-weight:600; cursor:pointer; }
+                .pip-bar { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 10px; background:#15151f; border-bottom:1px solid #262636; font-size:12px; }
+                .pip-btn { padding:4px 8px; border-radius:6px; border:1px solid #343445; background:#1f1f2b; color:#f4f4f5; font-size:11.5px; font-weight:600; cursor:pointer; }
                 .pip-btn:hover { border-color:#e11d48; }
                 #video-box { width:100%; aspect-ratio:16/9; background:#000; position:relative; flex-shrink:0; display:grid; place-items:center; overflow:hidden; }
                 #video-box video, #video-box iframe, #yt-player-host { width:100%; height:100%; border:0; }
@@ -549,10 +765,10 @@ window.toggleDocumentPiP = async () => {
                 .float-react { position:absolute; bottom:0; font-size:22px; animation: floatUp 2.1s ease-out forwards; }
                 @keyframes floatUp { 0%{transform:translateY(0);opacity:1} 100%{transform:translateY(-140px);opacity:0} }
                 .pip-chat { flex:1; overflow-y:auto; padding:8px 10px; display:flex; flex-direction:column; gap:5px; font-size:12px; }
-                .pip-msg { background:#1a1a23; padding:5px 8px; border-radius:7px; word-break:break-word; }
+                .pip-msg { background:#1a1a25; padding:5px 8px; border-radius:7px; word-break:break-word; }
                 .pip-msg.sys { background:transparent; color:#9ca3af; font-size:11px; text-align:center; padding:2px; }
-                .pip-form { display:flex; gap:6px; padding:7px 9px; border-top:1px solid #262632; background:#14141a; }
-                .pip-inp { flex:1; padding:6px 9px; border-radius:6px; border:1px solid #323240; background:#0e0e13; color:#fff; font-size:12.5px; outline:none; }
+                .pip-form { display:flex; gap:6px; padding:7px 9px; border-top:1px solid #262636; background:#13131b; }
+                .pip-inp { flex:1; padding:6px 9px; border-radius:6px; border:1px solid #323244; background:#0d0d13; color:#fff; font-size:12.5px; outline:none; }
                 .pip-inp:focus { border-color:#e11d48; }
                 .pip-send { padding:6px 11px; border-radius:6px; border:none; background:#e11d48; color:#fff; font-weight:700; cursor:pointer; }
             `;
@@ -580,21 +796,30 @@ window.toggleDocumentPiP = async () => {
 
             // Leave a tidy placeholder in the main window & move live videoBox into PiP
             pipVideoPlaceholder = document.createElement('div');
-            pipVideoPlaceholder.style.cssText = 'aspect-ratio:16/9;background:#111116;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#a1a1aa;font-size:13.5px;';
+            pipVideoPlaceholder.style.cssText = 'aspect-ratio:16/9;background:#101017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#a1a1aa;font-size:13.5px;padding:16px;text-align:center;';
             pipVideoPlaceholder.innerHTML = '<div>🪟 Відео відкрито в міні-вікні поверх усіх програм</div><button type="button" class="d-btn-outline" onclick="closeDocumentPiP()">Повернути на сторінку</button>';
             videoBox.parentNode.replaceChild(pipVideoPlaceholder, videoBox);
 
             const slot = pipWin.document.getElementById('pip-video-slot');
             slot.replaceWith(videoBox);
 
-            // Copy last 12 chat items into mini-chat
+            // Copy last 12 chat items cleanly into mini-chat
             const mainFeed = document.getElementById('chat-feed');
             const pipFeed = pipWin.document.getElementById('pip-chat-feed');
             if (mainFeed && pipFeed) {
                 Array.from(mainFeed.children).slice(-12).forEach(el => {
                     const row = pipWin.document.createElement('div');
-                    row.className = 'pip-msg' + (el.classList.contains('sys') ? ' sys' : '');
-                    row.textContent = el.textContent;
+                    const isSys = el.classList.contains('sys');
+                    row.className = 'pip-msg' + (isSys ? ' sys' : '');
+                    if (isSys) {
+                        row.textContent = el.textContent;
+                    } else {
+                        const author = el.querySelector('.chat-meta strong')?.textContent?.trim() || '';
+                        const body = el.children[1]?.textContent?.trim() || el.textContent;
+                        row.innerHTML = author
+                            ? `<strong>${escapeHtml(author)}:</strong> <span>${escapeHtml(body)}</span>`
+                            : `<span>${escapeHtml(body)}</span>`;
+                    }
                     pipFeed.appendChild(row);
                 });
                 pipFeed.scrollTop = pipFeed.scrollHeight;
@@ -606,7 +831,7 @@ window.toggleDocumentPiP = async () => {
             micBtn.onclick = async () => {
                 if (!inVoice) await toggleVoiceChat(false);
                 else await toggleVoiceMute();
-                micBtn.textContent = inVoice ? (voiceMuted ? '🔇 Мікро' : '🎙 Мікро') : '🎙 Голос';
+                window.syncPipMicButton();
             };
             pipWin.document.getElementById('pip-chat-form').onsubmit = (e) => {
                 e.preventDefault();
