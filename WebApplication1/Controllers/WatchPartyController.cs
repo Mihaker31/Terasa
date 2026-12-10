@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text;
 using WebApplication1.Data;
 using WebApplication1.Services;
@@ -10,27 +13,29 @@ namespace WebApplication1.Controllers
     [Route("api/[controller]")]
     public class WatchPartyController : ControllerBase
     {
+        private const int MaxResolveRequestsPerMinutePerIp = 25;
+        private const int MaxUrlLength = 2048;
+
+        private static readonly ConcurrentDictionary<string, (long MinuteBucket, int Count)> ResolveRateBuckets = new();
+
         private readonly AppDbContext _context;
         private readonly WatchPartyStore _store;
         private readonly AccessControlService _access;
         private readonly FeatureFlagService _features;
         private readonly VideoResolverService _resolver;
-        private readonly IHttpClientFactory _httpFactory;
 
         public WatchPartyController(
             AppDbContext context,
             WatchPartyStore store,
             AccessControlService access,
             FeatureFlagService features,
-            VideoResolverService resolver,
-            IHttpClientFactory httpFactory)
+            VideoResolverService resolver)
         {
             _context = context;
             _store = store;
             _access = access;
             _features = features;
             _resolver = resolver;
-            _httpFactory = httpFactory;
         }
 
         public class CreateRoomRequest
@@ -39,7 +44,7 @@ namespace WebApplication1.Controllers
             public string Password { get; set; } = string.Empty;
             public bool IsPublic { get; set; } = true;
             public bool AllowEveryoneControl { get; set; } = false;
-            public string SourceType { get; set; } = "direct"; // direct | youtube | catalog
+            public string SourceType { get; set; } = "direct"; // direct | youtube | catalog | embed
             public int? MediaItemId { get; set; }
             public string VideoTitle { get; set; } = string.Empty;
             public string VideoUrl { get; set; } = string.Empty;
@@ -47,8 +52,6 @@ namespace WebApplication1.Controllers
             public string GuestName { get; set; } = string.Empty;
         }
 
-        
-        
         public class ResolveUrlRequest
         {
             public string Url { get; set; } = string.Empty;
@@ -56,107 +59,7 @@ namespace WebApplication1.Controllers
         }
 
         [HttpPost("resolve-url")]
-        public async Task<IActionResult> ResolveVideoUrl([FromBody] ResolveUrlRequest req, CancellationToken ct)
-        {
-            if (req == null || string.IsNullOrWhiteSpace(req.Url))
-                return BadRequest(new { message = "Вставте посилання" });
-
-            var result = await _resolver.ResolveAsync(req.Url, req.Title, ct);
-            if (!result.Ok)
-                return BadRequest(new { message = result.Note, resolved = result });
-
-            return Ok(result);
-        }
-
-        [HttpGet("clean-hls")]
-        public async Task<IActionResult> GetCleanHlsManifest([FromQuery] string url, CancellationToken ct)
-        {
-            if (!VideoResolverService.IsSafePublicHttpUri(url, out var manifestUri) || manifestUri == null)
-                return BadRequest("Invalid HLS URL");
-
-            try
-            {
-                var client = _httpFactory.CreateClient();
-                client.Timeout = TimeSpan.FromSeconds(10);
-                using var req = new HttpRequestMessage(HttpMethod.Get, manifestUri);
-                req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
-                req.Headers.Referrer = new Uri($"{manifestUri.Scheme}://{manifestUri.Host}/");
-
-                using var resp = await client.SendAsync(req, ct);
-                if (!resp.IsSuccessStatusCode)
-                    return StatusCode((int)resp.StatusCode);
-
-                string rawManifest = await resp.Content.ReadAsStringAsync(ct);
-                if (!rawManifest.TrimStart().StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase))
-                    return Content(rawManifest, resp.Content.Headers.ContentType?.ToString() ?? "application/vnd.apple.mpegurl", Encoding.UTF8);
-
-                string cleaned = VideoResolverService.CleanM3u8Manifest(rawManifest, manifestUri);
-                Response.Headers["Cache-Control"] = "no-store";
-                return Content(cleaned, "application/vnd.apple.mpegurl", Encoding.UTF8);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(502, ex.Message);
-            }
-        }
-
-        [HttpGet("ice-config")]
-        public async Task<IActionResult> GetIceConfig()
-        {
-            var servers = new List<object>
-            {
-                new { urls = "stun:stun.l.google.com:19302" },
-                new { urls = "stun:stun.cloudflare.com:3478" }
-            };
-
-            var map = await _context.AppSettings.AsNoTracking()
-                .Where(s => s.Key == "TurnServerUrl" || s.Key == "TurnUsername" || s.Key == "TurnCredential")
-                .ToDictionaryAsync(s => s.Key, s => s.Value);
-
-            if (map.TryGetValue("TurnServerUrl", out var turnUrl) && !string.IsNullOrWhiteSpace(turnUrl))
-            {
-                servers.Add(new
-                {
-                    urls = turnUrl.Trim(),
-                    username = map.TryGetValue("TurnUsername", out var u) ? u : "",
-                    credential = map.TryGetValue("TurnCredential", out var c) ? c : ""
-                });
-            }
-
-            return Ok(new { iceServers = servers });
-        }
-
-        [HttpGet("presence")]
-        public IActionResult GetPresence() => Ok(_store.GetLivePresence());
-
-        [HttpGet("rooms")]
-        public IActionResult ListRooms()
-        {
-            return Ok(_store.ListPublicRooms());
-        }
-
-        [HttpGet("rooms/{code}")]
-        public IActionResult GetRoomInfo(string code)
-        {
-            var room = _store.GetRoom(code);
-            if (room == null) return NotFound(new { message = "Кімнату не знайдено" });
-
-            lock (room.SyncLock)
-            {
-                return Ok(new
-                {
-                    code = room.Code,
-                    name = room.Name,
-                    hostName = room.HostName,
-                    videoTitle = room.VideoTitle,
-                    hasPassword = !string.IsNullOrEmpty(room.Password),
-                    participantsCount = room.Participants.Count
-                });
-            }
-        }
-
-        [HttpPost("rooms")]
-        public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest req)
+        public async Task<IActionResult> ResolveVideoUrl([FromBody] ResolveUrlRequest? req, CancellationToken ct)
         {
             var (user, decision) = await _access.ResolveCallerAsync(_context, Request);
             if (user != null && decision != null && decision.IsBanned)
@@ -166,41 +69,231 @@ namespace WebApplication1.Controllers
             if (!isAdminCaller && !await _features.IsEnabledAsync(_context, "WatchTogether"))
                 return StatusCode(403, new { message = "Кімнати Watch Together тимчасово вимкнено адміністратором." });
 
-            if (req == null) return BadRequest(new { message = "Некоректні дані" });
+            if (!isAdminCaller && !AllowResolveForIp(GetClientIp()))
+                return StatusCode(429, new { message = "Забагато запитів на розбір посилань. Зачекайте хвилину." });
 
-            string sourceType = req.SourceType;
-            string videoTitle = req.VideoTitle;
-            string videoUrl = req.VideoUrl;
+            if (req == null || string.IsNullOrWhiteSpace(req.Url))
+                return BadRequest(new { message = "Вставте посилання" });
+
+            string rawUrl = req.Url.Trim();
+            if (rawUrl.Length > MaxUrlLength)
+                return BadRequest(new { message = "Посилання занадто довге" });
+
+            // Avoid double-wrapping already-proxied clean-hls URLs
+            if (TryNormalizeCleanHlsUrl(rawUrl, out var safeProxyUrl))
+            {
+                string safeTitle = string.IsNullOrWhiteSpace(req.Title) ? "Відеопотік" : req.Title.Trim();
+                if (safeTitle.Length > 180) safeTitle = safeTitle[..180];
+                return Ok(new ResolvedVideoResult(
+                    true, safeProxyUrl, "direct", safeTitle, "", true,
+                    "HLS-потік уже підключено через фільтр реклами."));
+            }
+
+            var result = await _resolver.ResolveAsync(rawUrl, req.Title, ct);
+            if (!result.Ok)
+                return BadRequest(new { message = result.Note, resolved = result });
+
+            return Ok(result);
+        }
+
+        [HttpGet("clean-hls")]
+        public async Task<IActionResult> GetCleanHlsManifest([FromQuery] string? url, CancellationToken ct)
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+            if (string.IsNullOrWhiteSpace(url))
+                return BadRequest("Invalid HLS URL");
+
+            var cleaned = await _resolver.FetchAndCleanHlsManifestAsync(url, ct);
+            if (!cleaned.Ok)
+                return StatusCode(cleaned.StatusCode, cleaned.Error ?? "Failed to fetch HLS manifest");
+
+            return Content(cleaned.Content, cleaned.ContentType, Encoding.UTF8);
+        }
+
+        [HttpGet("ice-config")]
+        public async Task<IActionResult> GetIceConfig(CancellationToken ct)
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+
+            var (user, decision) = await _access.ResolveCallerAsync(_context, Request);
+            if (user != null && decision != null && decision.IsBanned)
+                return StatusCode(403, new { message = "Доступ обмежено адміністратором" });
+
+            var servers = new List<object>
+            {
+                new { urls = "stun:stun.l.google.com:19302" },
+                new { urls = "stun:stun.cloudflare.com:3478" }
+            };
+
+            bool isAdminCaller = decision?.CanAccessAdmin == true;
+            bool allowTurn = isAdminCaller ||
+                (await _features.IsEnabledAsync(_context, "WatchTogether") &&
+                 await _features.IsEnabledAsync(_context, "VoiceChat"));
+
+            if (allowTurn)
+            {
+                var map = await _context.AppSettings.AsNoTracking()
+                    .Where(s => s.Key == "TurnServerUrl" || s.Key == "TurnUsername" || s.Key == "TurnCredential")
+                    .ToDictionaryAsync(s => s.Key, s => s.Value, ct);
+
+                if (map.TryGetValue("TurnServerUrl", out var turnUrl) && !string.IsNullOrWhiteSpace(turnUrl))
+                {
+                    string cleanTurnUrl = turnUrl.Trim();
+                    if (cleanTurnUrl.StartsWith("turn:", StringComparison.OrdinalIgnoreCase) ||
+                        cleanTurnUrl.StartsWith("turns:", StringComparison.OrdinalIgnoreCase) ||
+                        cleanTurnUrl.StartsWith("stun:", StringComparison.OrdinalIgnoreCase) ||
+                        cleanTurnUrl.StartsWith("stuns:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string u = map.TryGetValue("TurnUsername", out var uv) ? (uv ?? string.Empty).Trim() : string.Empty;
+                        string c = map.TryGetValue("TurnCredential", out var cv) ? (cv ?? string.Empty).Trim() : string.Empty;
+
+                        if (string.IsNullOrEmpty(u) && string.IsNullOrEmpty(c))
+                            servers.Add(new { urls = cleanTurnUrl });
+                        else
+                            servers.Add(new { urls = cleanTurnUrl, username = u, credential = c });
+                    }
+                }
+            }
+
+            return Ok(new { iceServers = servers });
+        }
+
+        [HttpGet("presence")]
+        public IActionResult GetPresence()
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+            return Ok(_store.GetLivePresence());
+        }
+
+        [HttpGet("rooms")]
+        public IActionResult ListRooms()
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+            return Ok(_store.ListPublicRooms());
+        }
+
+        [HttpGet("rooms/{code}")]
+        public IActionResult GetRoomInfo(string code)
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+
+            string cleanCode = (code ?? string.Empty).Trim();
+            if (cleanCode.Length < 4 || cleanCode.Length > 12 || !cleanCode.All(char.IsLetterOrDigit))
+                return NotFound(new { message = "Кімнату не знайдено" });
+
+            var room = _store.GetRoom(cleanCode);
+            if (room == null)
+                return NotFound(new { message = "Кімнату не знайдено" });
+
+            lock (room.SyncLock)
+            {
+                bool hasPassword = !string.IsNullOrEmpty(room.Password);
+                bool maskTitle = hasPassword && !room.IsPublic;
+
+                return Ok(new
+                {
+                    code = room.Code,
+                    name = room.Name,
+                    hostName = room.HostName,
+                    videoTitle = maskTitle ? "Приватна кімната (потрібен пароль)" : room.VideoTitle,
+                    hasPassword,
+                    isPublic = room.IsPublic,
+                    isPlaying = room.IsPlaying,
+                    participantsCount = room.Participants.Count,
+                    voiceCount = room.Participants.Count(p => p.InVoice)
+                });
+            }
+        }
+
+        [HttpPost("rooms")]
+        public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest? req, CancellationToken ct)
+        {
+            var (user, decision) = await _access.ResolveCallerAsync(_context, Request);
+            if (user != null && decision != null && decision.IsBanned)
+                return StatusCode(403, new { message = "Доступ обмежено адміністратором" });
+
+            bool isAdminCaller = decision?.CanAccessAdmin == true;
+            if (!isAdminCaller && !await _features.IsEnabledAsync(_context, "WatchTogether"))
+                return StatusCode(403, new { message = "Кімнати Watch Together тимчасово вимкнено адміністратором." });
+
+            if (req == null)
+                return BadRequest(new { message = "Некоректні дані" });
+
+            string sourceType = (req.SourceType ?? "direct").Trim().ToLowerInvariant();
+            string videoTitle = (req.VideoTitle ?? string.Empty).Trim();
+            string videoUrl = (req.VideoUrl ?? string.Empty).Trim();
             int? mediaId = req.MediaItemId;
+
+            if (videoUrl.Length > MaxUrlLength)
+                return BadRequest(new { message = "Посилання на відео занадто довге" });
 
             if (mediaId.HasValue && mediaId.Value > 0)
             {
                 var media = await _context.MediaItems.AsNoTracking()
                     .Include(m => m.AudioTracks)
-                    .FirstOrDefaultAsync(m => m.Id == mediaId.Value);
+                    .FirstOrDefaultAsync(m => m.Id == mediaId.Value, ct);
 
-                if (media != null)
-                {
-                    sourceType = "catalog";
-                    videoTitle = media.Title;
-                    var defTrack = media.AudioTracks.FirstOrDefault(a => a.TrackKind == "VideoDub" && a.IsDefault)
-                                   ?? media.AudioTracks.FirstOrDefault(a => a.TrackKind == "VideoDub");
-                    videoUrl = defTrack?.StreamUrl ?? media.StreamUrl;
-                }
+                if (media == null)
+                    return NotFound(new { message = "Обраний фільм не знайдено в каталозі" });
+
+                sourceType = "catalog";
+                videoTitle = media.Title;
+                var defTrack = media.AudioTracks.FirstOrDefault(a => a.TrackKind == "VideoDub" && a.IsDefault)
+                               ?? media.AudioTracks.FirstOrDefault(a => a.TrackKind == "VideoDub");
+                videoUrl = (defTrack?.StreamUrl ?? media.StreamUrl ?? string.Empty).Trim();
+
+                if (string.IsNullOrWhiteSpace(videoUrl))
+                    return BadRequest(new { message = "У цього фільму ще немає відеопотоку" });
             }
             else if (!string.IsNullOrWhiteSpace(videoUrl))
             {
-                var resolved = await _resolver.ResolveAsync(videoUrl, videoTitle);
-                if (!resolved.Ok)
-                    return BadRequest(new { message = resolved.Note });
-                sourceType = resolved.SourceType;
-                videoUrl = resolved.ResolvedUrl;
-                if (string.IsNullOrWhiteSpace(videoTitle))
-                    videoTitle = resolved.Title;
+                if (TryNormalizeCleanHlsUrl(videoUrl, out var safeProxyUrl))
+                {
+                    // Already resolved & validated by /resolve-url — do not fail or double-wrap
+                    sourceType = "direct";
+                    videoUrl = safeProxyUrl;
+                }
+                else if (videoUrl.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase) && !videoUrl.Contains(".."))
+                {
+                    sourceType = "direct";
+                }
+                else if (sourceType == "embed" && VideoResolverService.IsSafePublicHttpUri(videoUrl, out _))
+                {
+                    // Embed player already extracted by /resolve-url — skip redundant second scrape
+                    sourceType = "embed";
+                }
+                else
+                {
+                    if (!isAdminCaller && !AllowResolveForIp(GetClientIp()))
+                        return StatusCode(429, new { message = "Забагато запитів. Зачекайте хвилину та спробуйте знову." });
+
+                    var resolved = await _resolver.ResolveAsync(videoUrl, videoTitle, ct);
+                    if (!resolved.Ok)
+                        return BadRequest(new { message = resolved.Note });
+
+                    sourceType = resolved.SourceType;
+                    videoUrl = resolved.ResolvedUrl;
+                    if (string.IsNullOrWhiteSpace(videoTitle))
+                        videoTitle = resolved.Title;
+                }
+            }
+            else
+            {
+                return BadRequest(new { message = "Оберіть фільм із каталогу або вставте посилання на відео" });
             }
 
-            int hostId = user?.Id ?? (req.GuestUserId < 0 ? req.GuestUserId : -Random.Shared.Next(100000, 999999));
-            string hostName = user?.Username ?? (string.IsNullOrWhiteSpace(req.GuestName) ? $"Гість #{Math.Abs(hostId % 1000)}" : req.GuestName.Trim());
+            int hostId = user?.Id
+                ?? (req.GuestUserId <= -100000 && req.GuestUserId >= -9999999
+                    ? req.GuestUserId
+                    : -RandomNumberGenerator.GetInt32(100000, 999999));
+
+            string hostName = user?.Username
+                ?? (string.IsNullOrWhiteSpace(req.GuestName)
+                    ? $"Гість #{Math.Abs(hostId % 1000)}"
+                    : req.GuestName.Trim());
+
             if (hostName.Length > 28) hostName = hostName[..28];
 
             var room = _store.CreateRoom(
@@ -221,6 +314,58 @@ namespace WebApplication1.Controllers
                 name = room.Name,
                 message = $"Кімнату «{room.Name}» створено!"
             });
+        }
+
+        private static bool TryNormalizeCleanHlsUrl(string rawUrl, out string normalizedProxyUrl)
+        {
+            normalizedProxyUrl = string.Empty;
+            const string prefix = "/api/watchparty/clean-hls?";
+            if (!rawUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string queryPart = rawUrl[(prefix.Length - 1)..];
+            var parsed = QueryHelpers.ParseQuery(queryPart);
+            if (!parsed.TryGetValue("url", out var innerVals))
+                return false;
+
+            string inner = innerVals.FirstOrDefault()?.Trim() ?? string.Empty;
+            if (!VideoResolverService.IsSafePublicHttpUri(inner, out _))
+                return false;
+
+            normalizedProxyUrl = $"/api/watchparty/clean-hls?url={Uri.EscapeDataString(inner)}";
+            return true;
+        }
+
+        private string GetClientIp()
+        {
+            string? forwarded = Request.Headers["X-Forwarded-For"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(forwarded))
+            {
+                string first = forwarded.Split(',')[0].Trim();
+                if (!string.IsNullOrEmpty(first)) return first;
+            }
+            return HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        }
+
+        private static bool AllowResolveForIp(string ip)
+        {
+            long bucket = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60;
+
+            if (ResolveRateBuckets.Count > 2000)
+            {
+                foreach (var kv in ResolveRateBuckets)
+                {
+                    if (kv.Value.MinuteBucket < bucket)
+                        ResolveRateBuckets.TryRemove(kv.Key, out _);
+                }
+            }
+
+            var updated = ResolveRateBuckets.AddOrUpdate(
+                ip,
+                _ => (bucket, 1),
+                (_, prev) => prev.MinuteBucket == bucket ? (bucket, prev.Count + 1) : (bucket, 1));
+
+            return updated.Count <= MaxResolveRequestsPerMinutePerIp;
         }
     }
 }
