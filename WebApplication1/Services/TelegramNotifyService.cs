@@ -50,11 +50,19 @@ namespace WebApplication1.Services
                 client.Timeout = TimeSpan.FromSeconds(8);
                 var payload = JsonSerializer.Serialize(new { chat_id = chatId.Trim(), text, parse_mode = "HTML" });
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-                var resp = await client.PostAsync($"https://api.telegram.org/bot{token.Trim()}/sendMessage", content, ct);
+                using var resp = await client.PostAsync($"https://api.telegram.org/bot{token.Trim()}/sendMessage", content, ct);
                 if (resp.IsSuccessStatusCode) return (true, "Надіслано в Telegram");
                 return (false, $"Помилка Telegram ({(int)resp.StatusCode})");
             }
-            catch (Exception ex) { return (false, ex.Message); }
+            catch (TaskCanceledException)
+            {
+                return (false, "Таймаут підключення до Telegram API");
+            }
+            catch
+            {
+                // Never return raw ex.Message as it may contain the Bot Token in the request URI
+                return (false, "Не вдалося підключитися до Telegram API");
+            }
         }
 
         public async Task<(bool Sent, string Info)> SendDocumentAsync(
@@ -90,13 +98,19 @@ namespace WebApplication1.Services
                 fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/gzip");
                 form.Add(fileContent, "document", fileName);
 
-                var resp = await client.PostAsync($"https://api.telegram.org/bot{token.Trim()}/sendDocument", form, ct);
+                using var resp = await client.PostAsync($"https://api.telegram.org/bot{token.Trim()}/sendDocument", form, ct);
                 if (resp.IsSuccessStatusCode) return (true, $"Бекап {fileName} надіслано в Telegram");
                 return (false, $"Помилка Telegram ({(int)resp.StatusCode})");
             }
-            catch (Exception ex) { return (false, ex.Message); }
+            catch (TaskCanceledException)
+            {
+                return (false, "Таймаут відправки файлу в Telegram API");
+            }
+            catch
+            {
+                return (false, "Не вдалося надіслати файл у Telegram API");
+            }
         }
-
     }
 
     public class TelegramBackgroundWorker : BackgroundService

@@ -55,13 +55,13 @@ namespace WebApplication1.Services
                 File.Copy(bundledDb, DbPath, overwrite: false);
             }
 
-            // Resolve persistent uploads directory
+            // Resolve persistent uploads directory (Terasa Hub folders only)
             UploadsRoot = PersistentDataDir != null
                 ? Path.Combine(PersistentDataDir, "uploads")
                 : Path.Combine(WebRoot, "uploads");
 
             Directory.CreateDirectory(UploadsRoot);
-            foreach (var sub in new[] { "mods", "cakes3d", "videos", "audio", "subtitles", "refs" })
+            foreach (var sub in new[] { "mods", "videos", "audio", "subtitles" })
             {
                 Directory.CreateDirectory(Path.Combine(UploadsRoot, sub));
             }

@@ -92,30 +92,17 @@ namespace WebApplication1.Services
         /// </summary>
         public async Task<(User? User, AccessDecision? Decision)> ResolveCallerAsync(AppDbContext db, HttpRequest request)
         {
-            int userId = 0;
-            bool validCookie = request.Cookies.TryGetValue(SessionTokenService.CookieName, out var cookieVal) &&
-                               _tokens.TryValidateToken(cookieVal, out userId);
-
-            if (!validCookie)
+            if (!request.Cookies.TryGetValue(SessionTokenService.CookieName, out var cookieVal) ||
+                !_tokens.TryValidateToken(cookieVal, out int userId) ||
+                userId <= 0)
             {
-                // Graceful fallback for same-origin SPA calls with X-User-Id when cookie has not yet been issued
-                if (!request.Headers.TryGetValue("X-User-Id", out var raw) ||
-                    !int.TryParse(raw.FirstOrDefault(), out userId) ||
-                    userId <= 0)
-                {
-                    return (null, null);
-                }
+                return (null, null);
             }
 
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
             if (user == null) return (null, null);
+
             var decision = await EvaluateUserAsync(db, user);
-
-            if (!validCookie && !decision.IsBanned && request.HttpContext?.Response != null && !request.HttpContext.Response.HasStarted)
-            {
-                _tokens.AppendSessionCookie(request.HttpContext.Response, request, user.Id);
-            }
-
             return (user, decision);
         }
 

@@ -64,12 +64,12 @@ namespace WebApplication1.Services
             if (file.Length > maxBytes)
                 return new(false, "Blocked", $"Файл перевищує ліміт ({maxBytes / (1024 * 1024)} МБ)", "", "LocalGuard");
 
-            string ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            string ext = Path.GetExtension(file.FileName ?? string.Empty).ToLowerInvariant();
             var allowSet = isImage ? AllowedImageExtensions : AllowedModExtensions;
             if (!allowSet.Contains(ext))
                 return new(false, "Blocked", $"Заборонене розширення файлу: {ext}", "", "LocalGuard");
 
-            using var ms = new MemoryStream();
+            using var ms = new MemoryStream((int)Math.Min(file.Length, maxBytes));
             await file.CopyToAsync(ms);
             byte[] bytes = ms.ToArray();
 
@@ -92,7 +92,7 @@ namespace WebApplication1.Services
             if (!isImage && ext == ".rar" && !StartsWith(bytes, 0x52, 0x61, 0x72, 0x21))
                 return new(false, "Blocked", "Файл не відповідає сигнатурі RAR", sha256, "LocalGuard");
 
-            // 3. Scan raw payload for EICAR & dropper strings (for non-huge files or header/tail)
+            // 3. Scan raw payload for EICAR & dropper strings
             string sampleText = ExtractAsciiPreview(bytes, 2 * 1024 * 1024);
             if (sampleText.Contains(EicarSignature, StringComparison.Ordinal))
                 return new(false, "Blocked", "Виявлено вірусну сигнатуру (EICAR Test Virus)!", sha256, "LocalGuard");
@@ -149,8 +149,12 @@ namespace WebApplication1.Services
                 if (archive.Entries.Count > 2000)
                     return new(false, "Blocked", "Занадто багато файлів в архіві (можлива Zip-бомба)", sha256, "LocalGuard");
 
-                long totalUncompressed = 0;
+                long totalDeclaredUncompressed = 0;
+                long totalActualInspected = 0;
                 const long maxTotalUncompressed = 250L * 1024 * 1024;
+                const long maxTotalInspected = 32L * 1024 * 1024;
+                const int perEntryInspectCap = 65536;
+                byte[] buf = new byte[perEntryInspectCap];
 
                 foreach (var entry in archive.Entries)
                 {
@@ -161,8 +165,8 @@ namespace WebApplication1.Services
                     if (fullName.Contains("..") || fullName.StartsWith("/") || fullName.Contains(":"))
                         return new(false, "Blocked", $"Виявлено спробу Zip Slip у шляху: {entry.Name}", sha256, "LocalGuard");
 
-                    totalUncompressed += entry.Length;
-                    if (totalUncompressed > maxTotalUncompressed)
+                    totalDeclaredUncompressed += entry.Length;
+                    if (totalDeclaredUncompressed > maxTotalUncompressed)
                         return new(false, "Blocked", "Перевищено ліміт розпакованого розміру (захист від Zip-бомби)", sha256, "LocalGuard");
 
                     if (entry.CompressedLength > 0 && entry.Length > 5 * 1024 * 1024 && (entry.Length / entry.CompressedLength) > 100)
@@ -174,13 +178,23 @@ namespace WebApplication1.Services
                     if (DangerousInnerExtensions.Contains(innerExt))
                         return new(false, "Blocked", $"Заборонений виконуваний файл усередині архіву: {entry.Name}", sha256, "LocalGuard");
 
-                    // Inspect first 64 KB of each inner file for hidden MZ/ELF headers or EICAR/shell scripts
+                    // Loop-read up to 64 KB (DeflateStream.Read may return partial chunks in .NET 6+)
                     using var es = entry.Open();
-                    byte[] buf = new byte[Math.Min(entry.Length, 65536)];
-                    int read = es.Read(buf, 0, buf.Length);
-                    if (read >= 4)
+                    int totalRead = 0;
+                    while (totalRead < perEntryInspectCap)
                     {
-                        var slice = buf.AsSpan(0, read).ToArray();
+                        int n = es.Read(buf, totalRead, perEntryInspectCap - totalRead);
+                        if (n <= 0) break;
+                        totalRead += n;
+                    }
+
+                    totalActualInspected += totalRead;
+                    if (totalActualInspected > maxTotalInspected)
+                        return new(false, "Blocked", "Перевищено ліміт інспекції архіву (підозра на Zip-бомбу)", sha256, "LocalGuard");
+
+                    if (totalRead >= 4)
+                    {
+                        var slice = buf.AsSpan(0, totalRead);
                         if (HasExecutableSignature(slice))
                             return new(false, "Blocked", $"Виявлено прихований виконуваний код у файлі: {entry.Name}", sha256, "LocalGuard");
 
@@ -214,14 +228,20 @@ namespace WebApplication1.Services
                 using var req = new HttpRequestMessage(HttpMethod.Get, $"https://www.virustotal.com/api/v3/files/{sha256}");
                 req.Headers.Add("x-apikey", apiKey);
 
-                var resp = await client.SendAsync(req);
+                using var resp = await client.SendAsync(req);
                 if (!resp.IsSuccessStatusCode) return null;
 
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
-                var stats = doc.RootElement.GetProperty("data").GetProperty("attributes").GetProperty("last_analysis_stats");
-                int malicious = stats.TryGetProperty("malicious", out var m) ? m.GetInt32() : 0;
-                int suspicious = stats.TryGetProperty("suspicious", out var s) ? s.GetInt32() : 0;
-                int harmless = stats.TryGetProperty("undetected", out var u) ? u.GetInt32() : 0;
+                if (!doc.RootElement.TryGetProperty("data", out var data) ||
+                    !data.TryGetProperty("attributes", out var attrs) ||
+                    !attrs.TryGetProperty("last_analysis_stats", out var stats))
+                {
+                    return null;
+                }
+
+                int malicious = stats.TryGetProperty("malicious", out var m) && m.ValueKind == JsonValueKind.Number ? m.GetInt32() : 0;
+                int suspicious = stats.TryGetProperty("suspicious", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt32() : 0;
+                int harmless = stats.TryGetProperty("undetected", out var u) && u.ValueKind == JsonValueKind.Number ? u.GetInt32() : 0;
 
                 if (malicious > 0 || suspicious > 1)
                     return new(false, "Blocked", $"VirusTotal заблокував файл (загроз: {malicious}, підозрілих: {suspicious})", sha256, "VirusTotal");
@@ -234,7 +254,7 @@ namespace WebApplication1.Services
             }
         }
 
-        private static bool HasExecutableSignature(byte[] b)
+        private static bool HasExecutableSignature(ReadOnlySpan<byte> b)
         {
             if (b.Length < 4) return false;
             if (b[0] == 0x4D && b[1] == 0x5A) return true; // Windows PE (MZ)

@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
-using System.IO.Compression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using System.Data;
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 using WebApplication1.Data;
 using WebApplication1.Hubs;
@@ -11,10 +11,10 @@ using WebApplication1.Middleware;
 using WebApplication1.Options;
 using WebApplication1.Services;
 
-// Allow DateTime.Now (Local) writes to PostgreSQL timestamp columns seamlessly
+// Allow DateTime writes to PostgreSQL timestamp columns seamlessly
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
-// Sanitize ASPNETCORE_URLS so any accidental path suffix never crashes Kestrel
+// Sanitize ASPNETCORE_URLS so accidental path suffixes never crash Kestrel
 var rawUrls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
 if (!string.IsNullOrWhiteSpace(rawUrls))
 {
@@ -23,7 +23,7 @@ if (!string.IsNullOrWhiteSpace(rawUrls))
         .Select(u =>
         {
             if (Uri.TryCreate(u, UriKind.Absolute, out var uri))
-                return $"{uri.Scheme}://{uri.Host}:{(uri.IsDefaultPort ? 8080 : uri.Port)}";
+                return uri.IsDefaultPort ? $"{uri.Scheme}://{uri.Host}" : $"{uri.Scheme}://{uri.Host}:{uri.Port}";
             return u;
         })
         .Where(u => !string.IsNullOrWhiteSpace(u));
@@ -42,7 +42,6 @@ if (!string.IsNullOrEmpty(portStr) || !string.IsNullOrEmpty(Environment.GetEnvir
     builder.WebHost.UseKestrel();
     builder.WebHost.UseUrls($"http://0.0.0.0:{listenPort}");
 }
-
 
 var storagePaths = new StoragePathsService(builder.Environment.ContentRootPath, builder.Environment.WebRootPath);
 
@@ -120,12 +119,22 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     if (usePostgres)
         options.UseNpgsql(pgConnectionString!);
     else
-        options.UseSqlite($"Data Source={storagePaths.DbPath}");
+        options.UseSqlite($"Data Source={storagePaths.DbPath};Cache=Shared");
 });
+
+// Same-origin works without CORS; optionally allow explicit origins via ALLOWED_ORIGINS env var
+var allowedOrigins = (Environment.GetEnvironmentVariable("ALLOWED_ORIGINS") ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy => policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+    options.AddDefaultPolicy(policy =>
+    {
+        if (allowedOrigins.Length > 0)
+            policy.WithOrigins(allowedOrigins).AllowAnyMethod().AllowAnyHeader().AllowCredentials();
+        else
+            policy.SetIsOriginAllowed(_ => false);
+    });
 });
 
 var app = builder.Build();
@@ -174,7 +183,7 @@ static void EnsureColumn(AppDbContext db, string table, string column, string sq
 static void ResetCorruptedSqliteFiles(string dbPath)
 {
     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-    string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+    string stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
     if (File.Exists(dbPath))
     {
         try { File.Move(dbPath, $"{dbPath}.corrupt_{stamp}", overwrite: true); }
@@ -217,6 +226,9 @@ using (var scope = app.Services.CreateScope())
             ResetCorruptedSqliteFiles(storagePaths.DbPath);
             db.Database.EnsureCreated();
         }
+
+        // Enable WAL mode & busy timeout for reliable concurrent access on SQLite
+        ExecDdl(db, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
     }
     else
     {
@@ -286,7 +298,6 @@ using (var scope = app.Services.CreateScope())
             UserId INTEGER NOT NULL,
             Score INTEGER NOT NULL DEFAULT 5,
             UpdatedAt TEXT NOT NULL);");
-
         ExecDdl(db, @"CREATE TABLE IF NOT EXISTS MediaAudioTracks (
             Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
             MediaItemId INTEGER NOT NULL,
@@ -296,7 +307,6 @@ using (var scope = app.Services.CreateScope())
             StreamUrl TEXT NOT NULL DEFAULT '',
             IsDefault INTEGER NOT NULL DEFAULT 0,
             CONSTRAINT FK_MediaAudioTracks_MediaItems FOREIGN KEY (MediaItemId) REFERENCES MediaItems (Id) ON DELETE CASCADE);");
-
         ExecDdl(db, @"CREATE TABLE IF NOT EXISTS MediaSubtitles (
             Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
             MediaItemId INTEGER NOT NULL,
@@ -305,7 +315,6 @@ using (var scope = app.Services.CreateScope())
             VttContent TEXT NOT NULL DEFAULT '',
             IsDefault INTEGER NOT NULL DEFAULT 0,
             CONSTRAINT FK_MediaSubtitles_MediaItems FOREIGN KEY (MediaItemId) REFERENCES MediaItems (Id) ON DELETE CASCADE);");
-
         ExecDdl(db, @"CREATE TABLE IF NOT EXISTS ModReviews (
             Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
             ModId INTEGER NOT NULL,
@@ -322,13 +331,8 @@ using (var scope = app.Services.CreateScope())
         owner.CanAccessBuilder3D = true;
     }
 
-    // Sync roadmap milestones (works on both SQLite and Railway PostgreSQL)
-    var completedNow = new[]
-    {
-        "Голосування за наступний фільм у кімнаті «Разом» та швидке перемикання серій",
-        "Власний домен через Cloudflare + PWA (встановлення сайту на телефон як додатку)"
-    };
-    foreach (var t in db.ProjectTasks.Where(x => !x.IsCompleted && (x.Title.Contains("Голосування за наступний фільм") || x.Title.Contains("фото-референс") || x.Title.Contains("PWA"))))
+    // Sync Terasa Hub roadmap milestones
+    foreach (var t in db.ProjectTasks.Where(x => !x.IsCompleted && (x.Title.Contains("Голосування за наступний фільм") || x.Title.Contains("PWA"))))
     {
         t.IsCompleted = true;
     }
@@ -356,7 +360,7 @@ using (var scope = app.Services.CreateScope())
                 Stage = stage,
                 Priority = prio,
                 IsCompleted = done,
-                CreatedAt = DateTime.Now
+                CreatedAt = DateTime.UtcNow
             });
         }
     }
@@ -391,6 +395,7 @@ if (!runningInCloudProxy && !app.Environment.IsEnvironment("Testing"))
 }
 
 app.UseMiddleware<OpenGraphMiddleware>();
+
 var defaultFiles = new DefaultFilesOptions();
 defaultFiles.DefaultFileNames.Clear();
 defaultFiles.DefaultFileNames.Add("menu.html");
@@ -423,6 +428,7 @@ app.UseStaticFiles();
 
 app.UseCors();
 app.UseAuthorization();
+
 app.MapGet("/health", async (AppDbContext db, StoragePathsService paths) =>
 {
     bool dbOk = await db.Database.CanConnectAsync();
@@ -437,7 +443,6 @@ app.MapGet("/health", async (AppDbContext db, StoragePathsService paths) =>
         })
         : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 });
-
 
 app.MapGet("/api/features", async (AppDbContext db, FeatureFlagService features) =>
 {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'terasa-hub-v12';
+const CACHE_NAME = 'terasa-hub-v13';
 const SHELL_ASSETS = ['/style.css', '/app.js', '/js/command-palette.js', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -15,7 +15,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/watchpartyhub')) return;
+  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/hubs/')) return;
   e.respondWith(
     fetch(e.request).catch(() => caches.match(e.request))
   );
