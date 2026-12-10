@@ -3,80 +3,397 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Terasa Hub — Вхід</title>
+    <meta name="description" content="Вхід та реєстрація в Terasa — синхронізація профілю, обраних фільмів у Кінозалі, бейджів та публікація модів.">
+    <title>Terasa — Вхід та реєстрація</title>
     <link rel="stylesheet" href="style.css">
     <style>
-        body { background: #f2efe9; display: flex; align-items: center; justify-content: center; padding: 20px; }
-        .login-wrap { width: min(400px, 100%); }
-        .login-brand { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; margin-bottom: 18px; display: flex; align-items: center; gap: 8px; }
-        .login-card { background: #fff; border: 1px solid #dfdbd2; border-radius: 12px; padding: 26px; box-shadow: 0 4px 18px rgba(0,0,0,0.04); }
-        .mode-tabs { display: flex; gap: 6px; background: #f3f1ec; padding: 4px; border-radius: 8px; margin-bottom: 20px; }
-        .mode-tab { flex: 1; padding: 8px; border: none; border-radius: 6px; background: transparent; font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
-        .mode-tab.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-        .err-line { margin-top: 12px; font-size: 13px; font-weight: 600; color: var(--red); min-height: 18px; }
+        body {
+            background:
+                radial-gradient(640px circle at 85% 10%, rgba(225, 29, 72, 0.18), transparent 55%),
+                radial-gradient(520px circle at 12% 92%, rgba(56, 189, 248, 0.09), transparent 55%),
+                #0d0d12;
+            color: #f4f4f5;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 16px;
+        }
+
+        .login-wrap {
+            width: min(420px, 100%);
+        }
+
+        .login-brand {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .login-brand-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+            color: #ffffff;
+            text-decoration: none;
+        }
+        .login-brand-link:hover { color: #fda4af; }
+        .login-back-top {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #a1a1aa;
+            text-decoration: none;
+            transition: color 0.14s;
+        }
+        .login-back-top:hover { color: #ffffff; }
+
+        .login-card {
+            background: #15151f;
+            border: 1px solid #282838;
+            border-radius: 16px;
+            padding: 26px 24px 22px;
+            box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+        }
+
+        .mode-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+            background: #101018;
+            border: 1px solid #252534;
+            padding: 4px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .mode-tab {
+            padding: 8px 10px;
+            border: none;
+            border-radius: 7px;
+            background: transparent;
+            font-family: inherit;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #a1a1aa;
+            cursor: pointer;
+            transition: background 0.14s, color 0.14s;
+        }
+        .mode-tab:hover:not(:disabled) { color: #ffffff; }
+        .mode-tab.active {
+            background: #262636;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        }
+        .mode-tab:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .login-card .label {
+            color: #b4b4c0;
+            margin-bottom: 6px;
+        }
+        .login-card .input {
+            background: #101018;
+            border-color: #2e2e40;
+            color: #f4f4f5;
+            margin-bottom: 13px;
+        }
+        .login-card .input::placeholder { color: #6b6b7b; }
+        .login-card .input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.18);
+        }
+        .login-card .input.invalid {
+            border-color: #ef4444;
+        }
+
+        .pw-field {
+            position: relative;
+            margin-bottom: 13px;
+        }
+        .pw-field .input {
+            margin-bottom: 0;
+            padding-right: 42px;
+        }
+        .pw-toggle {
+            position: absolute;
+            top: 50%;
+            right: 6px;
+            transform: translateY(-50%);
+            width: 32px;
+            height: 32px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: #a1a1aa;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            font-size: 15px;
+            transition: color 0.14s, background 0.14s;
+        }
+        .pw-toggle:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .caps-hint {
+            display: none;
+            font-size: 11.5px;
+            color: #fbbf24;
+            margin: -8px 0 10px;
+            font-weight: 600;
+        }
+        .caps-hint.visible { display: block; }
+
+        .pw-strength-wrap {
+            display: none;
+            margin: -6px 0 13px;
+        }
+        .pw-strength-track {
+            height: 5px;
+            border-radius: 99px;
+            background: #252534;
+            overflow: hidden;
+        }
+        .pw-strength-bar {
+            height: 100%;
+            width: 0%;
+            transition: width 0.2s ease, background-color 0.2s ease;
+        }
+        .pw-strength-lbl {
+            font-size: 11.5px;
+            margin-top: 4px;
+            color: #a1a1aa;
+            font-weight: 500;
+        }
+
+        .auth-alert {
+            display: none;
+            margin-top: 14px;
+            padding: 10px 12px;
+            border-radius: 9px;
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.45;
+            border: 1px solid transparent;
+        }
+        .auth-alert.err {
+            display: block;
+            background: rgba(239, 68, 68, 0.14);
+            border-color: rgba(248, 113, 113, 0.35);
+            color: #fecaca;
+        }
+        .auth-alert.warn {
+            display: block;
+            background: rgba(245, 158, 11, 0.14);
+            border-color: rgba(251, 191, 36, 0.35);
+            color: #fde68a;
+        }
+
+        .login-note {
+            margin-top: 14px;
+            padding: 10px 12px;
+            border-radius: 9px;
+            background: #11111a;
+            border: 1px solid #242434;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #9ca3af;
+        }
+        .login-note strong { color: #e4e4e7; }
+
+        .login-foot {
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid #242434;
+            text-align: center;
+        }
+        .login-guest-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #fda4af;
+            text-decoration: none;
+            transition: color 0.14s;
+        }
+        .login-guest-link:hover { color: #ffffff; }
+
+        @media (max-width: 480px) {
+            .login-card { padding: 20px 16px 18px; border-radius: 14px; }
+            .login-card .input { font-size: 16px; }
+        }
     </style>
 </head>
-<body>
-    <div class="login-wrap">
-        <div class="login-brand"><span class="brand-dot"></span><span>Terasa Hub</span></div>
-        <div class="login-card">
-            <div class="mode-tabs">
-                <button id="t-in" class="mode-tab active" onclick="setMode('in')">Вхід</button>
-                <button id="t-up" class="mode-tab" onclick="setMode('up')">Реєстрація</button>
-            </div>
-
-            <form id="f-in" onsubmit="event.preventDefault(); doLogin();">
-                <label class="label">Пошта або телефон</label>
-                <input type="text" id="in-id" class="input" placeholder="name@gmail.com або +380..." required>
-                <label class="label">Пароль</label>
-                <input type="password" id="in-pass" class="input" required>
-                <button id="b-in" type="submit" class="btn btn-dark btn-full" style="margin-top:4px;padding:10px;">Увійти</button>
-            </form>
-
-            <form id="f-up" style="display:none;" onsubmit="event.preventDefault(); doRegister();">
-                <label class="label">Ім'я</label>
-                <input type="text" id="up-name" class="input" placeholder="Як до вас звертатись" required minlength="2">
-                <label class="label">Email</label>
-                <input type="email" id="up-email" class="input" placeholder="name@gmail.com" required>
-                <label class="label">Телефон (+380XXXXXXXXX, необов'язково)</label>
-                <input type="tel" id="up-phone" class="input" placeholder="+380991234567" maxlength="19" oninput="checkRegPhone()">
-                <div id="up-phone-err" class="field-error"></div>
-                <label class="label">Пароль (від 8 символів)</label>
-                <input type="password" id="up-pass" class="input" required minlength="8" oninput="updatePwStrength(this.value)">
-                <div id="pw-strength-wrap" style="margin:-6px 0 10px;display:none;">
-                    <div style="height:5px;border-radius:99px;background:#e7e3dc;overflow:hidden;">
-                        <div id="pw-strength-bar" style="height:100%;width:0%;transition:width 0.2s,background 0.2s;"></div>
-                    </div>
-                    <div id="pw-strength-lbl" style="font-size:11.5px;margin-top:3px;color:var(--muted);"></div>
-                </div>
-                <button id="b-up" type="submit" class="btn btn-primary btn-full" style="margin-top:4px;padding:10px;">Створити акаунт</button>
-            </form>
-
-            <div id="err-line" class="err-line"></div>
-            <div style="margin-top:14px;padding-top:12px;border-top:1px solid #ece8e0;text-align:center;">
-                <a href="menu.html" style="font-size:13px;font-weight:600;color:var(--muted);">← Продовжити без реєстрації</a>
-            </div>
+<body class="dark-header">
+    <main class="login-wrap">
+        <div class="login-brand">
+            <a class="login-brand-link" href="menu.html">
+                <span class="brand-dot" aria-hidden="true"></span>
+                <span>Terasa</span>
+            </a>
+            <a class="login-back-top" href="menu.html">На головну →</a>
         </div>
-    </div>
+
+        <section class="login-card">
+            <div class="mode-tabs" role="tablist" aria-label="Режим авторизації">
+                <button type="button" id="t-in" class="mode-tab active" role="tab" aria-selected="true" onclick="setMode('in')">Вхід</button>
+                <button type="button" id="t-up" class="mode-tab" role="tab" aria-selected="false" onclick="setMode('up')">Реєстрація</button>
+            </div>
+
+            <!-- LOGIN FORM -->
+            <form id="f-in" onsubmit="event.preventDefault(); doLogin();" novalidate>
+                <label class="label" for="in-id">Пошта або телефон</label>
+                <input
+                    type="text"
+                    id="in-id"
+                    class="input"
+                    autocomplete="username"
+                    placeholder="name@gmail.com або +380..."
+                    required>
+
+                <label class="label" for="in-pass">Пароль</label>
+                <div class="pw-field">
+                    <input
+                        type="password"
+                        id="in-pass"
+                        class="input"
+                        autocomplete="current-password"
+                        placeholder="••••••••"
+                        onkeyup="checkCapsLock(event, 'in-caps')"
+                        required>
+                    <button type="button" class="pw-toggle" onclick="togglePwVisibility('in-pass', this)" aria-label="Показати або приховати пароль" title="Показати пароль">👁</button>
+                </div>
+                <div id="in-caps" class="caps-hint">⚠️ Увімкнено Caps Lock</div>
+
+                <button id="b-in" type="submit" class="btn btn-primary btn-full" style="margin-top:4px;padding:11px;">Увійти</button>
+            </form>
+
+            <!-- REGISTER FORM -->
+            <form id="f-up" style="display:none;" onsubmit="event.preventDefault(); doRegister();" novalidate>
+                <label class="label" for="up-name">Ім'я або нікнейм *</label>
+                <input
+                    type="text"
+                    id="up-name"
+                    class="input"
+                    autocomplete="name"
+                    placeholder="Як до вас звертатись"
+                    minlength="2"
+                    maxlength="40"
+                    required>
+
+                <label class="label" for="up-email">Email *</label>
+                <input
+                    type="email"
+                    id="up-email"
+                    class="input"
+                    autocomplete="email"
+                    placeholder="name@gmail.com"
+                    required>
+
+                <label class="label" for="up-phone">Телефон (+380..., необов'язково)</label>
+                <input
+                    type="tel"
+                    id="up-phone"
+                    class="input"
+                    autocomplete="tel"
+                    placeholder="+380991234567"
+                    maxlength="19"
+                    oninput="checkRegPhone()">
+                <div id="up-phone-err" class="field-error"></div>
+
+                <label class="label" for="up-pass">Пароль (від 8 символів) *</label>
+                <div class="pw-field">
+                    <input
+                        type="password"
+                        id="up-pass"
+                        class="input"
+                        autocomplete="new-password"
+                        placeholder="Мінімум 8 символів"
+                        minlength="8"
+                        oninput="updatePwStrength(this.value)"
+                        onkeyup="checkCapsLock(event, 'up-caps')"
+                        required>
+                    <button type="button" class="pw-toggle" onclick="togglePwVisibility('up-pass', this)" aria-label="Показати або приховати пароль" title="Показати пароль">👁</button>
+                </div>
+                <div id="up-caps" class="caps-hint">⚠️ Увімкнено Caps Lock</div>
+
+                <div id="pw-strength-wrap" class="pw-strength-wrap">
+                    <div class="pw-strength-track">
+                        <div id="pw-strength-bar" class="pw-strength-bar"></div>
+                    </div>
+                    <div id="pw-strength-lbl" class="pw-strength-lbl"></div>
+                </div>
+
+                <button id="b-up" type="submit" class="btn btn-primary btn-full" style="margin-top:4px;padding:11px;">Створити акаунт</button>
+            </form>
+
+            <div id="auth-alert" class="auth-alert" role="alert" aria-live="polite"></div>
+
+            <div class="login-note">
+                <strong>Гостьовий режим:</strong> для <b>Watch Together</b> акаунт не обов'язковий. Вхід потрібен для «Мого списку» в Кінозалі, синхронізації таймкодів, відгуків та публікації модів.
+            </div>
+
+            <div class="login-foot">
+                <a id="guest-back-link" class="login-guest-link" href="menu.html">← Продовжити без реєстрації</a>
+            </div>
+        </section>
+    </main>
 
     <script src="app.js"></script>
     <script>
-        function getPostAuthRedirect() {
-            const nextUrl = new URLSearchParams(location.search).get('next');
-            return (nextUrl && /^[a-z0-9_\-\.\?=&%]+$/i.test(nextUrl)) ? nextUrl : 'menu.html';
-        }
-        if (localStorage.getItem('myUserId')) {
-            location.replace(getPostAuthRedirect());
-        }
-        loadFeatureFlags().then(f => {
-            if (!isFeatureEnabled(f, 'Registration')) {
-                const upBtn = document.getElementById('t-up');
-                if (upBtn) { upBtn.disabled = true; upBtn.title = 'Реєстрацію тимчасово призупинено'; upBtn.style.opacity = '0.5'; }
-            }
-        });
-        const r = sessionStorage.getItem('logoutReason');
-        if (r) { sessionStorage.removeItem('logoutReason'); document.getElementById('err-line').textContent = r; }
+        let registrationAllowed = true;
 
+        function getPostAuthRedirect() {
+            const nextUrl = (new URLSearchParams(location.search).get('next') || '').trim();
+            if (!nextUrl || nextUrl.includes('..') || nextUrl.startsWith('/') || nextUrl.startsWith('\\')) {
+                return 'menu.html';
+            }
+            return /^[a-z0-9_\-]+\.html(?:[?#][a-z0-9_\-\.\?=&%#]*)?$/i.test(nextUrl) ? nextUrl : 'menu.html';
+        }
+
+        function showAuthAlert(msg, kind = 'err') {
+            const box = document.getElementById('auth-alert');
+            if (!box) return;
+            if (!msg) {
+                box.className = 'auth-alert';
+                box.textContent = '';
+                return;
+            }
+            box.className = 'auth-alert ' + kind;
+            box.textContent = msg;
+        }
+
+        function clearStaleLocalSession() {
+            [
+                'myUserId', 'myUsername', 'myEmail', 'myPhone',
+                'myRole', 'myIsOwner', 'myCanAccessAdmin', 'myCanAccessBuilder3D'
+            ].forEach(k => localStorage.removeItem(k));
+        }
+
+        function togglePwVisibility(inputId, btn) {
+            const inp = document.getElementById(inputId);
+            if (!inp) return;
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            if (btn) {
+                btn.textContent = show ? '🙈' : '👁';
+                btn.title = show ? 'Приховати пароль' : 'Показати пароль';
+            }
+            inp.focus();
+        }
+
+        function checkCapsLock(ev, hintId) {
+            const el = document.getElementById(hintId);
+            if (!el || typeof ev?.getModifierState !== 'function') return;
+            el.classList.toggle('visible', !!ev.getModifierState('CapsLock'));
+        }
 
         function updatePwStrength(v) {
             const wrap = document.getElementById('pw-strength-wrap');
@@ -85,40 +402,65 @@
             if (!wrap || !bar || !lbl) return;
             if (!v) { wrap.style.display = 'none'; return; }
             wrap.style.display = 'block';
+
             let score = 0;
             if (v.length >= 8) score++;
             if (v.length >= 12) score++;
             if (/[A-ZА-ЯІЇЄ]/.test(v) && /[a-zа-яіїє]/.test(v)) score++;
             if (/\d/.test(v)) score++;
             if (/[^A-Za-zА-Яа-яІЇЄіїє0-9]/.test(v)) score++;
+
             const levels = [
-                { w: '20%', c: '#ef4444', t: 'Занадто короткий (мін. 8 символів)' },
-                { w: '40%', c: '#f97316', t: 'Слабкий — додайте цифри або великі літери' },
-                { w: '65%', c: '#eab308', t: 'Середній — добре, але 12+ символів ще надійніше' },
-                { w: '85%', c: '#22c55e', t: 'Надійний пароль' },
-                { w: '100%', c: '#16a34a', t: 'Дуже надійний пароль ✓' }
+                { w: '20%', c: '#f87171', t: 'Занадто короткий (мінімум 8 символів)' },
+                { w: '40%', c: '#fb923c', t: 'Слабкий — додайте цифри або великі літери' },
+                { w: '65%', c: '#facc15', t: 'Середній — добре, але 12+ символів надійніше' },
+                { w: '85%', c: '#4ade80', t: 'Надійний пароль' },
+                { w: '100%', c: '#22c55e', t: 'Дуже надійний пароль ✓' }
             ];
             const lv = levels[Math.min(4, Math.max(0, v.length < 8 ? 0 : score - 1))];
-            bar.style.width = lv.w; bar.style.background = lv.c;
-            lbl.textContent = lv.t; lbl.style.color = lv.c;
+            bar.style.width = lv.w;
+            bar.style.background = lv.c;
+            lbl.textContent = lv.t;
+            lbl.style.color = lv.c;
         }
 
         function setMode(m) {
-            document.getElementById('f-in').style.display = m === 'in' ? 'block' : 'none';
-            document.getElementById('f-up').style.display = m === 'up' ? 'block' : 'none';
-            document.getElementById('t-in').classList.toggle('active', m === 'in');
-            document.getElementById('t-up').classList.toggle('active', m === 'up');
-            document.getElementById('err-line').textContent = '';
+            if (m === 'up' && !registrationAllowed) {
+                showAuthAlert('Реєстрацію нових акаунтів тимчасово призупинено адміністратором.', 'warn');
+                return;
+            }
+            const isIn = m !== 'up';
+            document.getElementById('f-in').style.display = isIn ? 'block' : 'none';
+            document.getElementById('f-up').style.display = isIn ? 'none' : 'block';
+            const tIn = document.getElementById('t-in');
+            const tUp = document.getElementById('t-up');
+            tIn.classList.toggle('active', isIn);
+            tUp.classList.toggle('active', !isIn);
+            tIn.setAttribute('aria-selected', String(isIn));
+            tUp.setAttribute('aria-selected', String(!isIn));
+            showAuthAlert('');
+            setTimeout(() => document.getElementById(isIn ? 'in-id' : 'up-name')?.focus(), 30);
         }
 
         function checkRegPhone() {
             const inp = document.getElementById('up-phone');
             const err = document.getElementById('up-phone-err');
             const val = inp.value.trim();
-            if (!val) { inp.classList.remove('invalid'); err.classList.remove('visible'); return true; }
+            if (!val) {
+                inp.classList.remove('invalid');
+                err.classList.remove('visible');
+                return true;
+            }
             const chk = validateUaPhone(val);
-            if (!chk.ok) { inp.classList.add('invalid'); err.textContent = chk.error; err.classList.add('visible'); return false; }
-            inp.classList.remove('invalid'); err.classList.remove('visible'); return true;
+            if (!chk.ok) {
+                inp.classList.add('invalid');
+                err.textContent = chk.error;
+                err.classList.add('visible');
+                return false;
+            }
+            inp.classList.remove('invalid');
+            err.classList.remove('visible');
+            return true;
         }
 
         function saveSession(d) {
@@ -134,40 +476,143 @@
         }
 
         async function doLogin() {
-            const btn = document.getElementById('b-in'); btn.disabled = true;
+            const identifier = document.getElementById('in-id').value.trim();
+            const password = document.getElementById('in-pass').value;
+            if (!identifier || !password) {
+                showAuthAlert('Введіть пошту або телефон та пароль');
+                return;
+            }
+
+            showAuthAlert('');
+            const btn = document.getElementById('b-in');
+            btn.disabled = true;
+            btn.textContent = 'Вхід...';
+
             try {
                 const res = await fetch('/api/auth/login', {
                     credentials: 'same-origin',
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ identifier: document.getElementById('in-id').value.trim(), password: document.getElementById('in-pass').value })
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ identifier, password })
                 });
-                const d = await res.json();
-                if (res.ok) saveSession(d);
-                else document.getElementById('err-line').textContent = d.message || 'Помилка входу';
-            } catch { document.getElementById('err-line').textContent = 'Немає зв’язку із сервером'; }
-            finally { btn.disabled = false; }
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    saveSession(d);
+                } else if (res.status === 429) {
+                    showAuthAlert('Забагато спроб входу. Зачекайте хвилину та спробуйте знову.', 'warn');
+                } else {
+                    showAuthAlert(d.message || 'Невірний логін або пароль');
+                }
+            } catch {
+                showAuthAlert('Немає зв’язку із сервером. Перевірте інтернет.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Увійти';
+            }
         }
 
         async function doRegister() {
+            if (!registrationAllowed) {
+                showAuthAlert('Реєстрацію тимчасово призупинено адміністратором.', 'warn');
+                return;
+            }
+            const username = document.getElementById('up-name').value.trim();
+            const email = document.getElementById('up-email').value.trim();
+            const phone = document.getElementById('up-phone').value.trim();
+            const password = document.getElementById('up-pass').value;
+
+            if (username.length < 2 || username.length > 40) {
+                showAuthAlert("Ім'я має бути від 2 до 40 символів");
+                document.getElementById('up-name').focus();
+                return;
+            }
+            if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) {
+                showAuthAlert('Перевірте формат електронної пошти');
+                document.getElementById('up-email').focus();
+                return;
+            }
             if (!checkRegPhone()) return;
-            const btn = document.getElementById('b-up'); btn.disabled = true;
+            if (password.length < 8) {
+                showAuthAlert('Пароль має містити щонайменше 8 символів');
+                document.getElementById('up-pass').focus();
+                return;
+            }
+
+            showAuthAlert('');
+            const btn = document.getElementById('b-up');
+            btn.disabled = true;
+            btn.textContent = 'Перевіряємо дані...';
+
             try {
                 const res = await fetch('/api/auth/register', {
                     credentials: 'same-origin',
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        username: document.getElementById('up-name').value.trim(),
-                        email: document.getElementById('up-email').value.trim(),
-                        phone: document.getElementById('up-phone').value.trim(),
-                        password: document.getElementById('up-pass').value
-                    })
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, email, phone, password })
                 });
-                const d = await res.json();
-                if (res.ok) saveSession(d);
-                else document.getElementById('err-line').textContent = d.message || 'Помилка реєстрації';
-            } catch { document.getElementById('err-line').textContent = 'Немає зв’язку із сервером'; }
-            finally { btn.disabled = false; }
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    saveSession(d);
+                } else if (res.status === 429) {
+                    showAuthAlert('Забагато спроб реєстрації. Зачекайте хвилину.', 'warn');
+                } else {
+                    showAuthAlert(d.message || 'Помилка реєстрації');
+                }
+            } catch {
+                showAuthAlert('Немає зв’язку із сервером. Перевірте інтернет.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Створити акаунт';
+            }
         }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Preserve non-protected destination for "Continue as guest" link
+            const target = getPostAuthRedirect();
+            const guestLink = document.getElementById('guest-back-link');
+            if (guestLink && target && !target.startsWith('admin.html')) {
+                guestLink.href = target;
+            }
+
+            // Show logout/session expiry reason if present
+            const reason = sessionStorage.getItem('logoutReason');
+            if (reason) {
+                sessionStorage.removeItem('logoutReason');
+                showAuthAlert(reason, 'warn');
+            }
+
+            // Safely verify existing session before redirecting (prevents redirect loops on expired cookie)
+            if (localStorage.getItem('myUserId')) {
+                try {
+                    const meRes = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                    if (meRes.ok) {
+                        location.replace(target);
+                        return;
+                    }
+                    clearStaleLocalSession();
+                } catch { }
+            }
+
+            // Check Registration feature flag
+            try {
+                const flags = await loadFeatureFlags();
+                if (!isFeatureEnabled(flags, 'Registration')) {
+                    registrationAllowed = false;
+                    const upBtn = document.getElementById('t-up');
+                    if (upBtn) {
+                        upBtn.disabled = true;
+                        upBtn.title = 'Реєстрацію тимчасово призупинено';
+                    }
+                }
+            } catch { }
+
+            const urlMode = new URLSearchParams(location.search).get('mode');
+            if ((urlMode === 'register' || location.hash === '#register') && registrationAllowed) {
+                setMode('up');
+            } else {
+                document.getElementById('in-id')?.focus();
+            }
+        });
     </script>
 </body>
 </html>

@@ -6,12 +6,307 @@
     <title>Terasa — Адмін-панель</title>
     <link rel="stylesheet" href="style.css">
     <style>
-        body { background: #f4f5f7; }
+        body {
+            background: #0d0d12;
+            color: #f4f4f5;
+        }
         #adm-root { display: none; }
-        .adm-layout { display: grid; grid-template-columns: 230px 1fr; gap: 18px; align-items: start; }
-        @media (max-width: 860px) {
+
+        /* TOP HERO */
+        .adm-hero {
+            background:
+                radial-gradient(560px circle at 92% -15%, rgba(225, 29, 72, 0.2), transparent 55%),
+                linear-gradient(145deg, #161621 0%, #111119 100%);
+            border: 1px solid #282838;
+            border-radius: 16px;
+            padding: 20px 24px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+        }
+        .adm-hero h1 {
+            margin: 0 0 3px 0;
+            font-size: clamp(20px, 2.8vw, 24px);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+        }
+        .adm-hero p {
+            margin: 0;
+            font-size: 13px;
+            color: #a1a1aa;
+        }
+
+        /* KPI BAR */
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .kpi {
+            background: #15151f;
+            border: 1px solid #262636;
+            border-radius: 12px;
+            padding: 13px 15px;
+        }
+        .kpi strong {
+            font-size: 21px;
+            font-weight: 800;
+            display: block;
+            color: #ffffff;
+            line-height: 1.2;
+        }
+        .kpi span {
+            font-size: 11.5px;
+            color: #a1a1aa;
+        }
+        .kpi small {
+            display: block;
+            font-size: 11px;
+            color: #71717a;
+            margin-top: 2px;
+        }
+
+        /* LAYOUT & SIDEBAR */
+        .adm-layout {
+            display: grid;
+            grid-template-columns: 236px 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+        .adm-nav {
+            position: sticky;
+            top: calc(var(--hdr-h) + 14px);
+            background: #15151f;
+            border: 1px solid #262636;
+            border-radius: 13px;
+            padding: 10px;
+        }
+        .adm-nav button {
+            width: 100%;
+            text-align: left;
+            padding: 9px 12px;
+            margin-bottom: 4px;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #a1a1aa;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.14s, color 0.14s;
+        }
+        .adm-nav button:last-child { margin-bottom: 0; }
+        .adm-nav button:hover { background: #222230; color: #ffffff; }
+        .adm-nav button.active { background: var(--accent); color: #ffffff; }
+        .adm-nav-sep {
+            height: 1px;
+            background: #252536;
+            margin: 6px 4px;
+        }
+
+        /* PANES & CARDS */
+        .pane { display: none; }
+        .pane.active { display: block; }
+
+        .adm-card {
+            background: #15151f;
+            border: 1px solid #262636;
+            border-radius: 14px;
+            padding: 20px;
+            margin-bottom: 16px;
+            color: #f4f4f5;
+        }
+        .adm-card:last-child { margin-bottom: 0; }
+        .adm-card.storage-card {
+            background: linear-gradient(145deg, rgba(22, 163, 74, 0.09), #15151f 55%);
+            border-color: rgba(34, 197, 94, 0.28);
+        }
+        .adm-card h2 {
+            margin: 0 0 10px 0;
+            font-size: 17.5px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .adm-card h3 {
+            margin: 0 0 10px 0;
+            font-size: 15.5px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .adm-card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .adm-card-head h2, .adm-card-head h3 { margin: 0; }
+
+        .adm-card .label { color: #b4b4c0; }
+        .adm-card .input {
+            background: #101018;
+            border-color: #2e2e40;
+            color: #f4f4f5;
+        }
+        .adm-card .input::placeholder { color: #6b6b7b; }
+        .adm-card .input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.18);
+        }
+
+        .sub-box {
+            padding: 13px;
+            border: 1px solid #262636;
+            border-radius: 10px;
+            background: #11111a;
+        }
+        .sub-box-title {
+            font-weight: 700;
+            font-size: 13px;
+            color: #ffffff;
+            margin-bottom: 9px;
+        }
+
+        /* GRIDS & FORM ROWS */
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+        .ip-block-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-bottom: 12px; }
+        .inline-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+        /* TABLES */
+        .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th {
+            text-align: left;
+            padding: 9px 8px;
+            border-bottom: 1px solid #2f2f42;
+            color: #a1a1aa;
+            font-size: 11.5px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .tbl td {
+            padding: 9px 8px;
+            border-bottom: 1px solid #222230;
+            color: #e4e4e7;
+            vertical-align: middle;
+        }
+        .tbl tr:last-child td { border-bottom: none; }
+        .tbl code, .adm-card code {
+            font-family: Consolas, monospace;
+            font-size: 11.5px;
+            padding: 2px 6px;
+            border-radius: 5px;
+            background: #1e1e2b;
+            border: 1px solid #2d2d40;
+            color: #e4e4e7;
+        }
+
+        /* TMDB RESULTS & LIST ITEMS */
+        .tmdb-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .tmdb-card {
+            display: flex;
+            gap: 9px;
+            padding: 8px;
+            border: 1px solid #2a2a3c;
+            border-radius: 9px;
+            cursor: pointer;
+            background: #11111a;
+            transition: border-color 0.14s, background 0.14s;
+        }
+        .tmdb-card:hover { border-color: var(--accent); background: #191926; }
+        .tmdb-card img {
+            width: 42px;
+            height: 62px;
+            object-fit: cover;
+            border-radius: 5px;
+            flex-shrink: 0;
+            background: #1f1f2d;
+        }
+
+        .cin-row {
+            padding: 11px 0;
+            border-bottom: 1px solid #242434;
+        }
+        .cin-row:last-child { border-bottom: none; }
+        .ban-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 8px 10px;
+            border: 1px solid #282838;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            background: #11111a;
+            font-size: 13px;
+        }
+        .ddos-row {
+            padding: 7px 0;
+            border-bottom: 1px solid #242434;
+            font-size: 12.5px;
+            color: #d4d4d8;
+        }
+        .ddos-row:last-child { border-bottom: none; }
+
+        .ff-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 8px;
+            font-size: 13px;
+        }
+        .ff-item {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 9px 11px;
+            border: 1px solid #282838;
+            border-radius: 9px;
+            cursor: pointer;
+            background: #11111a;
+            color: #e4e4e7;
+            transition: border-color 0.14s;
+        }
+        .ff-item:hover { border-color: #3f3f58; }
+
+        .chk-inline {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            color: #e4e4e7;
+        }
+        .chk-inline input {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        /* RESPONSIVE */
+        @media (max-width: 900px) {
             .adm-layout { grid-template-columns: 1fr; gap: 12px; }
             .adm-nav {
+                position: static;
                 display: flex;
                 gap: 6px;
                 overflow-x: auto;
@@ -27,145 +322,157 @@
                 padding: 7px 12px;
                 flex-shrink: 0;
             }
+            .adm-nav-sep { display: none; }
+            .four { grid-template-columns: 1fr 1fr; }
+        }
+        @media (max-width: 640px) {
+            .adm-hero { padding: 16px; }
+            .adm-card { padding: 15px; }
             .kpis { grid-template-columns: repeat(2, 1fr); }
+            .two, .three, .ip-block-grid { grid-template-columns: 1fr; }
+            .adm-card .input { font-size: 16px; }
         }
-        .adm-nav { background: #1c1e22; border-radius: 10px; padding: 12px; }
-        .adm-nav button { width: 100%; text-align: left; padding: 9px 12px; margin-bottom: 4px; border: none; border-radius: 7px; background: transparent; color: #a1a8b3; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-        .adm-nav button:hover { background: rgba(255,255,255,0.08); color: #fff; }
-        .adm-nav button.active { background: var(--accent); color: #fff; }
-        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 16px; }
-        .kpi { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; }
-        .kpi strong { font-size: 19px; display: block; }
-        .kpi span { font-size: 11.5px; color: var(--muted); }
-        .pane { display: none; }
-        .pane.active { display: block; }
-        .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
-        .tbl th { text-align: left; padding: 8px; border-bottom: 1px solid var(--border-strong); color: var(--muted); font-size: 11.5px; }
-        .tbl td { padding: 8px; border-bottom: 1px solid #eceef1; }
-        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-        @media (max-width: 650px) { .two, .three { grid-template-columns: 1fr; } }
-
-        /* Batch photo uploader cards */
-        .drop-zone {
-            border: 2px dashed var(--border-strong);
-            border-radius: 10px;
-            padding: 26px;
-            text-align: center;
-            background: #faf9f6;
-            cursor: pointer;
-            margin-bottom: 16px;
+        @media (max-width: 440px) {
+            .four { grid-template-columns: 1fr; }
         }
-        .drop-zone:hover { border-color: var(--accent); background: #fdf6f2; }
-        .batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
-        .batch-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fff; }
-        .batch-card img { width: 100%; height: 155px; object-fit: cover; border-radius: 7px; margin-bottom: 8px; background: #efece6; }
-
-        .gal-row { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: #faf9f7; }
-        .gal-row img { width: 58px; height: 58px; object-fit: cover; border-radius: 6px; }
     </style>
 </head>
-<body>
+<body class="dark-header">
     <main id="adm-root" class="container">
+        <section class="adm-hero">
+            <div>
+                <h1>🛡 Адмін-панель Terasa</h1>
+                <p>Керування Кінозалом, модами, користувачами, безпекою, бекапами та сервером голосу.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="btn-refresh-all" class="btn btn-outline btn-sm" onclick="loadAll()">↻ Оновити дані</button>
+                <a class="btn btn-outline btn-sm" href="menu.html">← На сайт</a>
+            </div>
+        </section>
+
         <section class="kpis">
-            <div class="kpi"><strong id="k-u">—</strong><span>Користувачів</span></div>
-            <div class="kpi"><strong id="k-rm">—</strong><span>Активних кімнат</span></div>
-            <div class="kpi"><strong id="k-m">—</strong><span>Фільмів у базі</span></div>
-            <div class="kpi"><strong id="k-md">—</strong><span>Модів у каталозі</span></div>
+            <div class="kpi"><strong id="k-u">—</strong><span>Користувачів</span><small id="k-u-sub"></small></div>
+            <div class="kpi"><strong id="k-rm">—</strong><span>Активних кімнат</span><small>Watch Together</small></div>
+            <div class="kpi"><strong id="k-m">—</strong><span>Фільмів у базі</span><small>Кінозал</small></div>
+            <div class="kpi"><strong id="k-md">—</strong><span>Модів у каталозі</span><small id="k-md-sub"></small></div>
         </section>
 
         <div class="adm-layout">
-            <aside class="adm-nav">
-                                                                                <button onclick="tab('access', this)">Користувачі та доступи</button>
-                <button class="active" onclick="tab('cinema', this)">Кінозал (база фільмів)</button>
-                <button onclick="tab('mods', this)">Моди ігор</button>
-                <button onclick="tab('security', this)">Безпека, DDoS і Антивірус</button>
-                <button onclick="tab('telegram', this)">Telegram-сповіщення</button>
-                <button onclick="location.href='tasks.html'">📋 План розвитку →</button>
-                <button onclick="tab('server', this)">⚙ Сервер і TURN</button>
+            <aside class="adm-nav" role="tablist" aria-label="Розділи адмін-панелі">
+                <button type="button" data-tab="cinema" class="active" onclick="tab('cinema', this)">🎬 Кінозал (база фільмів)</button>
+                <button type="button" data-tab="access" onclick="tab('access', this)">👥 Користувачі та доступи</button>
+                <button type="button" data-tab="mods" onclick="tab('mods', this)">🧩 Моди ігор</button>
+                <button type="button" data-tab="security" onclick="tab('security', this)">🛡 Безпека, DDoS і Бекап</button>
+                <button type="button" data-tab="telegram" onclick="tab('telegram', this)">📨 Telegram-сповіщення</button>
+                <button type="button" data-tab="server" onclick="tab('server', this)">⚙ Сервер і TURN</button>
+                <div class="adm-nav-sep" aria-hidden="true"></div>
+                <button type="button" onclick="location.href='tasks.html'">📋 План розвитку →</button>
             </aside>
 
             <div>
-                <!-- 1. BULK MULTI-PHOTO FINISHED CAKES UPLOADER -->
+                <!-- 1. ACCESS & USERS -->
                 <section id="p-access" class="pane">
-                    <div class="card" style="margin-bottom:16px;">
-                        <h2 style="margin:0 0 6px 0;font-size:18px;">Правила доступу за Email або телефоном</h2>
-                        
+                    <div class="adm-card">
+                        <h2>Правила доступу за Email або телефоном</h2>
                         <div class="two">
-                            <div><label class="label">Email або телефон (+380XXXXXXXXX)</label><input type="text" id="r-id" class="input" placeholder="mail@gmail.com або +380991234567"></div>
-                            <div><label class="label">Примітка (хто це)</label><input type="text" id="r-note" class="input" placeholder="Наприклад: Модератор кімнат"></div>
+                            <div>
+                                <label class="label" for="r-id">Email або телефон (+380XXXXXXXXX)</label>
+                                <input type="text" id="r-id" class="input" placeholder="mail@gmail.com або +380991234567">
+                            </div>
+                            <div>
+                                <label class="label" for="r-note">Примітка (хто це)</label>
+                                <input type="text" id="r-note" class="input" placeholder="Наприклад: Модератор кімнат">
+                            </div>
                         </div>
-                        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;font-weight:600;">
-                            <label><input type="checkbox" id="r-admin"> Дозволити Адмінку</label>
-                                                        <label style="color:var(--red);"><input type="checkbox" id="r-ban"> Заблокувати сайт</label>
+                        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px;">
+                            <label class="chk-inline"><input type="checkbox" id="r-admin"> Дозволити Адмінку</label>
+                            <label class="chk-inline" style="color:#fca5a5;"><input type="checkbox" id="r-ban"> Заблокувати сайт</label>
                         </div>
-                        <button class="btn btn-dark" onclick="saveRule()">Зберегти правило</button>
-                        <div style="overflow-x:auto;margin-top:14px;">
-                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Контакт</th><th>Тип</th><th>Адмінка</th><th>Сайт</th><th>Примітка</th><th></th></tr></thead><tbody id="rules-tb"></tbody></table></div>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveRule()">Зберегти правило</button>
+
+                        <div class="tbl-wrap" style="margin-top:14px;">
+                            <table class="tbl">
+                                <thead><tr><th>Контакт</th><th>Тип</th><th>Адмінка</th><th>Сайт</th><th>Примітка</th><th></th></tr></thead>
+                                <tbody id="rules-tb"><tr><td colspan="6" style="color:#a1a1aa;">Завантаження...</td></tr></tbody>
+                            </table>
                         </div>
                     </div>
 
-                    <div class="card">
-                        <h3 style="margin:0 0 12px 0;font-size:16px;">Зареєстровані користувачі</h3>
-                        <div style="overflow-x:auto;">
-                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ім'я</th><th>Email / Телефон</th><th>Роль</th><th>Адмінка</th><th>Сайт</th><th></th></tr></thead><tbody id="users-tb"></tbody></table></div>
+                    <div class="adm-card">
+                        <div class="adm-card-head">
+                            <h3>Зареєстровані користувачі</h3>
+                            <input type="text" id="u-filter" class="input" style="margin:0;width:min(240px,100%);padding:6px 10px;" placeholder="Пошук користувача..." oninput="renderUsersTable()">
+                        </div>
+                        <div class="tbl-wrap">
+                            <table class="tbl">
+                                <thead><tr><th>Ім'я</th><th>Email / Телефон</th><th>Роль</th><th>Адмінка</th><th>Сайт</th><th></th></tr></thead>
+                                <tbody id="users-tb"><tr><td colspan="6" style="color:#a1a1aa;">Завантаження...</td></tr></tbody>
+                            </table>
                         </div>
                     </div>
                 </section>
 
-                <!-- 6. CINEMA + BULK JSON IMPORT -->
+                <!-- 2. CINEMA + BULK JSON IMPORT -->
                 <section id="p-cinema" class="pane active">
-                    <div class="card" style="margin-bottom:16px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-                            <h2 style="margin:0;font-size:17px;">Автозаповнення з TMDB</h2>
-                            <div style="display:flex;gap:6px;align-items:center;">
-                                <input type="password" id="tmdb-key" class="input" style="margin:0;width:210px;padding:6px 9px;" placeholder="TMDB API Key">
-                                <button class="btn btn-outline btn-sm" onclick="saveTmdbKey()">Зберегти ключ</button>
+                    <div class="adm-card">
+                        <div class="adm-card-head">
+                            <h2>Автозаповнення з TMDB</h2>
+                            <div class="inline-row">
+                                <input type="password" id="tmdb-key" class="input" style="margin:0;width:210px;padding:6px 10px;" autocomplete="new-password" placeholder="TMDB API Key">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="saveTmdbKey()">Зберегти ключ</button>
                             </div>
                         </div>
-                        <div style="display:flex;gap:8px;">
-                            <input type="text" id="tmdb-q" class="input" style="margin:0;flex:1;" placeholder="Пошук фільму чи серіалу (напр. Дюна, Марсіанин)..." onkeydown="if(event.key==='Enter')searchTmdb()">
-                            <button class="btn btn-dark" onclick="searchTmdb()">Знайти</button>
+                        <div class="inline-row">
+                            <input type="text" id="tmdb-q" class="input" style="margin:0;flex:1;min-width:180px;" placeholder="Пошук фільму чи серіалу (напр. Дюна, Марсіанин)..." onkeydown="if(event.key==='Enter')searchTmdb()">
+                            <button type="button" id="btn-tmdb-search" class="btn btn-dark btn-sm" style="height:39px;" onclick="searchTmdb()">🔍 Знайти</button>
                         </div>
-                        <div id="tmdb-results" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:10px;"></div>
+                        <div id="tmdb-results" class="tmdb-grid"></div>
                     </div>
 
-                    <div class="card" style="margin-bottom:16px;">
-                        <h2 style="margin:0 0 12px 0;font-size:18px;">Додати фільм або серіал</h2>
+                    <div class="adm-card">
+                        <h2>Додати фільм або серіал</h2>
                         <div class="two">
-                            <div><label class="label">Назва</label><input type="text" id="m-title" class="input"></div>
-                            <div><label class="label">Оригінальна назва</label><input type="text" id="m-orig" class="input"></div>
+                            <div><label class="label" for="m-title">Назва *</label><input type="text" id="m-title" class="input" placeholder="Українська назва"></div>
+                            <div><label class="label" for="m-orig">Оригінальна назва</label><input type="text" id="m-orig" class="input" placeholder="English title"></div>
                         </div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;">
-                            <div><label class="label">Тип</label><select id="m-type" class="input"><option>Фільм</option><option>Серіал</option><option>Мультфільм</option></select></div>
-                            <div><label class="label">Рік</label><input type="number" id="m-year" class="input" value="2024"></div>
-                            <div><label class="label">Рейтинг</label><input type="number" step="0.1" id="m-rat" class="input" value="8.0"></div>
-                            <div><label class="label">Серій</label><input type="number" id="m-eps" class="input" value="1"></div>
+                        <div class="four">
+                            <div><label class="label" for="m-type">Тип</label><select id="m-type" class="input"><option>Фільм</option><option>Серіал</option><option>Мультфільм</option></select></div>
+                            <div><label class="label" for="m-year">Рік</label><input type="number" id="m-year" class="input" value="2024"></div>
+                            <div><label class="label" for="m-rat">Рейтинг</label><input type="number" step="0.1" id="m-rat" class="input" value="8.0"></div>
+                            <div><label class="label" for="m-eps">Серій</label><input type="number" id="m-eps" class="input" value="1"></div>
                         </div>
                         <div class="two">
-                            <div><label class="label">Жанр</label><input type="text" id="m-gen" class="input"></div>
-                            <div><label class="label">Тривалість</label><input type="text" id="m-dur" class="input" placeholder="1 год 45 хв"></div>
+                            <div><label class="label" for="m-gen">Жанр</label><input type="text" id="m-gen" class="input" placeholder="Фантастика, Пригоди"></div>
+                            <div><label class="label" for="m-dur">Тривалість</label><input type="text" id="m-dur" class="input" placeholder="1 год 45 хв"></div>
                         </div>
-                        <label class="label" for="m-source">Джерело та права використання (ліцензія, напр.: Public Domain / CC / Офіційний стрім)</label>
-                        <input type="text" id="m-source" class="input" placeholder="Public Domain / Creative Commons / Офіційне джерело">
-                        <label class="label">Відео (.m3u8 HLS / .mp4 URL або завантажити MP4 до 300 МБ)</label>
-                        <div style="display:flex;gap:6px;">
-                            <input type="text" id="m-url" class="input" placeholder="Посилання на сторінку фільму, .mp4 або .m3u8"><button type="button" class="btn btn-outline btn-sm" style="height:38px;white-space:nowrap;" onclick="extractCinemaPageUrl()">🔍 Витягти відео</button>
+
+                        <label class="label" for="m-source">Джерело та права використання (ліцензія)</label>
+                        <input type="text" id="m-source" class="input" placeholder="Public Domain / Creative Commons / Офіційний стрім">
+
+                        <label class="label" for="m-url">Відео (.m3u8 HLS / .mp4 URL або завантажити MP4 до 300 МБ)</label>
+                        <div class="inline-row" style="margin-bottom:12px;">
+                            <input type="text" id="m-url" class="input" style="margin:0;flex:1;min-width:200px;" placeholder="Посилання на сторінку фільму, .mp4 або .m3u8">
+                            <button type="button" id="btn-extract-vid" class="btn btn-outline btn-sm" style="height:39px;" onclick="extractCinemaPageUrl()">🔍 Витягти відео</button>
                             <input type="file" id="m-vfile" accept=".mp4,.webm,.m4v" style="display:none;" onchange="uploadCinemaFile('video','m-vfile','m-url')">
-                            <button type="button" class="btn btn-outline btn-sm" style="height:38px;white-space:nowrap;" onclick="document.getElementById('m-vfile').click()">Завантажити MP4</button>
+                            <button type="button" class="btn btn-outline btn-sm" style="height:39px;" onclick="document.getElementById('m-vfile').click()">⬆ MP4</button>
                         </div>
-                        <label class="label">URL постера</label><input type="text" id="m-poster" class="input">
-                        <label class="label">Опис</label><input type="text" id="m-desc" class="input">
-                        <button class="btn btn-dark" onclick="addMedia()">Додати в Кінозал</button>
+
+                        <label class="label" for="m-poster">URL постера</label>
+                        <input type="text" id="m-poster" class="input" placeholder="https://...">
+
+                        <label class="label" for="m-desc">Опис</label>
+                        <textarea id="m-desc" class="input" rows="2" placeholder="Короткий опис сюжету..."></textarea>
+
+                        <button type="button" id="btn-add-media" class="btn btn-primary" onclick="addMedia()">+ Додати в Кінозал</button>
                     </div>
 
-                    <div class="card" style="margin-bottom:16px;">
-                        <h3 style="margin:0 0 10px 0;font-size:16px;">Звукові доріжки та субтитри (.srt / .vtt)</h3>
-                        <label class="label">Оберіть фільм</label>
+                    <div class="adm-card">
+                        <h3>Звукові доріжки та субтитри (.srt / .vtt)</h3>
+                        <label class="label" for="trk-media">Оберіть фільм</label>
                         <select id="trk-media" class="input"></select>
                         <div class="two">
-                            <div style="padding:12px;border:1px solid var(--border);border-radius:8px;">
-                                <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Нова звукова доріжка</div>
+                            <div class="sub-box">
+                                <div class="sub-box-title">Нова звукова доріжка</div>
                                 <input type="text" id="at-lbl" class="input" placeholder="Український дубляж">
                                 <div class="two">
                                     <input type="text" id="at-lang" class="input" value="uk" placeholder="Код (uk/en)">
@@ -174,137 +481,155 @@
                                         <option value="ExternalAudio">Зовнішнє аудіо (.mp3/.m4a)</option>
                                     </select>
                                 </div>
-                                <div style="display:flex;gap:6px;">
-                                    <input type="text" id="at-url" class="input" placeholder="URL або завантажити MP3">
+                                <div class="inline-row" style="margin-bottom:10px;">
+                                    <input type="text" id="at-url" class="input" style="margin:0;flex:1;min-width:140px;" placeholder="URL або завантажити MP3">
                                     <input type="file" id="at-file" accept=".mp3,.m4a,.ogg,.wav" style="display:none;" onchange="uploadCinemaFile('audio','at-file','at-url')">
-                                    <button type="button" class="btn btn-outline btn-sm" style="height:38px;" onclick="document.getElementById('at-file').click()">MP3</button>
+                                    <button type="button" class="btn btn-outline btn-sm" style="height:38px;" onclick="document.getElementById('at-file').click()">⬆ MP3</button>
                                 </div>
-                                <button class="btn btn-dark btn-sm" onclick="addAudioTrack()">+ Додати озвучку</button>
+                                <button type="button" class="btn btn-dark btn-sm" onclick="addAudioTrack()">+ Додати озвучку</button>
                             </div>
 
-                            <div style="padding:12px;border:1px solid var(--border);border-radius:8px;">
-                                <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Субтитри (.srt → автоконверт у .vtt)</div>
+                            <div class="sub-box">
+                                <div class="sub-box-title">Субтитри (.srt → автоконверт у .vtt)</div>
                                 <div class="two">
                                     <input type="text" id="sb-lbl" class="input" placeholder="Українська">
-                                    <input type="text" id="sb-lang" class="input" value="uk">
+                                    <input type="text" id="sb-lang" class="input" value="uk" placeholder="uk">
                                 </div>
                                 <input type="file" id="sb-file" accept=".srt,.vtt,.txt" class="input">
-                                <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="sb-def"> За замовчуванням</label>
-                                <button class="btn btn-dark btn-sm" onclick="uploadSubtitleTrack()">+ Завантажити субтитри</button>
+                                <label class="chk-inline" style="margin-bottom:10px;font-size:12.5px;"><input type="checkbox" id="sb-def"> За замовчуванням</label>
+                                <div><button type="button" class="btn btn-dark btn-sm" onclick="uploadSubtitleTrack()">+ Завантажити субтитри</button></div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="card" style="margin-bottom:16px;">
-                        <h3 style="margin:0 0 6px 0;font-size:16px;">Масовий імпорт бази фільмів (JSON)</h3>
-                        
-                        <textarea id="bulk-json" class="input" rows="5" style="font-family:Consolas,monospace;font-size:12px;" placeholder='[{"title":"Назва","releaseYear":2024,"genre":"Драма","posterUrl":"https://...","streamUrl":"https://.../video.m3u8"}]'></textarea>
-                        <button class="btn btn-dark btn-sm" onclick="runBulkImport()">Імпортувати JSON</button>
+                    <div class="adm-card">
+                        <h3>Масовий імпорт бази фільмів (JSON)</h3>
+                        <textarea id="bulk-json" class="input" rows="4" style="font-family:Consolas,monospace;font-size:12px;" placeholder='[{"title":"Назва","releaseYear":2024,"genre":"Драма","posterUrl":"https://...","streamUrl":"https://.../video.m3u8"}]'></textarea>
+                        <button type="button" class="btn btn-dark btn-sm" onclick="runBulkImport()">Імпортувати JSON</button>
                     </div>
 
-                    <div class="card"><h3 style="margin:0 0 10px 0;font-size:16px;">Фільми в базі</h3><div id="adm-cinema-list"></div></div>
+                    <div class="adm-card">
+                        <div class="adm-card-head">
+                            <h3>Фільми в базі (<span id="adm-cin-cnt">0</span>)</h3>
+                            <input type="text" id="cin-filter" class="input" style="margin:0;width:min(230px,100%);padding:6px 10px;" placeholder="Пошук у базі..." oninput="renderCinemaList()">
+                        </div>
+                        <div id="adm-cinema-list"><p style="color:#a1a1aa;font-size:13px;">Завантаження...</p></div>
+                    </div>
                 </section>
 
-                <!-- 7. MODS -->
+                <!-- 3. MODS -->
                 <section id="p-mods" class="pane">
-                    <div class="card">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                            <h2 style="margin:0;font-size:18px;">Моди ігор</h2>
+                    <div class="adm-card">
+                        <div class="adm-card-head">
+                            <h2>Моди ігор</h2>
                             <a class="btn btn-primary btn-sm" href="mods.html">+ Додати мод</a>
                         </div>
-                        <div style="overflow-x:auto;">
-                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Мод / Гра</th><th>Автор</th><th>Ціна</th><th>Антивірус</th><th>Завантажень</th><th></th></tr></thead><tbody id="mods-tb"></tbody></table></div>
+                        <div class="tbl-wrap">
+                            <table class="tbl">
+                                <thead><tr><th>Мод / Гра</th><th>Автор</th><th>Ціна</th><th>Перевірка</th><th>Завантажень</th><th></th></tr></thead>
+                                <tbody id="mods-tb"><tr><td colspan="6" style="color:#a1a1aa;">Завантаження...</td></tr></tbody>
+                            </table>
                         </div>
                     </div>
                 </section>
 
-                <!-- 8. SECURITY -->
+                <!-- 4. SECURITY & BACKUPS -->
                 <section id="p-security" class="pane">
-                    <div class="card" style="margin-bottom:16px;border-color:#c8decb;background:#fbfefb;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-                            <h2 style="margin:0;font-size:18px;">Хмарне сховище (Railway Volume) та бекап БД</h2>
+                    <div class="adm-card storage-card">
+                        <div class="adm-card-head">
+                            <h2>Хмарне сховище (Railway Volume) та бекап БД</h2>
                             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                                <button id="btn-backup-tg" class="btn btn-primary btn-sm" style="display:none;" onclick="sendBackupToTelegram()">Бекап у Telegram зараз</button>
-                                <button id="btn-backup-db" class="btn btn-dark btn-sm" style="display:none;" onclick="downloadDbBackup()">Завантажити users.db</button>
+                                <button type="button" id="btn-backup-tg" class="btn btn-primary btn-sm" style="display:none;" onclick="sendBackupToTelegram()">📨 Бекап у Telegram зараз</button>
+                                <button type="button" id="btn-backup-db" class="btn btn-dark btn-sm" style="display:none;" onclick="downloadDbBackup()">⬇ Завантажити users.db</button>
                             </div>
                         </div>
-                        <div id="storage-info-box" style="font-size:13px;color:var(--muted);">Перевірка стану сховища...</div>
+                        <div id="storage-info-box" style="font-size:13px;color:#d4d4d8;line-height:1.6;">Перевірка стану сховища...</div>
                     </div>
 
-                    <div class="kpis" style="margin-bottom:14px;">
+                    <div class="kpis" style="margin-bottom:16px;">
                         <div class="kpi"><strong id="sec-tot">—</strong><span>Запитів усього</span></div>
                         <div class="kpi"><strong id="sec-min">—</strong><span>За хвилину</span></div>
-                        <div class="kpi"><strong id="sec-blk" style="color:var(--red);">—</strong><span>Заблоковано DDoS</span></div>
+                        <div class="kpi"><strong id="sec-blk" style="color:#f87171;">—</strong><span>Заблоковано DDoS</span></div>
                     </div>
-                    <div class="card" style="margin-bottom:16px;">
-                        <h2 style="margin:0 0 12px 0;font-size:18px;">Захист від DDoS та Антивірус</h2>
-                        <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;margin-bottom:12px;"><input type="checkbox" id="sec-en" checked> Увімкнути DDoS Rate-Limiting</label>
+
+                    <div class="adm-card">
+                        <h2>Захист від DDoS та VirusTotal</h2>
+                        <label class="chk-inline" style="margin-bottom:14px;"><input type="checkbox" id="sec-en" checked> Увімкнути DDoS Rate-Limiting</label>
                         <div class="two">
-                            <div><label class="label">Макс. запитів / хв з IP</label><input type="number" id="sec-gen" class="input" value="150"></div>
-                            <div><label class="label">Макс. спроб входу / хв</label><input type="number" id="sec-auth" class="input" value="15"></div>
-                            <div><label class="label">Поріг автобану (зап./хв)</label><input type="number" id="sec-flood" class="input" value="260"></div>
-                            <div><label class="label">Тривалість автобану (хв)</label><input type="number" id="sec-banmin" class="input" value="10"></div>
+                            <div><label class="label" for="sec-gen">Макс. запитів / хв з IP</label><input type="number" id="sec-gen" class="input" value="150"></div>
+                            <div><label class="label" for="sec-auth">Макс. спроб входу / хв</label><input type="number" id="sec-auth" class="input" value="15"></div>
+                            <div><label class="label" for="sec-flood">Поріг автобану (зап./хв)</label><input type="number" id="sec-flood" class="input" value="260"></div>
+                            <div><label class="label" for="sec-banmin">Тривалість автобану (хв)</label><input type="number" id="sec-banmin" class="input" value="10"></div>
                         </div>
-                        <label class="label">VirusTotal API Key v3 (необов'язково)</label><input type="text" id="sec-vt" class="input" autocomplete="new-password">
-                        <button class="btn btn-dark" onclick="saveSecurity()">Зберегти</button>
+                        <label class="label" for="sec-vt">VirusTotal API Key v3 (зберігається тільки на сервері)</label>
+                        <input type="password" id="sec-vt" class="input" autocomplete="new-password" placeholder="Не налаштовано (необов'язково)">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveSecurity()">Зберегти налаштування безпеки</button>
                     </div>
-                    <div class="card" style="margin-bottom:16px;">
-                        <h3 style="margin:0 0 10px 0;font-size:16px;">Блокування IP</h3>
-                        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:12px;">
-                            <input type="text" id="blk-ip" class="input" style="margin:0;" placeholder="IP-адреса">
-                            <input type="text" id="blk-rsn" class="input" style="margin:0;" placeholder="Причина">
-                            <button class="btn btn-danger" onclick="blockIp()">Заблокувати</button>
+
+                    <div class="adm-card">
+                        <h3>Блокування IP</h3>
+                        <div class="ip-block-grid">
+                            <input type="text" id="blk-ip" class="input" style="margin:0;" placeholder="IP-адреса (напр. 1.2.3.4)">
+                            <input type="text" id="blk-rsn" class="input" style="margin:0;" placeholder="Причина блокування">
+                            <button type="button" class="btn btn-danger btn-sm" style="height:39px;" onclick="blockIp()">Заблокувати</button>
                         </div>
                         <div id="banned-ips-box"></div>
                     </div>
-                    <div class="card"><h3 style="margin:0 0 10px 0;font-size:16px;">Останні спрацювання DDoS-фільтра</h3><div id="ddos-log-box" style="font-size:12.5px;color:var(--muted);">Поки чисто.</div></div>
-                    <div class="card" style="margin-top:16px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                            <h3 style="margin:0;font-size:16px;">Модулі сайту (Feature Flags)</h3>
-                            <button class="btn btn-dark btn-sm" onclick="saveFeatureFlags()">Зберегти прапори</button>
-                        </div>
-                        <div id="feature-flags-box" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;font-size:13px;">Завантаження...</div>
+
+                    <div class="adm-card">
+                        <h3>Останні спрацювання DDoS-фільтра</h3>
+                        <div id="ddos-log-box" style="font-size:12.5px;color:#a1a1aa;">Поки чисто.</div>
                     </div>
 
-                    <div class="card" style="margin-top:16px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                            <h3 style="margin:0;font-size:16px;">Журнал аудиту дій адміністраторів (Audit Log)</h3>
-                            <button class="btn btn-outline btn-sm" onclick="loadAuditLogs()">Оновити</button>
+                    <div class="adm-card">
+                        <div class="adm-card-head">
+                            <h3>Модулі сайту (Feature Flags)</h3>
+                            <button type="button" class="btn btn-primary btn-sm" onclick="saveFeatureFlags()">Зберегти прапори</button>
+                        </div>
+                        <div id="feature-flags-box" class="ff-grid">Завантаження...</div>
+                    </div>
+
+                    <div class="adm-card">
+                        <div class="adm-card-head">
+                            <h3>Журнал аудиту дій адміністраторів (Audit Log)</h3>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="loadAuditLogs()">↻ Оновити</button>
                         </div>
                         <div class="tbl-wrap">
                             <table class="tbl">
                                 <thead><tr><th>Час</th><th>Адмін</th><th>Дія</th><th>Об'єкт</th><th>Деталі</th></tr></thead>
-                                <tbody id="audit-tb"><tr><td colspan="5" style="color:var(--muted);">Завантаження...</td></tr></tbody>
+                                <tbody id="audit-tb"><tr><td colspan="5" style="color:#a1a1aa;">Завантаження...</td></tr></tbody>
                             </table>
                         </div>
                     </div>
-
                 </section>
 
-                <!-- 9. TELEGRAM -->
+                <!-- 5. TELEGRAM -->
                 <section id="p-telegram" class="pane">
-                    <div class="card">
-                        <h2 style="margin:0 0 6px 0;font-size:18px;">Telegram-сповіщення</h2>
-                        
-                        <label class="label">Bot Token (зберігається тільки на сервері)</label><input type="password" id="tg-token" class="input" autocomplete="new-password" placeholder="Введіть новий токен, щоб оновити">
-                        <label class="label">Chat ID</label><input type="text" id="tg-chat" class="input">
+                    <div class="adm-card">
+                        <h2>Telegram-сповіщення</h2>
+                        <p style="margin:0 0 14px;font-size:13px;color:#a1a1aa;">Сповіщення про нові моди, скарги та щоденні резервні копії бази даних.</p>
+                        <label class="label" for="tg-token">Bot Token (зберігається тільки на сервері)</label>
+                        <input type="password" id="tg-token" class="input" autocomplete="new-password" placeholder="Введіть новий токен, щоб оновити">
+                        <label class="label" for="tg-chat">Chat ID</label>
+                        <input type="text" id="tg-chat" class="input" placeholder="Наприклад: -1001234567890">
                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                            <button class="btn btn-dark" onclick="saveTg()">Зберегти</button>
-                            <button class="btn btn-outline" onclick="testTg()">Надіслати тест</button>
+                            <button type="button" class="btn btn-primary btn-sm" onclick="saveTg()">Зберегти</button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="testTg()">Надіслати тест</button>
                         </div>
                     </div>
                 </section>
-                <!-- SERVER & TURN SETTINGS (ADMIN ONLY) -->
+
+                <!-- 6. SERVER & TURN SETTINGS -->
                 <section id="p-server" class="pane">
-                    <div class="card">
-                        <h2 style="margin:0 0 6px 0;font-size:18px;">Налаштування сервера та TURN для голосу</h2>
-                        <p style="margin:0 0 14px;font-size:13px;color:var(--muted);">Облікові дані TURN зберігаються на сервері й не відображаються у відкритому вигляді.</p>
+                    <div class="adm-card">
+                        <h2>Налаштування сервера та TURN для голосу</h2>
+                        <p style="margin:0 0 14px;font-size:13px;color:#a1a1aa;">Облікові дані TURN зберігаються на сервері й не повертаються у фронтенд у відкритому вигляді.</p>
 
                         <label class="label" for="g-title">Назва платформи</label>
                         <input type="text" id="g-title" class="input" placeholder="Terasa">
 
-                        <div style="padding-top:12px;border-top:1px solid var(--border);margin-top:8px;">
-                            <strong style="font-size:13.5px;display:block;margin-bottom:8px;">TURN-сервер (необов'язково, для жорсткого NAT)</strong>
+                        <div style="padding-top:14px;border-top:1px solid #262636;margin-top:8px;">
+                            <strong style="font-size:13.5px;display:block;margin-bottom:8px;color:#fff;">TURN-сервер (необов'язково, для жорсткого NAT)</strong>
                             <label class="label" for="g-turn-url">TURN URL</label>
                             <input type="text" id="g-turn-url" class="input" placeholder="turn:global.relay.metered.ca:80">
                             <div class="two">
@@ -317,15 +642,14 @@
                                     <input type="password" id="g-turn-c" class="input" autocomplete="new-password" placeholder="Введіть, щоб оновити">
                                 </div>
                             </div>
-                            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin-bottom:12px;cursor:pointer;">
+                            <label class="chk-inline" style="margin-bottom:14px;font-size:12.5px;color:#a1a1aa;">
                                 <input type="checkbox" id="g-turn-clear"> Очистити збережені TURN username/credential
                             </label>
                         </div>
 
-                        <button type="button" class="btn btn-primary" onclick="saveServerSettings()">Зберегти налаштування сервера</button>
+                        <div><button type="button" class="btn btn-primary" onclick="saveServerSettings()">Зберегти налаштування сервера</button></div>
                     </div>
                 </section>
-
             </div>
         </div>
     </main>
@@ -333,8 +657,8 @@
     <script src="app.js"></script>
     <script>
         const uid = requireAuth();
-        let cakes = [];
-        let batchItems = [];
+        let usersCache = [];
+        let cinemaCache = [];
 
         document.addEventListener('DOMContentLoaded', async () => {
             if (!uid) return;
@@ -345,396 +669,728 @@
                 return;
             }
             document.getElementById('adm-root').style.display = 'block';
-            document.getElementById('bd-date').min = new Date().toISOString().split('T')[0];
 
             const hash = location.hash.replace('#', '');
-            if (hash === 'cinema') tab('cinema', document.querySelectorAll('.adm-nav button')[5]);
-            else if (hash === 'batch') tab('batch', document.querySelectorAll('.adm-nav button')[0]);
-            else if (hash === 'cakes') tab('cakes', document.querySelectorAll('.adm-nav button')[1]);
+            if (hash && document.getElementById('p-' + hash)) {
+                tab(hash, document.querySelector(`.adm-nav button[data-tab="${hash}"]`), false);
+            }
             await loadAll();
         });
 
-        function tab(name, btn) {
+        function tab(name, btn, updateHash = true) {
+            const pane = document.getElementById('p-' + name);
+            if (!pane) return;
             document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
             document.querySelectorAll('.adm-nav button').forEach(b => b.classList.remove('active'));
-            document.getElementById('p-' + name).classList.add('active');
-            if (btn) btn.classList.add('active');
+            pane.classList.add('active');
+            const activeBtn = btn || document.querySelector(`.adm-nav button[data-tab="${name}"]`);
+            if (activeBtn) activeBtn.classList.add('active');
+            if (updateHash) history.replaceState(null, '', '#' + name);
             if (name === 'security') loadSecurity();
         }
 
-
-        function initBatchDragDrop() {
-            const dz = document.getElementById('drop-zone');
-            if (!dz) return;
-            ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => {
-                e.preventDefault(); e.stopPropagation();
-                dz.style.borderColor = 'var(--accent)'; dz.style.background = '#fdf6f2';
-            }));
-            ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => {
-                e.preventDefault(); e.stopPropagation();
-                dz.style.borderColor = ''; dz.style.background = '';
-            }));
-            dz.addEventListener('drop', e => {
-                if (e.dataTransfer?.files?.length) handleBatchUpload({ files: e.dataTransfer.files, value: '' });
-            });
+        async function loadAll() {
+            const btn = document.getElementById('btn-refresh-all');
+            if (btn) btn.disabled = true;
+            try {
+                await Promise.all([
+                    loadStats(),
+                    loadAccess(),
+                    loadCinema(),
+                    loadTmdbKey(),
+                    loadModsAdmin(),
+                    loadSecurity(),
+                    loadTg(),
+                    loadServerSettings()
+                ]);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
+        async function loadStats() {
+            try {
+                const res = await apiFetch('/api/admin/hub-stats');
+                if (!res.ok) return;
+                const s = await res.json();
+                document.getElementById('k-u').textContent = s.usersCount ?? 0;
+                document.getElementById('k-rm').textContent = s.activeRooms ?? 0;
+                document.getElementById('k-m').textContent = s.mediaCount ?? 0;
+                document.getElementById('k-md').textContent = s.modsCount ?? 0;
+                const uSub = document.getElementById('k-u-sub');
+                if (uSub) uSub.textContent = s.bannedCount > 0 ? `Заблоковано: ${s.bannedCount}` : 'Усі активні';
+                const mdSub = document.getElementById('k-md-sub');
+                if (mdSub) mdSub.textContent = s.pendingMods > 0 ? `На модерації: ${s.pendingMods}` : 'Усі перевірені';
+            } catch { }
+        }
+
+        // === ACCESS & USERS ===
+        async function loadAccess() {
+            try {
+                const [uRes, rRes] = await Promise.all([apiFetch('/api/admin/users'), apiFetch('/api/admin/rules')]);
+                if (rRes.ok) {
+                    const rules = await rRes.json();
+                    document.getElementById('rules-tb').innerHTML = rules.map(r => `
+                        <tr>
+                            <td><code>${escapeHtml(r.identifier)}</code></td>
+                            <td>${escapeHtml(r.identifierType)}</td>
+                            <td>${r.allowAdmin ? '<span class="pill pill-green">Так</span>' : '—'}</td>
+                            <td>${r.blockSite ? '<span class="pill pill-red">Бан</span>' : '<span class="pill pill-gray">Ок</span>'}</td>
+                            <td>${escapeHtml(r.note || '—')}</td>
+                            <td><button type="button" class="btn btn-outline btn-sm" onclick="delRule(${r.id})" title="Видалити правило">×</button></td>
+                        </tr>`).join('') || '<tr><td colspan="6" style="color:#a1a1aa;">Правил доступу поки немає.</td></tr>';
+                }
+                if (uRes.ok) {
+                    usersCache = await uRes.json();
+                    renderUsersTable();
+                }
+            } catch {
+                showToast('Не вдалося завантажити список користувачів', 'error');
+            }
+        }
+
+        function renderUsersTable() {
+            const isOwner = AppState.isOwner();
+            const q = (document.getElementById('u-filter')?.value || '').trim().toLowerCase();
+            const list = q
+                ? usersCache.filter(u =>
+                    (u.username || '').toLowerCase().includes(q) ||
+                    (u.email || '').toLowerCase().includes(q) ||
+                    (u.phone || '').toLowerCase().includes(q))
+                : usersCache;
+
+            document.getElementById('users-tb').innerHTML = list.map(u => `
+                <tr>
+                    <td><strong>${escapeHtml(u.username)}</strong></td>
+                    <td>
+                        <div>${escapeHtml(u.email)}</div>
+                        <div style="font-size:11.5px;color:#71717a;">${escapeHtml(u.phone || '—')}</div>
+                    </td>
+                    <td><span class="pill ${u.isOwner ? 'pill-amber' : u.canAccessAdmin ? 'pill-green' : 'pill-gray'}">${escapeHtml(u.effectiveRole)}</span></td>
+                    <td>${u.isOwner ? '<span style="color:#fcd34d;font-weight:600;">Власник</span>' : `<button type="button" class="btn btn-sm ${u.canAccessAdmin ? 'btn-green' : 'btn-outline'}" onclick="updUser(${u.id},${!u.canAccessAdmin},${u.isBanned})">${u.canAccessAdmin ? 'Забрати' : 'Надати'}</button>`}</td>
+                    <td>${u.isOwner ? '—' : `<button type="button" class="btn btn-sm ${u.isBanned ? 'btn-danger' : 'btn-outline'}" onclick="updUser(${u.id},${u.canAccessAdmin},${!u.isBanned})">${u.isBanned ? 'Розблокувати' : 'Заблокувати'}</button>`}</td>
+                    <td>${(!u.isOwner && isOwner) ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteUserAccount(${u.id}, '${escapeJsArg(u.username)}', '${escapeJsArg(u.email)}')" title="Видалити акаунт назавжди">Видалити</button>` : ''}</td>
+                </tr>`).join('') || '<tr><td colspan="6" style="color:#a1a1aa;">Користувачів не знайдено.</td></tr>';
+        }
+
+        async function saveRule() {
+            const identifier = document.getElementById('r-id').value.trim();
+            if (!identifier) return showToast('Вкажіть Email або телефон', 'warning');
+            try {
+                const res = await apiFetch('/api/admin/rules', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        identifier,
+                        note: document.getElementById('r-note').value.trim(),
+                        allowAdmin: document.getElementById('r-admin').checked,
+                        blockSite: document.getElementById('r-ban').checked
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showToast(d.message || 'Правило збережено', 'success');
+                    document.getElementById('r-id').value = '';
+                    document.getElementById('r-note').value = '';
+                    document.getElementById('r-admin').checked = false;
+                    document.getElementById('r-ban').checked = false;
+                    loadAccess(); loadStats();
+                } else showToast(d.message || 'Помилка збереження', 'error');
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        async function delRule(id) {
+            try {
+                const res = await apiFetch(`/api/admin/rules/${id}`, { method: 'DELETE' });
+                if (res.ok) { showToast('Правило видалено', 'info'); loadAccess(); }
+                else showToast('Не вдалося видалити правило', 'error');
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        async function deleteUserAccount(id, username, email) {
+            if (!confirm(`Видалити акаунт «${username}» (${email}) назавжди? Його телефон і пошта стануть вільними.`)) return;
+            try {
+                const res = await apiFetch(`/api/admin/users/${id}`, { method: 'DELETE' });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
+                if (res.ok) { loadAccess(); loadStats(); }
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        async function updUser(id, canAccessAdmin, isBanned) {
+            try {
+                const res = await apiFetch(`/api/admin/users/${id}/access`, {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ canAccessAdmin, isBanned })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) { showToast(d.message || 'Оновлено', 'success'); loadAccess(); loadStats(); }
+                else showToast(d.message || 'Помилка', 'error');
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        // === CINEMA, TMDB & STREAM EXTRACTOR ===
         async function loadTmdbKey() {
-            const res = await apiFetch('/api/cinema/tmdb-key'); if (!res.ok) return;
-            const d = await res.json();
-            const inp = document.getElementById('tmdb-key');
-            if (inp) { inp.value = ''; inp.placeholder = d.configured ? 'Ключ збережено на сервері' : 'TMDB API Key'; }
+            try {
+                const res = await apiFetch('/api/cinema/tmdb-key');
+                if (!res.ok) return;
+                const d = await res.json();
+                const inp = document.getElementById('tmdb-key');
+                if (inp) {
+                    inp.value = '';
+                    inp.placeholder = d.configured ? 'Ключ збережено на сервері' : 'TMDB API Key';
+                }
+            } catch { }
         }
+
         async function saveTmdbKey() {
             const apiKey = document.getElementById('tmdb-key').value.trim();
-            const res = await apiFetch('/api/cinema/tmdb-key', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({apiKey}) });
-            const d = await res.json();
-            showToast(d.message || 'Збережено', res.ok ? 'success' : 'error');
+            if (!apiKey) return showToast('Введіть TMDB API Key', 'warning');
+            try {
+                const res = await apiFetch('/api/cinema/tmdb-key', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ apiKey })
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Збережено', res.ok ? 'success' : 'error');
+                if (res.ok) loadTmdbKey();
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
+
         async function searchTmdb() {
             const q = document.getElementById('tmdb-q').value.trim();
             if (!q) return;
             const box = document.getElementById('tmdb-results');
-            box.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">Пошук...</div>';
-            const res = await apiFetch(`/api/cinema/tmdb/search?q=${encodeURIComponent(q)}`);
-            const d = await res.json();
-            if (!res.ok) { box.innerHTML = ''; return showToast(d.message || 'Помилка TMDB', 'error'); }
-            if (!d.length) { box.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">Нічого не знайдено.</div>'; return; }
-            box.innerHTML = d.map(x => `
-                <div style="display:flex;gap:8px;padding:8px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:#faf9f7;" onclick="fillFromTmdb('${x.mediaType}', ${x.id})">
-                    ${x.posterUrl ? `<img src="${escapeHtml(x.posterUrl)}" style="width:42px;height:62px;object-fit:cover;border-radius:5px;">` : ''}
-                    <div style="min-width:0;font-size:12.5px;">
-                        <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(x.title)}</div>
-                        <div style="color:var(--muted);">${x.releaseYear} • ${escapeHtml(x.labelType)} • ★ ${x.rating}</div>
-                    </div>
-                </div>`).join('');
+            const btn = document.getElementById('btn-tmdb-search');
+            box.innerHTML = '<div style="font-size:12.5px;color:#a1a1aa;">Пошук у TMDB...</div>';
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch(`/api/cinema/tmdb/search?q=${encodeURIComponent(q)}`);
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) { box.innerHTML = ''; return showToast(d.message || 'Помилка TMDB', 'error'); }
+                if (!Array.isArray(d) || !d.length) { box.innerHTML = '<div style="font-size:12.5px;color:#a1a1aa;">Нічого не знайдено.</div>'; return; }
+                box.innerHTML = d.map(x => `
+                    <div class="tmdb-card" onclick="fillFromTmdb('${escapeJsArg(x.mediaType)}', ${x.id})">
+                        ${x.posterUrl ? `<img src="${escapeHtml(x.posterUrl)}" alt="">` : ''}
+                        <div style="min-width:0;font-size:12.5px;">
+                            <div style="font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(x.title)}</div>
+                            <div style="color:#a1a1aa;margin-top:2px;">${x.releaseYear} • ${escapeHtml(x.labelType)} • ★ ${x.rating}</div>
+                        </div>
+                    </div>`).join('');
+            } catch {
+                box.innerHTML = '';
+                showToast('Не вдалося звернутися до TMDB', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
+
         async function fillFromTmdb(type, id) {
-            const res = await apiFetch(`/api/cinema/tmdb/details?type=${encodeURIComponent(type)}&id=${id}`);
-            const d = await res.json();
-            if (!res.ok) return showToast(d.message || 'Помилка', 'error');
-            document.getElementById('m-title').value = d.title || '';
-            document.getElementById('m-orig').value = d.originalTitle || '';
-            document.getElementById('m-type').value = d.mediaType || 'Фільм';
-            document.getElementById('m-year').value = d.releaseYear || 2024;
-            document.getElementById('m-rat').value = d.rating || 8.0;
-            document.getElementById('m-eps').value = d.episodesCount || 1;
-            document.getElementById('m-gen').value = d.genre || '';
-            document.getElementById('m-dur').value = d.duration || '';
-            document.getElementById('m-poster').value = d.posterUrl || '';
-            document.getElementById('m-desc').value = d.description || '';
-            document.getElementById('tmdb-results').innerHTML = '';
-            showToast(`Заповнено: ${d.title}`, 'success');
+            try {
+                const res = await apiFetch(`/api/cinema/tmdb/details?type=${encodeURIComponent(type)}&id=${id}`);
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) return showToast(d.message || 'Помилка TMDB', 'error');
+                document.getElementById('m-title').value = d.title || '';
+                document.getElementById('m-orig').value = d.originalTitle || '';
+                document.getElementById('m-type').value = d.mediaType || 'Фільм';
+                document.getElementById('m-year').value = d.releaseYear || 2024;
+                document.getElementById('m-rat').value = d.rating || 8.0;
+                document.getElementById('m-eps').value = d.episodesCount || 1;
+                document.getElementById('m-gen').value = d.genre || '';
+                document.getElementById('m-dur').value = d.duration || '';
+                document.getElementById('m-poster').value = d.posterUrl || '';
+                document.getElementById('m-desc').value = d.description || '';
+                document.getElementById('tmdb-results').innerHTML = '';
+                showToast(`Заповнено: ${d.title}`, 'success');
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
 
-        async function loadAll() {
-            initBatchDragDrop();
-            await Promise.all([loadStats(), loadAccess(), loadCinema(), loadTmdbKey(), loadModsAdmin(), loadSecurity(), loadTg(), loadServerSettings()]);
-        }
+        async function extractCinemaPageUrl() {
+            const urlInp = document.getElementById('m-url');
+            const titleInp = document.getElementById('m-title');
+            const rawUrl = (urlInp?.value || '').trim();
+            if (!rawUrl) return showToast('Спершу вставте посилання на сторінку фільму', 'warning');
 
-        async function loadStats() {
-            const res = await apiFetch('/api/admin/hub-stats'); if (!res.ok) return;
-            const s = await res.json();
-            document.getElementById('k-u').textContent = s.usersCount ?? 0;
-            document.getElementById('k-rm').textContent = s.activeRooms ?? 0;
-            document.getElementById('k-m').textContent = s.mediaCount ?? 0;
-            document.getElementById('k-md').textContent = s.modsCount ?? 0;
-        }
-
-        // === ACCESS (OWNER GRANTS 3D STUDIO TO CONFECTIONERS) ===
-        async function loadAccess() {
-            const isOwner = AppState.isOwner();
-                        const [uRes, rRes] = await Promise.all([apiFetch('/api/admin/users'), apiFetch('/api/admin/rules')]);
-
-            if (rRes.ok) {
-                const rules = await rRes.json();
-                document.getElementById('rules-tb').innerHTML = rules.map(r => `
-                    <tr><td><code>${escapeHtml(r.identifier)}</code></td><td>${escapeHtml(r.identifierType)}</td>
-                    <td>${r.allowAdmin ? '<span class="pill pill-green">Так</span>' : '—'}</td>
-                    <td>${r.blockSite ? '<span class="pill pill-red">Бан</span>' : 'Ок'}</td>
-                    <td>${escapeHtml(r.note)}</td>
-                    <td><button class="btn btn-outline btn-sm" onclick="delRule(${r.id})">×</button></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted);">Правил немає</td></tr>';
-            }
-            if (uRes.ok) {
-                const users = await uRes.json();
-                document.getElementById('users-tb').innerHTML = users.map(u => `
-                    <tr><td><strong>${escapeHtml(u.username)}</strong></td>
-                    <td><div>${escapeHtml(u.email)}</div><div style="font-size:11.5px;color:var(--muted);">${escapeHtml(u.phone || '—')}</div></td>
-                    <td><span class="pill ${u.isOwner ? 'pill-amber' : u.canAccessAdmin ? 'pill-green' : 'pill-gray'}">${escapeHtml(u.effectiveRole)}</span></td>
-                    <td>${u.isOwner ? 'Власник' : `<button class="btn btn-sm ${u.canAccessAdmin ? 'btn-green' : 'btn-outline'}" onclick="updUser(${u.id},${!u.canAccessAdmin},${u.isBanned})">${u.canAccessAdmin ? 'Забрати' : 'Надати'}</button>`}</td>
-                    <td>${u.isOwner ? '—' : `<button class="btn btn-sm ${u.isBanned ? 'btn-danger' : 'btn-outline'}" onclick="updUser(${u.id},${u.canAccessAdmin},${!u.isBanned})">${u.isBanned ? 'Розблокувати' : 'Заблокувати'}</button>`}</td>
-                    <td>${(!u.isOwner && isOwner) ? `<button class="btn btn-danger btn-sm" onclick="deleteUserAccount(${u.id}, '${escapeJsArg(u.username)}', '${escapeJsArg(u.email)}')" title="Видалити акаунт назавжди">Видалити</button>` : ''}</td></tr>`).join('');
+            const btn = document.getElementById('btn-extract-vid');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Пошук...'; }
+            try {
+                const res = await apiFetch('/api/watchparty/resolve-url', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: rawUrl, title: (titleInp?.value || '').trim() })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    return showToast(d.message || 'Не вдалося витягти відеопотік за цим посиланням', 'error');
+                }
+                if (d.resolvedUrl) urlInp.value = d.resolvedUrl;
+                if (d.title && titleInp && !titleInp.value.trim()) titleInp.value = d.title;
+                showToast(d.note || 'Посилання на відео успішно знайдено!', 'success');
+            } catch {
+                showToast('Помилка з’єднання при розборі посилання', 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '🔍 Витягти відео'; }
             }
         }
-        async function toggleUser3D(id, allow) {
-            const res = await apiFetch(`/api/admin/users/${id}/builder-access`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ canAccessBuilder3D: allow }) });
-            const d = await res.json();
-            showToast(d.message || 'Оновлено', res.ok ? 'success' : 'error');
-            if (res.ok) loadAccess();
-        }
-        async function saveRule() {
-            const res = await apiFetch('/api/admin/rules', {
-                method:'POST', headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({ identifier: document.getElementById('r-id').value.trim(), note: document.getElementById('r-note').value.trim(), allowAdmin: document.getElementById('r-admin').checked, blockSite: document.getElementById('r-ban').checked })
-            });
-            const d = await res.json();
-            if (res.ok) { showToast(d.message,'success'); document.getElementById('r-id').value=''; loadAccess(); loadStats(); }
-            else showToast(d.message || 'Помилка', 'error');
-        }
-        async function delRule(id) { await apiFetch(`/api/admin/rules/${id}`, { method:'DELETE' }); loadAccess(); }
-        async function deleteUserAccount(id, username, email) {
-            if (!confirm(`Видалити акаунт «${username}» (${email}) назавжди? Його телефон і пошта стануть вільними.`)) return;
-            const res = await apiFetch(`/api/admin/users/${id}`, { method: 'DELETE' });
-            const d = await res.json();
-            showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
-            if (res.ok) { loadAccess(); loadStats(); }
-        }
-        async function updUser(id, canAccessAdmin, isBanned) {
-            const res = await apiFetch(`/api/admin/users/${id}/access`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({canAccessAdmin, isBanned}) });
-            const d = await res.json();
-            if (res.ok) { showToast(d.message,'success'); loadAccess(); loadStats(); }
-        }
 
-        // === CINEMA + BULK IMPORT ===
         async function uploadCinemaFile(kind, inputId, targetId) {
-            const f = document.getElementById(inputId).files[0]; if (!f) return;
-            const fd = new FormData(); fd.append('file', f); fd.append('kind', kind);
-            showToast('Завантаження файлу...', 'info');
-            const res = await apiFetch('/api/cinema/upload-media', { method:'POST', body:fd });
-            const d = await res.json();
-            if (res.ok) { document.getElementById(targetId).value = d.url; showToast('Файл завантажено!', 'success'); }
-            else showToast(d.message || 'Помилка', 'error');
+            const inp = document.getElementById(inputId);
+            const f = inp?.files?.[0];
+            if (!f) return;
+            const fd = new FormData();
+            fd.append('file', f);
+            fd.append('kind', kind);
+            showToast('Завантаження файлу на сервер...', 'info');
+            try {
+                const res = await apiFetch('/api/cinema/upload-media', { method: 'POST', body: fd });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    document.getElementById(targetId).value = d.url;
+                    showToast('Файл завантажено!', 'success');
+                } else showToast(d.message || 'Помилка завантаження', 'error');
+            } catch {
+                showToast('Помилка з’єднання', 'error');
+            } finally {
+                inp.value = '';
+            }
         }
+
         async function loadCinema() {
-            const list = await (await fetch('/api/cinema/items')).json();
-            const sel = document.getElementById('trk-media');
-            sel.innerHTML = list.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`).join('') || '<option value="">Спочатку додайте фільм</option>';
+            try {
+                const res = await apiFetch('/api/cinema/items');
+                if (!res.ok) return;
+                cinemaCache = await res.json();
+                const sel = document.getElementById('trk-media');
+                if (sel) {
+                    sel.innerHTML = cinemaCache.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`).join('')
+                        || '<option value="">Спочатку додайте фільм</option>';
+                }
+                const cnt = document.getElementById('adm-cin-cnt');
+                if (cnt) cnt.textContent = cinemaCache.length;
+                renderCinemaList();
+            } catch { }
+        }
+
+        function renderCinemaList() {
+            const q = (document.getElementById('cin-filter')?.value || '').trim().toLowerCase();
+            const list = q
+                ? cinemaCache.filter(m =>
+                    (m.title || '').toLowerCase().includes(q) ||
+                    (m.originalTitle || '').toLowerCase().includes(q) ||
+                    (m.genre || '').toLowerCase().includes(q))
+                : cinemaCache;
+
             document.getElementById('adm-cinema-list').innerHTML = list.map(m => `
-                <div style="padding:10px 0;border-bottom:1px solid #eceef1;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                        <span><strong>${escapeHtml(m.title)}</strong> (${m.releaseYear}) • ${escapeHtml(m.mediaType)}</span>
-                        <button class="btn btn-danger btn-sm" onclick="delMedia(${m.id})">Видалити</button>
+                <div class="cin-row">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div>
+                            <strong style="color:#fff;">${escapeHtml(m.title)}</strong>
+                            <span style="color:#a1a1aa;font-size:12.5px;"> (${m.releaseYear}) • ${escapeHtml(m.mediaType)}${m.sourceLicense ? ` • ⚖️ ${escapeHtml(m.sourceLicense)}` : ''}</span>
+                        </div>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="delMedia(${m.id})">Видалити</button>
                     </div>
-                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">
-                        Озвучки: ${(m.audioTracks || []).map(a => `<span class="pill pill-gray">${escapeHtml(a.label)} <a href="#" onclick="event.preventDefault();delAudio(${a.id})" style="color:var(--red);">×</a></span>`).join(' ') || '—'}
-                        &nbsp;|&nbsp;
-                        Субтитри: ${(m.subtitles || []).map(s => `<span class="pill pill-green">${escapeHtml(s.label)} <a href="#" onclick="event.preventDefault();delSub(${s.id})" style="color:var(--red);">×</a></span>`).join(' ') || '—'}
+                    <div style="font-size:12px;color:#a1a1aa;margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                        <span>Озвучки: ${(m.audioTracks || []).map(a => `<span class="pill pill-gray">${escapeHtml(a.label)} <a href="#" onclick="event.preventDefault();delAudio(${a.id})" style="color:#f87171;margin-left:3px;">×</a></span>`).join(' ') || '—'}</span>
+                        <span>|</span>
+                        <span>Субтитри: ${(m.subtitles || []).map(s => `<span class="pill pill-green">${escapeHtml(s.label)} <a href="#" onclick="event.preventDefault();delSub(${s.id})" style="color:#fca5a5;margin-left:3px;">×</a></span>`).join(' ') || '—'}</span>
                     </div>
-                </div>`).join('') || '<p style="color:var(--muted);font-size:13px;">База фільмів порожня.</p>';
+                </div>`).join('') || '<p style="color:#a1a1aa;font-size:13px;">Фільмів не знайдено.</p>';
         }
+
         async function addMedia() {
-            const res = await apiFetch('/api/cinema/items', {
-                method:'POST', headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({
-                    title: document.getElementById('m-title').value.trim(), originalTitle: document.getElementById('m-orig').value.trim(),
-                    mediaType: document.getElementById('m-type').value, releaseYear: +document.getElementById('m-year').value || 2024,
-                    rating: +document.getElementById('m-rat').value || 8.0, episodesCount: +document.getElementById('m-eps').value || 1,
-                    genre: document.getElementById('m-gen').value.trim(), duration: document.getElementById('m-dur').value.trim(),
-                    streamUrl: document.getElementById('m-url').value.trim(), posterUrl: document.getElementById('m-poster').value.trim(),
-                    description: document.getElementById('m-desc').value.trim(), sourceLicense: (document.getElementById('m-source')?.value || '').trim()
-                })
-            });
-            const d = await res.json();
-            if (res.ok) { showToast(d.message,'success'); document.getElementById('m-title').value=''; document.getElementById('m-url').value=''; loadCinema(); loadStats(); }
-            else showToast(d.message||'Помилка','error');
+            const title = document.getElementById('m-title').value.trim();
+            if (!title) return showToast('Вкажіть назву фільму', 'warning');
+            const btn = document.getElementById('btn-add-media');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/cinema/items', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title,
+                        originalTitle: document.getElementById('m-orig').value.trim(),
+                        mediaType: document.getElementById('m-type').value,
+                        releaseYear: +document.getElementById('m-year').value || 2024,
+                        rating: +document.getElementById('m-rat').value || 8.0,
+                        episodesCount: +document.getElementById('m-eps').value || 1,
+                        genre: document.getElementById('m-gen').value.trim(),
+                        duration: document.getElementById('m-dur').value.trim(),
+                        streamUrl: document.getElementById('m-url').value.trim(),
+                        posterUrl: document.getElementById('m-poster').value.trim(),
+                        description: document.getElementById('m-desc').value.trim(),
+                        sourceLicense: (document.getElementById('m-source')?.value || '').trim()
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showToast(d.message || 'Фільм додано', 'success');
+                    ['m-title', 'm-orig', 'm-url', 'm-poster', 'm-desc', 'm-source'].forEach(id => {
+                        const el = document.getElementById(id); if (el) el.value = '';
+                    });
+                    loadCinema(); loadStats();
+                } else showToast(d.message || 'Помилка додавання', 'error');
+            } catch { showToast('Помилка з’єднання', 'error'); }
+            finally { if (btn) btn.disabled = false; }
         }
+
         async function runBulkImport() {
             let arr;
             try { arr = JSON.parse(document.getElementById('bulk-json').value); }
             catch { return showToast('Некоректний JSON-формат', 'error'); }
-            const res = await apiFetch('/api/cinema/import', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(arr) });
-            const d = await res.json();
-            showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
-            if (res.ok) { document.getElementById('bulk-json').value=''; loadCinema(); loadStats(); }
+            try {
+                const res = await apiFetch('/api/cinema/import', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(arr)
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
+                if (res.ok) { document.getElementById('bulk-json').value = ''; loadCinema(); loadStats(); }
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
+
         async function addAudioTrack() {
-            const mid = document.getElementById('trk-media').value; if (!mid) return;
-            const res = await apiFetch(`/api/cinema/items/${mid}/audio`, {
-                method:'POST', headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({ label: document.getElementById('at-lbl').value.trim(), languageCode: document.getElementById('at-lang').value.trim()||'uk', trackKind: document.getElementById('at-kind').value, streamUrl: document.getElementById('at-url').value.trim() })
-            });
-            const d = await res.json();
-            if (res.ok) { showToast(d.message,'success'); document.getElementById('at-lbl').value=''; document.getElementById('at-url').value=''; loadCinema(); }
-            else showToast(d.message||'Помилка','error');
+            const mid = document.getElementById('trk-media').value;
+            if (!mid) return showToast('Оберіть фільм', 'warning');
+            try {
+                const res = await apiFetch(`/api/cinema/items/${mid}/audio`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        label: document.getElementById('at-lbl').value.trim(),
+                        languageCode: document.getElementById('at-lang').value.trim() || 'uk',
+                        trackKind: document.getElementById('at-kind').value,
+                        streamUrl: document.getElementById('at-url').value.trim()
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) { showToast(d.message || 'Озвучку додано', 'success'); document.getElementById('at-lbl').value = ''; document.getElementById('at-url').value = ''; loadCinema(); }
+                else showToast(d.message || 'Помилка', 'error');
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
-        async function delAudio(id) { await apiFetch(`/api/cinema/audio/${id}`, { method:'DELETE' }); loadCinema(); }
+
+        async function delAudio(id) {
+            try { await apiFetch(`/api/cinema/audio/${id}`, { method: 'DELETE' }); loadCinema(); }
+            catch { showToast('Помилка видалення', 'error'); }
+        }
+
         async function uploadSubtitleTrack() {
-            const mid = document.getElementById('trk-media').value, f = document.getElementById('sb-file').files[0];
-            if (!mid || !f) return showToast('Оберіть фільм та файл .srt/.vtt','warning');
+            const mid = document.getElementById('trk-media').value;
+            const f = document.getElementById('sb-file').files[0];
+            if (!mid || !f) return showToast('Оберіть фільм та файл .srt/.vtt', 'warning');
             const fd = new FormData();
             fd.append('label', document.getElementById('sb-lbl').value.trim() || 'Українська');
             fd.append('languageCode', document.getElementById('sb-lang').value.trim() || 'uk');
             fd.append('isDefault', document.getElementById('sb-def').checked ? 'true' : 'false');
             fd.append('subtitleFile', f);
-            const res = await apiFetch(`/api/cinema/items/${mid}/subtitles`, { method:'POST', body:fd });
-            const d = await res.json();
-            if (res.ok) { showToast(d.message,'success'); document.getElementById('sb-file').value=''; loadCinema(); }
-            else showToast(d.message||'Помилка','error');
+            try {
+                const res = await apiFetch(`/api/cinema/items/${mid}/subtitles`, { method: 'POST', body: fd });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) { showToast(d.message || 'Субтитри завантажено', 'success'); document.getElementById('sb-file').value = ''; loadCinema(); }
+                else showToast(d.message || 'Помилка', 'error');
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
-        async function delSub(id) { await apiFetch(`/api/cinema/subtitles/${id}`, { method:'DELETE' }); loadCinema(); }
-        async function delMedia(id) { if (!confirm('Видалити?')) return; await apiFetch(`/api/cinema/items/${id}`, { method:'DELETE' }); loadCinema(); loadStats(); }
 
-        // === MODS, SECURITY, TELEGRAM ===
+        async function delSub(id) {
+            try { await apiFetch(`/api/cinema/subtitles/${id}`, { method: 'DELETE' }); loadCinema(); }
+            catch { showToast('Помилка видалення', 'error'); }
+        }
+
+        async function delMedia(id) {
+            if (!confirm('Видалити фільм із бази?')) return;
+            try {
+                const res = await apiFetch(`/api/cinema/items/${id}`, { method: 'DELETE' });
+                if (res.ok) { showToast('Фільм видалено', 'info'); loadCinema(); loadStats(); }
+            } catch { showToast('Помилка видалення', 'error'); }
+        }
+
+        // === MODS ===
+        function formatModScanPill(st) {
+            if (st === 'VerifiedVT') return '<span class="pill pill-green">VirusTotal + лок.</span>';
+            if (st === 'Admin') return '<span class="pill pill-amber">Адмін</span>';
+            return '<span class="pill pill-gray">Сигнатури + SHA-256</span>';
+        }
+
         async function loadModsAdmin() {
-            const list = await (await apiFetch('/api/mods?includePending=true')).json();
-            document.getElementById('mods-tb').innerHTML = list.map(m => `
-                <tr><td><strong>${escapeHtml(m.title)}</strong><div style="font-size:11.5px;color:var(--muted);">${escapeHtml(m.gameName)}</div></td>
-                <td>${escapeHtml(m.authorName)}</td><td>${m.price > 0 ? formatPrice(m.price) : 'Безк.'}</td>
-                <td><span class="pill pill-green">${escapeHtml(m.scanStatus)}</span></td><td>${m.downloadsCount}</td>
-                <td><button class="btn btn-danger btn-sm" onclick="delModAdmin(${m.id})">×</button></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted);">Модів немає</td></tr>';
+            try {
+                const res = await apiFetch('/api/mods?includePending=true');
+                if (!res.ok) return;
+                const list = await res.json();
+                document.getElementById('mods-tb').innerHTML = list.map(m => `
+                    <tr>
+                        <td><strong>${escapeHtml(m.title)}</strong><div style="font-size:11.5px;color:#71717a;">${escapeHtml(m.gameName)}</div></td>
+                        <td>${escapeHtml(m.authorName)}</td>
+                        <td>${m.price > 0 ? formatPrice(m.price) : 'Безк.'}</td>
+                        <td title="${escapeHtml(m.scanDetails || '')}">${formatModScanPill(m.scanStatus)}</td>
+                        <td>${m.downloadsCount}</td>
+                        <td><button type="button" class="btn btn-danger btn-sm" onclick="delModAdmin(${m.id})" title="Видалити мод">×</button></td>
+                    </tr>`).join('') || '<tr><td colspan="6" style="color:#a1a1aa;">Модів поки немає.</td></tr>';
+            } catch { }
         }
-        async function delModAdmin(id) { if (!confirm('Видалити мод?')) return; await apiFetch(`/api/mods/${id}`, { method:'DELETE' }); loadModsAdmin(); loadStats(); }
 
+        async function delModAdmin(id) {
+            if (!confirm('Видалити мод назавжди?')) return;
+            try {
+                const res = await apiFetch(`/api/mods/${id}`, { method: 'DELETE' });
+                if (res.ok) { showToast('Мод видалено', 'info'); loadModsAdmin(); loadStats(); }
+            } catch { showToast('Помилка видалення', 'error'); }
+        }
 
+        // === SECURITY, STORAGE, FEATURE FLAGS & AUDIT ===
         async function loadStorageStatus() {
-            const res = await apiFetch('/api/admin/storage-status'); if (!res.ok) return;
-            const s = await res.json();
-            const b = document.getElementById('btn-backup-db');
-            if (b) b.style.display = AppState.isOwner() ? 'inline-flex' : 'none';
-            document.getElementById('storage-info-box').innerHTML = `
-                <div style="margin-bottom:6px;">
-                    <strong>Статус Volume:</strong>
-                    <span class="pill ${s.isPersistentCloudVolume ? 'pill-green' : 'pill-amber'}">
-                        ${s.isPersistentCloudVolume ? 'Постійний хмарний диск активний (' + escapeHtml(s.persistentDataDir) + ')' : 'Локальний режим (без Volume /data)'}
-                    </span>
-                </div>
-                <div><strong>База SQLite:</strong> <code>${escapeHtml(s.dbPath)}</code> (${formatBytes(s.dbSizeBytes)})</div>
-                <div style="margin-top:4px;"><strong>Папка завантажень:</strong> <code>${escapeHtml(s.uploadsRoot)}</code> (${s.uploadFilesCount} файлів)</div>`;
+            try {
+                const res = await apiFetch('/api/admin/storage-status');
+                if (!res.ok) return;
+                const s = await res.json();
+                const isOwner = AppState.isOwner();
+                const bDb = document.getElementById('btn-backup-db');
+                const bTg = document.getElementById('btn-backup-tg');
+                if (bDb) bDb.style.display = isOwner ? 'inline-flex' : 'none';
+                if (bTg) bTg.style.display = isOwner ? 'inline-flex' : 'none';
+
+                document.getElementById('storage-info-box').innerHTML = `
+                    <div style="margin-bottom:6px;">
+                        <strong>Статус Volume:</strong>
+                        <span class="pill ${s.isPersistentCloudVolume ? 'pill-green' : 'pill-amber'}">
+                            ${s.isPersistentCloudVolume ? 'Постійний хмарний диск активний (' + escapeHtml(s.persistentDataDir) + ')' : 'Локальний режим (без Volume /data)'}
+                        </span>
+                    </div>
+                    <div><strong>База SQLite:</strong> <code>${escapeHtml(s.dbPath)}</code> (${formatBytes(s.dbSizeBytes)})</div>
+                    <div style="margin-top:4px;"><strong>Папка завантажень:</strong> <code>${escapeHtml(s.uploadsRoot)}</code> (${s.uploadFilesCount} файлів)</div>`;
+            } catch { }
         }
 
         async function downloadDbBackup() {
             const pwd = prompt('Для безпеки підтвердіть пароль власника:');
             if (!pwd) return;
-            const res = await apiFetch('/api/admin/backup-db', { headers: { 'X-Confirm-Password': pwd } });
-            if (!res.ok) { const d = await res.json().catch(()=>({})); return showToast(d.message || 'Помилка', 'error'); }
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a'); a.href = url; a.download = `terasa_backup_${new Date().toISOString().slice(0,10)}.db`; a.click();
-            URL.revokeObjectURL(url);
-            showToast('Резервну копію бази збережено', 'success');
+            try {
+                const res = await apiFetch('/api/admin/backup-db', { headers: { 'X-Confirm-Password': pwd } });
+                if (!res.ok) {
+                    const d = await res.json().catch(() => ({}));
+                    return showToast(d.message || 'Помилка завантаження бекапу', 'error');
+                }
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `terasa_backup_${new Date().toISOString().slice(0, 10)}.db`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 4000);
+                showToast('Резервну копію бази збережено', 'success');
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
 
-        
-        async function loadFeatureFlagsAdmin() {
-            const box = document.getElementById('feature-flags-box');
-            if (!box) return;
-            const res = await apiFetch('/api/admin/features');
-            if (!res.ok) return;
-            const list = await res.json();
-            box.innerHTML = list.map(f => `
-                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface-soft);">
-                    <input type="checkbox" class="ff-chk" data-key="${escapeHtml(f.key)}" ${f.enabled ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--accent);">
-                    <span>${escapeHtml(f.label)}</span>
-                </label>`).join('');
-        }
-        async function saveFeatureFlags() {
-            const payload = {};
-            document.querySelectorAll('.ff-chk').forEach(el => { payload[el.dataset.key] = el.checked; });
-            const res = await apiFetch('/api/admin/features', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const d = await res.json();
-            showToast(d.message || 'Оновлено', res.ok ? 'success' : 'error');
-            if (res.ok) loadAuditLogs();
-        }
-        async function loadAuditLogs() {
-            const tb = document.getElementById('audit-tb');
-            if (!tb) return;
-            const res = await apiFetch('/api/admin/audit-logs?limit=60');
-            if (!res.ok) return;
-            const logs = await res.json();
-            tb.innerHTML = logs.map(a => `
-                <tr>
-                    <td style="white-space:nowrap;font-size:12px;color:var(--muted);">${new Date(a.createdAt).toLocaleString('uk-UA')}</td>
-                    <td><strong>${escapeHtml(a.actorName)}</strong></td>
-                    <td><span class="pill pill-gray">${escapeHtml(a.action)}</span></td>
-                    <td><code>${escapeHtml(a.target)}</code></td>
-                    <td style="font-size:12px;color:var(--muted);">${escapeHtml(a.details || a.ipAddress)}</td>
-                </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted);">Записів аудиту поки немає.</td></tr>';
-        }
         async function sendBackupToTelegram() {
             const btn = document.getElementById('btn-backup-tg');
             if (btn) btn.disabled = true;
             try {
                 const res = await apiFetch('/api/admin/backup-telegram', { method: 'POST' });
-                const d = await res.json();
+                const d = await res.json().catch(() => ({}));
                 showToast(d.message || 'Готово', res.ok ? 'success' : 'error');
                 loadAuditLogs();
-            } finally { if (btn) btn.disabled = false; }
+            } catch { showToast('Помилка з’єднання', 'error'); }
+            finally { if (btn) btn.disabled = false; }
+        }
+
+        async function loadFeatureFlagsAdmin() {
+            const box = document.getElementById('feature-flags-box');
+            if (!box) return;
+            try {
+                const res = await apiFetch('/api/admin/features');
+                if (!res.ok) return;
+                const list = await res.json();
+                box.innerHTML = list.map(f => `
+                    <label class="ff-item">
+                        <input type="checkbox" class="ff-chk" data-key="${escapeHtml(f.key)}" ${f.enabled ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--accent);">
+                        <span>${escapeHtml(f.label)}</span>
+                    </label>`).join('');
+            } catch { }
+        }
+
+        async function saveFeatureFlags() {
+            const payload = {};
+            document.querySelectorAll('.ff-chk').forEach(el => { payload[el.dataset.key] = el.checked; });
+            try {
+                const res = await apiFetch('/api/admin/features', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Оновлено', res.ok ? 'success' : 'error');
+                if (res.ok) loadAuditLogs();
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        async function loadAuditLogs() {
+            const tb = document.getElementById('audit-tb');
+            if (!tb) return;
+            try {
+                const res = await apiFetch('/api/admin/audit-logs?limit=60');
+                if (!res.ok) return;
+                const logs = await res.json();
+                tb.innerHTML = logs.map(a => `
+                    <tr>
+                        <td style="white-space:nowrap;font-size:12px;color:#a1a1aa;">${new Date(a.createdAt).toLocaleString('uk-UA')}</td>
+                        <td><strong>${escapeHtml(a.actorName)}</strong></td>
+                        <td><span class="pill pill-gray">${escapeHtml(a.action)}</span></td>
+                        <td><code>${escapeHtml(a.target)}</code></td>
+                        <td style="font-size:12px;color:#a1a1aa;">${escapeHtml(a.details || a.ipAddress)}</td>
+                    </tr>`).join('') || '<tr><td colspan="5" style="color:#a1a1aa;">Записів аудиту поки немає.</td></tr>';
+            } catch { }
         }
 
         async function loadSecurity() {
             loadStorageStatus();
             loadFeatureFlagsAdmin();
             loadAuditLogs();
-            const res = await apiFetch('/api/admin/security'); if (!res.ok) return;
-            const d = await res.json(), s = d.ddos;
-            document.getElementById('sec-tot').textContent = s.totalRequests;
-            document.getElementById('sec-min').textContent = s.requestsLastMinute;
-            document.getElementById('sec-blk').textContent = s.blockedRequests;
-            document.getElementById('sec-en').checked = s.enabled;
-            document.getElementById('sec-gen').value = s.maxGeneralPerMinute;
-            document.getElementById('sec-auth').value = s.maxAuthPerMinute;
-            document.getElementById('sec-flood').value = s.floodBanThreshold;
-            document.getElementById('sec-banmin').value = s.autoBanMinutes;
-            const vtInp = document.getElementById('sec-vt'); vtInp.value = ''; vtInp.placeholder = d.virusTotalConfigured ? 'Ключ збережено на сервері (введіть новий, щоб замінити)' : 'Не налаштовано (необов\'язково)';
-            const allBans = [...(s.manualBlockedIps||[]).map(x=>({ip:x.ip,info:'Вручну: '+x.reason})), ...(s.tempBannedIps||[]).map(x=>({ip:x.ip,info:'Автобан'}))];
-            document.getElementById('banned-ips-box').innerHTML = allBans.map(b => `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:7px;margin-bottom:6px;font-size:13px;"><span><code>${escapeHtml(b.ip)}</code> — ${escapeHtml(b.info)}</span><button class="btn btn-outline btn-sm" onclick="unblockIp('${escapeJsArg(b.ip)}')">Розблокувати</button></div>`).join('') || '<p style="font-size:12.5px;color:var(--muted);">Заблокованих IP немає.</p>';
-            document.getElementById('ddos-log-box').innerHTML = (s.recentEvents||[]).map(e => `<div style="padding:5px 0;border-bottom:1px solid #eceef1;"><code>${escapeHtml(e.ip)}</code> • ${escapeHtml(e.path)} — <strong style="color:var(--red);">${escapeHtml(e.reason)}</strong></div>`).join('') || 'Поки чисто.';
-        }
-        async function saveSecurity() {
-            const res = await apiFetch('/api/admin/security/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ enabled:document.getElementById('sec-en').checked, maxGeneralPerMinute:+document.getElementById('sec-gen').value||150, maxAuthPerMinute:+document.getElementById('sec-auth').value||15, floodBanThreshold:+document.getElementById('sec-flood').value||260, autoBanMinutes:+document.getElementById('sec-banmin').value||10, virusTotalApiKey:document.getElementById('sec-vt').value.trim() }) });
-            if (res.ok) { showToast('Збережено','success'); loadSecurity(); }
-        }
-        async function blockIp() { const ip = document.getElementById('blk-ip').value.trim(); if (!ip) return; await apiFetch('/api/admin/security/block-ip', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip, reason:document.getElementById('blk-rsn').value.trim()}) }); document.getElementById('blk-ip').value=''; loadSecurity(); }
-        async function unblockIp(ip) { await apiFetch('/api/admin/security/unblock-ip', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip}) }); loadSecurity(); }
+            try {
+                const res = await apiFetch('/api/admin/security');
+                if (!res.ok) return;
+                const d = await res.json(), s = d.ddos;
+                document.getElementById('sec-tot').textContent = s.totalRequests;
+                document.getElementById('sec-min').textContent = s.requestsLastMinute;
+                document.getElementById('sec-blk').textContent = s.blockedRequests;
+                document.getElementById('sec-en').checked = s.enabled;
+                document.getElementById('sec-gen').value = s.maxGeneralPerMinute;
+                document.getElementById('sec-auth').value = s.maxAuthPerMinute;
+                document.getElementById('sec-flood').value = s.floodBanThreshold;
+                document.getElementById('sec-banmin').value = s.autoBanMinutes;
 
+                const vtInp = document.getElementById('sec-vt');
+                vtInp.value = '';
+                vtInp.placeholder = d.virusTotalConfigured
+                    ? 'Ключ збережено на сервері (введіть новий, щоб замінити)'
+                    : "Не налаштовано (необов'язково)";
+
+                const allBans = [
+                    ...(s.manualBlockedIps || []).map(x => ({ ip: x.ip, info: 'Вручну: ' + (x.reason || 'без причини') })),
+                    ...(s.tempBannedIps || []).map(x => ({ ip: x.ip, info: 'Автобан' }))
+                ];
+                document.getElementById('banned-ips-box').innerHTML = allBans.map(b => `
+                    <div class="ban-row">
+                        <span><code>${escapeHtml(b.ip)}</code> — ${escapeHtml(b.info)}</span>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="unblockIp('${escapeJsArg(b.ip)}')">Розблокувати</button>
+                    </div>`).join('') || '<p style="font-size:12.5px;color:#a1a1aa;margin:0;">Заблокованих IP немає.</p>';
+
+                document.getElementById('ddos-log-box').innerHTML = (s.recentEvents || []).map(e => `
+                    <div class="ddos-row">
+                        <code>${escapeHtml(e.ip)}</code> • ${escapeHtml(e.path)} — <strong style="color:#f87171;">${escapeHtml(e.reason)}</strong>
+                    </div>`).join('') || 'Поки чисто.';
+            } catch { }
+        }
+
+        async function saveSecurity() {
+            try {
+                const res = await apiFetch('/api/admin/security/config', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        enabled: document.getElementById('sec-en').checked,
+                        maxGeneralPerMinute: +document.getElementById('sec-gen').value || 150,
+                        maxAuthPerMinute: +document.getElementById('sec-auth').value || 15,
+                        floodBanThreshold: +document.getElementById('sec-flood').value || 260,
+                        autoBanMinutes: +document.getElementById('sec-banmin').value || 10,
+                        virusTotalApiKey: document.getElementById('sec-vt').value.trim()
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Збережено', res.ok ? 'success' : 'error');
+                if (res.ok) loadSecurity();
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        async function blockIp() {
+            const ip = document.getElementById('blk-ip').value.trim();
+            if (!ip) return showToast('Вкажіть IP-адресу', 'warning');
+            try {
+                const res = await apiFetch('/api/admin/security/block-ip', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ip, reason: document.getElementById('blk-rsn').value.trim() })
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'IP заблоковано', res.ok ? 'success' : 'error');
+                if (res.ok) { document.getElementById('blk-ip').value = ''; document.getElementById('blk-rsn').value = ''; loadSecurity(); }
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        async function unblockIp(ip) {
+            try {
+                const res = await apiFetch('/api/admin/security/unblock-ip', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ip })
+                });
+                if (res.ok) { showToast(`IP ${ip} розблоковано`, 'info'); loadSecurity(); }
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
+        // === TELEGRAM & SERVER/TURN ===
         async function loadTg() {
-            const res = await apiFetch('/api/admin/telegram'); if (!res.ok) return;
-            const d = await res.json();
-            const tok = document.getElementById('tg-token');
-            tok.value = '';
-            tok.placeholder = d.hasBotToken ? 'Токен збережено на сервері (залиште порожнім, щоб не змінювати)' : 'Вставте Telegram Bot Token';
-            document.getElementById('tg-chat').value = d.chatId || '';
+            try {
+                const res = await apiFetch('/api/admin/telegram');
+                if (!res.ok) return;
+                const d = await res.json();
+                const tok = document.getElementById('tg-token');
+                tok.value = '';
+                tok.placeholder = d.hasBotToken
+                    ? 'Токен збережено на сервері (залиште порожнім, щоб не змінювати)'
+                    : 'Вставте Telegram Bot Token';
+                document.getElementById('tg-chat').value = d.chatId || '';
+            } catch { }
         }
+
         async function saveTg() {
-            const res = await apiFetch('/api/admin/telegram', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ botToken: document.getElementById('tg-token').value.trim(), chatId: document.getElementById('tg-chat').value.trim() })
-            });
-            if (res.ok) { showToast('Налаштування Telegram збережено', 'success'); loadTg(); }
+            try {
+                const res = await apiFetch('/api/admin/telegram', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        botToken: document.getElementById('tg-token').value.trim(),
+                        chatId: document.getElementById('tg-chat').value.trim()
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Налаштування Telegram збережено', res.ok ? 'success' : 'error');
+                if (res.ok) loadTg();
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
+
+        async function testTg() {
+            try {
+                const res = await apiFetch('/api/admin/telegram/test', { method: 'POST' });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || (res.ok ? 'Надіслано' : 'Помилка'), res.ok ? 'success' : 'error');
+            } catch { showToast('Помилка з’єднання', 'error'); }
+        }
+
         async function loadServerSettings() {
-            const res = await apiFetch('/api/admin/site-settings');
-            if (!res.ok) return;
-            const d = await res.json();
-            document.getElementById('g-title').value = d.siteTitle || 'Terasa';
-            document.getElementById('g-turn-url').value = d.turnServerUrl || '';
-            const tu = document.getElementById('g-turn-u');
-            const tc = document.getElementById('g-turn-c');
-            tu.value = ''; tc.value = '';
-            tu.placeholder = d.hasTurnUsername ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN username';
-            tc.placeholder = d.hasTurnCredential ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN credential';
-            const clr = document.getElementById('g-turn-clear');
-            if (clr) clr.checked = false;
+            try {
+                const res = await apiFetch('/api/admin/site-settings');
+                if (!res.ok) return;
+                const d = await res.json();
+                document.getElementById('g-title').value = d.siteTitle || 'Terasa';
+                document.getElementById('g-turn-url').value = d.turnServerUrl || '';
+                const tu = document.getElementById('g-turn-u');
+                const tc = document.getElementById('g-turn-c');
+                tu.value = ''; tc.value = '';
+                tu.placeholder = d.hasTurnUsername ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN username';
+                tc.placeholder = d.hasTurnCredential ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'TURN credential';
+                const clr = document.getElementById('g-turn-clear');
+                if (clr) clr.checked = false;
+            } catch { }
         }
+
         async function saveServerSettings() {
-            const res = await apiFetch('/api/admin/site-settings', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    siteTitle: document.getElementById('g-title').value.trim() || 'Terasa',
-                    turnServerUrl: document.getElementById('g-turn-url').value.trim(),
-                    turnUsername: document.getElementById('g-turn-u').value.trim(),
-                    turnCredential: document.getElementById('g-turn-c').value.trim(),
-                    clearTurnCredentials: !!document.getElementById('g-turn-clear')?.checked
-                })
-            });
-            const d = await res.json().catch(() => ({}));
-            showToast(d.message || 'Налаштування збережено', res.ok ? 'success' : 'error');
-            if (res.ok) loadServerSettings();
+            try {
+                const res = await apiFetch('/api/admin/site-settings', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        siteTitle: document.getElementById('g-title').value.trim() || 'Terasa',
+                        turnServerUrl: document.getElementById('g-turn-url').value.trim(),
+                        turnUsername: document.getElementById('g-turn-u').value.trim(),
+                        turnCredential: document.getElementById('g-turn-c').value.trim(),
+                        clearTurnCredentials: !!document.getElementById('g-turn-clear')?.checked
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Налаштування збережено', res.ok ? 'success' : 'error');
+                if (res.ok) loadServerSettings();
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
-        async function testTg() { const res = await apiFetch('/api/admin/telegram/test', { method:'POST' }); const d = await res.json(); showToast(d.message, res.ok?'success':'error'); }
     </script>
 </body>
 </html>

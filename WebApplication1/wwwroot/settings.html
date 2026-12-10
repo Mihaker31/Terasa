@@ -7,48 +7,326 @@
     <title>Налаштування — Terasa</title>
     <link rel="stylesheet" href="style.css">
     <style>
-        .set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-        @media (max-width: 820px) { .set-grid { grid-template-columns: 1fr; } }
-        .set-card h2 { margin: 0 0 14px 0; font-size: 17px; }
-        .toggle-row {
-            display: flex; justify-content: space-between; align-items: center; gap: 12px;
-            padding: 10px 0; border-bottom: 1px solid var(--border);
+        body {
+            background: #0d0d12;
+            color: #f4f4f5;
         }
-        .toggle-row:last-child { border-bottom: none; }
-        .toggle-row label { font-size: 13.5px; font-weight: 500; cursor: pointer; }
-        .toggle-row small { display: block; font-size: 12px; color: var(--muted); }
-        .mic-meter-track { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; margin-top: 8px; }
-        .mic-meter-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.08s; }
-        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
+
+        /* HERO */
+        .set-hero {
+            background:
+                radial-gradient(560px circle at 92% -15%, rgba(225, 29, 72, 0.2), transparent 55%),
+                linear-gradient(145deg, #161621 0%, #111119 100%);
+            border: 1px solid #282838;
+            border-radius: 16px;
+            padding: 22px 24px;
+            margin-bottom: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+        }
+        .set-hero h1 {
+            margin: 0 0 4px 0;
+            font-size: clamp(21px, 3vw, 26px);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+        }
+        .set-hero p {
+            margin: 0;
+            font-size: 13.5px;
+            color: #a1a1aa;
+            max-width: 600px;
+            line-height: 1.5;
+        }
+
+        /* GRID & CARDS */
+        .set-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            align-items: start;
+        }
+        .set-card {
+            background: #15151f;
+            border: 1px solid #262636;
+            border-radius: 14px;
+            padding: 20px;
+            color: #f4f4f5;
+        }
+        .set-card.full { grid-column: 1 / -1; }
+        .set-card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+        .set-card h2 {
+            margin: 0;
+            font-size: 17px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .set-card .label {
+            color: #b4b4c0;
+            margin-bottom: 5px;
+        }
+        .set-card .input {
+            background: #101018;
+            border-color: #2e2e40;
+            color: #f4f4f5;
+        }
+        .set-card .input::placeholder { color: #6b6b7b; }
+        .set-card .input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.18);
+        }
+        .set-card .input.invalid { border-color: #ef4444; }
+
+        .two {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            padding: 11px 0;
+            border-bottom: 1px solid #242434;
+        }
+        .toggle-row:last-of-type { border-bottom: none; }
+        .toggle-row label {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #f4f4f5;
+            cursor: pointer;
+            display: block;
+        }
+        .toggle-row small {
+            display: block;
+            font-size: 12px;
+            color: #9ca3af;
+            font-weight: 400;
+            margin-top: 2px;
+            line-height: 1.4;
+        }
+        .toggle-check {
+            width: 19px;
+            height: 19px;
+            flex-shrink: 0;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        /* MICROPHONE TEST BOX */
+        .mic-select-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .mic-test-box {
+            padding: 13px 14px;
+            border: 1px solid #2a2a3c;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            background: #101018;
+        }
+        .mic-meter-track {
+            height: 9px;
+            background: #232332;
+            border-radius: 99px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        .mic-meter-fill {
+            height: 100%;
+            width: 0%;
+            background: #22c55e;
+            border-radius: 99px;
+            transition: width 0.07s linear, background-color 0.15s;
+        }
+        .mic-status-msg {
+            font-size: 12px;
+            color: #a1a1aa;
+            margin-top: 7px;
+            line-height: 1.45;
+        }
+        .mic-status-msg.ok  { color: #86efac; font-weight: 600; }
+        .mic-status-msg.err { color: #fca5a5; font-weight: 600; }
+
         .privacy-note {
-            margin-top: 12px; padding: 10px 12px; border-radius: 8px;
-            background: var(--surface-soft); border: 1px solid var(--border);
-            font-size: 12px; line-height: 1.5; color: var(--muted);
+            margin-top: 12px;
+            padding: 11px 13px;
+            border-radius: 9px;
+            background: #11111a;
+            border: 1px solid #252536;
+            font-size: 12px;
+            line-height: 1.55;
+            color: #a1a1aa;
+        }
+        .privacy-note strong { color: #e4e4e7; }
+
+        /* ACCOUNT & PASSWORD */
+        .acc-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 22px;
+            align-items: start;
+        }
+        .acc-sub-panel {
+            padding: 16px;
+            border-radius: 11px;
+            background: #11111a;
+            border: 1px solid #242434;
+        }
+        .acc-sub-panel h3 {
+            margin: 0 0 12px 0;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .acc-meta-pills {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .guest-nick-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+        .guest-nick-row .input {
+            margin: 0;
+            flex: 1;
+            min-width: 200px;
+            max-width: 320px;
+        }
+
+        .pw-field {
+            position: relative;
+            margin-bottom: 12px;
+        }
+        .pw-field .input {
+            margin-bottom: 0;
+            padding-right: 42px;
+        }
+        .pw-toggle {
+            position: absolute;
+            top: 50%;
+            right: 6px;
+            transform: translateY(-50%);
+            width: 32px;
+            height: 32px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: #a1a1aa;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            font-size: 15px;
+        }
+        .pw-toggle:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.06);
+        }
+        .caps-hint {
+            display: none;
+            font-size: 11.5px;
+            color: #fbbf24;
+            margin: -7px 0 10px;
+            font-weight: 600;
+        }
+        .caps-hint.visible { display: block; }
+        .pw-strength-wrap {
+            display: none;
+            margin: -5px 0 12px;
+        }
+        .pw-strength-track {
+            height: 5px;
+            border-radius: 99px;
+            background: #252534;
+            overflow: hidden;
+        }
+        .pw-strength-bar {
+            height: 100%;
+            width: 0%;
+            transition: width 0.2s ease, background-color 0.2s ease;
+        }
+        .pw-strength-lbl {
+            font-size: 11.5px;
+            margin-top: 4px;
+            color: #a1a1aa;
+            font-weight: 500;
+        }
+
+        .set-footer {
+            margin-top: 34px;
+            padding-top: 16px;
+            border-top: 1px solid #222230;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 12.5px;
+            color: #71717a;
+        }
+        .set-footer a { color: #a1a1aa; text-decoration: none; }
+        .set-footer a:hover { color: #ffffff; }
+
+        @media (max-width: 860px) {
+            .set-grid, .acc-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 560px) {
+            .set-hero { padding: 18px 16px; }
+            .set-card { padding: 16px; }
+            .two { grid-template-columns: 1fr; }
+            .mic-select-row { flex-direction: column; }
+            .mic-select-row button { width: 100%; }
+            .set-card .input { font-size: 16px; }
+            .guest-nick-row .input { max-width: none; width: 100%; }
         }
     </style>
 </head>
-<body>
+<body class="dark-header">
     <main class="container">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
+        <section class="set-hero">
             <div>
-                <h1 style="margin:0;font-size:25px;">Налаштування</h1>
-                <p style="margin:4px 0 0;font-size:13px;color:var(--muted);">Тема, мова, мікрофон для Watch Together та керування вашим профілем.</p>
+                <h1>⚙ Налаштування</h1>
+                <p>Інтерфейс, мова, мікрофон для Watch Together та керування вашим профілем.</p>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" onclick="resetUserSettings()" title="Скидає лише локальні налаштування цього браузера">Скинути локальні</button>
-        </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a class="btn btn-outline btn-sm" href="watch.html">🍿 До Watch Together</a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="resetUserSettings()" title="Скидає лише локальні налаштування цього браузера">↺ Скинути локальні</button>
+            </div>
+        </section>
 
         <div class="set-grid">
             <!-- 1. APPEARANCE & LANGUAGE -->
-            <section class="card set-card">
-                <h2>Інтерфейс і мова</h2>
+            <section class="set-card">
+                <div class="set-card-head">
+                    <h2>🎨 Інтерфейс і мова</h2>
+                </div>
 
                 <div class="two">
                     <div>
-                        <label class="label" for="s-theme">Тема оформлення</label>
+                        <label class="label" for="s-theme">Тема службових сторінок</label>
                         <select id="s-theme" class="input" onchange="saveLocal()">
-                            <option value="light">Світла</option>
-                            <option value="dark">Темна</option>
+                            <option value="dark">Темна (рекомендовано)</option>
+                            <option value="light">Світла (Адмінка / Задачі)</option>
                         </select>
                     </div>
                     <div>
@@ -63,138 +341,224 @@
                 <div class="toggle-row">
                     <div>
                         <label for="s-compact">Компактний режим</label>
-                        <small>Трохи менші відступи та щільніші картки</small>
+                        <small>Менші відступи та щільніші картки на екрані</small>
                     </div>
-                    <input type="checkbox" id="s-compact" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                    <input type="checkbox" id="s-compact" class="toggle-check" onchange="saveLocal()">
                 </div>
 
                 <div class="toggle-row">
                     <div>
                         <label for="s-motion">Зменшити анімації</label>
-                        <small>Плавніша робота на слабких телефонах</small>
+                        <small>Плавніша робота на слабких телефонах та ноутбуках</small>
                     </div>
-                    <input type="checkbox" id="s-motion" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                    <input type="checkbox" id="s-motion" class="toggle-check" onchange="saveLocal()">
                 </div>
 
                 <div class="toggle-row">
                     <div>
                         <label for="s-alerts">Звукові сповіщення</label>
-                        <small>Сигнали входу учасників у Watch Together</small>
+                        <small>Тихий сигнал при вході учасників у Watch Together</small>
                     </div>
-                    <input type="checkbox" id="s-alerts" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                    <input type="checkbox" id="s-alerts" class="toggle-check" onchange="saveLocal()">
                 </div>
             </section>
 
             <!-- 2. VOICE & MICROPHONE -->
-            <section class="card set-card">
-                <h2>Мікрофон і голосовий чат</h2>
-
-                <label class="label" for="s-mic">Мікрофон за замовчуванням</label>
-                <div style="display:flex;gap:8px;margin-bottom:12px;">
-                    <select id="s-mic" class="input" style="margin:0;flex:1;" onchange="saveLocal()">
-                        <option value="">Системний за замовчуванням</option>
-                    </select>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="refreshMics(true)">Оновити</button>
+            <section class="set-card">
+                <div class="set-card-head">
+                    <h2>🎙 Мікрофон і голосовий чат</h2>
                 </div>
 
-                <div style="padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;background:var(--surface-soft);">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                        <strong style="font-size:13px;">Тест мікрофона</strong>
-                        <button type="button" id="btn-mic-test" class="btn btn-dark btn-sm" onclick="toggleMicTest()">Перевірити</button>
+                <label class="label" for="s-mic">Мікрофон за замовчуванням</label>
+                <div class="mic-select-row">
+                    <select id="s-mic" class="input" style="margin:0;flex:1;" onchange="onMicDeviceChange()">
+                        <option value="">Системний за замовчуванням</option>
+                    </select>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="refreshMics(true)">↻ Оновити</button>
+                </div>
+
+                <div class="mic-test-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div>
+                            <strong style="font-size:13px;color:#fff;">Тест мікрофона</strong>
+                            <span id="mic-level-pct" style="font-family:Consolas,monospace;font-size:11.5px;color:#71717a;margin-left:6px;">0%</span>
+                        </div>
+                        <button type="button" id="btn-mic-test" class="btn btn-primary btn-sm" onclick="toggleMicTest()">🎙 Перевірити</button>
                     </div>
-                    <div class="mic-meter-track"><div id="mic-meter" class="mic-meter-fill"></div></div>
-                    <div id="mic-status" style="font-size:12px;color:var(--muted);margin-top:6px;">Натисніть «Перевірити», щоб перевірити рівень голосу</div>
+                    <div class="mic-meter-track" aria-hidden="true">
+                        <div id="mic-meter" class="mic-meter-fill"></div>
+                    </div>
+                    <div id="mic-status" class="mic-status-msg" role="status" aria-live="polite">
+                        Натисніть «Перевірити», щоб побачити рівень сигналу з мікрофона.
+                    </div>
                 </div>
 
                 <div class="toggle-row">
                     <div>
                         <label for="s-jmuted">Заходити в голос із вимкненим мікрофоном</label>
+                        <small>Мікрофон буде на паузі до вашого кліку в кімнаті</small>
                     </div>
-                    <input type="checkbox" id="s-jmuted" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                    <input type="checkbox" id="s-jmuted" class="toggle-check" onchange="saveLocal()">
                 </div>
 
                 <div class="toggle-row">
                     <div>
-                        <label for="s-duck">Авто-приглушення фільму при розмові (Auto-Ducking)</label>
+                        <label for="s-duck">Авто-приглушення фільму при розмові</label>
                         <small>Плавно знижує гучність відео до 30%, коли хтось говорить у голосі</small>
                     </div>
-                    <input type="checkbox" id="s-duck" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                    <input type="checkbox" id="s-duck" class="toggle-check" onchange="saveLocal()">
                 </div>
 
                 <div class="toggle-row">
                     <div>
-                        <label for="s-lowlat">Режим мінімальної затримки (Low-Latency Opus)</label>
-                        <small>Прибирає буферизацію голосу у WebRTC</small>
+                        <label for="s-lowlat">Мінімальна затримка (Low-Latency Opus)</label>
+                        <small>Зменшує буферизацію голосу у WebRTC P2P</small>
                     </div>
-                    <input type="checkbox" id="s-lowlat" onchange="saveLocal()" style="width:18px;height:18px;accent-color:var(--accent);">
+                    <input type="checkbox" id="s-lowlat" class="toggle-check" onchange="saveLocal()">
                 </div>
 
                 <div class="privacy-note">
-                    <strong>🔒 Дозволи та приватність голосу:</strong> доступ до мікрофона використовується лише під час тесту або коли ви самі вмикаєте голос у кімнаті. Аудіо передається напряму між учасниками (WebRTC P2P із шифруванням) і не записується на сервер. Якщо браузер заблокував мікрофон — натисніть іконку замка біля адреси сайту та оберіть «Дозволити».
+                    <strong>🔒 Дозволи та приватність голосу:</strong> доступ до мікрофона активується лише під час цього тесту або коли ви самі вмикаєте голос у кімнаті. Аудіо передається напряму між учасниками (WebRTC P2P із шифруванням DTLS/SRTP) і не записується на сервер. Якщо браузер заблокував мікрофон — натисніть іконку замка біля адреси сайту та дозвольте доступ.
                 </div>
             </section>
 
-            <!-- 3. ACCOUNT & PASSWORD (GUEST-SAFE) -->
-            <section class="card set-card" style="grid-column: 1 / -1;">
-                <h2>Акаунт і пароль</h2>
-
-                <div id="acc-guest-box" style="display:none;">
-                    <p style="font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 12px;">
-                        Ви користуєтеся Terasa у гостьовому режимі. Усі локальні налаштування теми, мови та мікрофона вже збережено в цьому браузері. Увійдіть в акаунт, щоб синхронізувати профіль, список обраних фільмів і завантажувати моди.
-                    </p>
-                    <a class="btn btn-primary btn-sm" href="login.html?next=settings.html">Увійти / Реєстрація</a>
+            <!-- 3. ACCOUNT, GUEST NICKNAME & PASSWORD -->
+            <section class="set-card full">
+                <div class="set-card-head">
+                    <h2>👤 Профіль і безпека</h2>
+                    <button type="button" id="btn-logout-set" class="btn btn-outline btn-sm" style="display:none;color:#fca5a5;border-color:#4b232a;" onclick="logout()">Вийти з акаунта</button>
                 </div>
 
-                <div id="acc-user-box" style="display:none;">
-                    <div class="two">
-                        <div><label class="label" for="a-name">Ім'я</label><input type="text" id="a-name" class="input"></div>
-                        <div><label class="label" for="a-phone">Телефон (+380...)</label><input type="tel" id="a-phone" class="input" maxlength="19" placeholder="+380991234567"></div>
+                <!-- GUEST VIEW -->
+                <div id="acc-guest-box" style="display:none;">
+                    <p style="font-size:13.5px;color:#a1a1aa;line-height:1.55;margin:0 0 14px;max-width:740px;">
+                        Ви користуєтеся Terasa у гостьовому режимі. Усі локальні налаштування теми, мови та мікрофона зберігаються в цьому браузері. Тут ви можете змінити свій нікнейм для Watch Together або увійти в акаунт для синхронізації Кінозалу та публікації модів.
+                    </p>
+                    <label class="label" for="guest-name-inp">Ваш нікнейм у Watch Together (гість)</label>
+                    <div class="guest-nick-row">
+                        <input type="text" id="guest-name-inp" class="input" maxlength="28" placeholder="Наприклад: Андрій">
+                        <button type="button" class="btn btn-dark btn-sm" onclick="saveGuestNickFromSettings()">Зберегти нік</button>
                     </div>
-                    <button type="button" class="btn btn-dark btn-sm" style="margin-bottom:16px;" onclick="saveAccount()">Зберегти профіль</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <a class="btn btn-primary btn-sm" href="login.html?next=settings.html">Увійти в акаунт</a>
+                        <a class="btn btn-outline btn-sm" href="login.html?mode=register&next=settings.html">Створити акаунт</a>
+                    </div>
+                </div>
 
-                    <div style="padding-top:14px;border-top:1px solid var(--border);max-width:460px;">
-                        <strong style="font-size:14px;display:block;margin-bottom:10px;">Зміна пароля</strong>
-                        <label class="label" for="pw-cur">Поточний пароль</label>
-                        <input type="password" id="pw-cur" class="input" placeholder="••••••••">
-                        <label class="label" for="pw-new">Новий пароль (від 8 символів)</label>
-                        <input type="password" id="pw-new" class="input" placeholder="••••••••">
-                        <button type="button" class="btn btn-primary btn-sm" onclick="changePassword()">Змінити пароль</button>
+                <!-- LOGGED-IN USER VIEW -->
+                <div id="acc-user-box" style="display:none;">
+                    <div id="acc-meta-pills" class="acc-meta-pills"></div>
+                    <div class="acc-grid">
+                        <div class="acc-sub-panel">
+                            <h3>Дані профілю</h3>
+                            <label class="label" for="a-name">Ім'я або нікнейм *</label>
+                            <input type="text" id="a-name" class="input" autocomplete="name" maxlength="40" placeholder="Ваше ім'я">
+
+                            <label class="label" for="a-phone">Телефон (+380..., необов'язково)</label>
+                            <input type="tel" id="a-phone" class="input" autocomplete="tel" maxlength="19" placeholder="+380991234567" oninput="checkProfilePhone()">
+                            <div id="a-phone-err" class="field-error"></div>
+
+                            <button type="button" id="btn-save-acc" class="btn btn-dark btn-sm" onclick="saveAccount()">Зберегти профіль</button>
+                        </div>
+
+                        <div class="acc-sub-panel">
+                            <h3>Зміна пароля</h3>
+                            <label class="label" for="pw-cur">Поточний пароль</label>
+                            <div class="pw-field">
+                                <input type="password" id="pw-cur" class="input" autocomplete="current-password" placeholder="••••••••" onkeyup="checkCapsLock(event, 'set-caps')">
+                                <button type="button" class="pw-toggle" onclick="togglePwVis('pw-cur', this)" aria-label="Показати поточний пароль" title="Показати пароль">👁</button>
+                            </div>
+
+                            <label class="label" for="pw-new">Новий пароль (від 8 символів)</label>
+                            <div class="pw-field">
+                                <input type="password" id="pw-new" class="input" autocomplete="new-password" placeholder="Мінімум 8 символів" minlength="8" oninput="updatePwStrength(this.value)" onkeyup="checkCapsLock(event, 'set-caps')">
+                                <button type="button" class="pw-toggle" onclick="togglePwVis('pw-new', this)" aria-label="Показати новий пароль" title="Показати пароль">👁</button>
+                            </div>
+                            <div id="set-caps" class="caps-hint">⚠️ Увімкнено Caps Lock</div>
+
+                            <div id="pw-strength-wrap" class="pw-strength-wrap">
+                                <div class="pw-strength-track">
+                                    <div id="pw-strength-bar" class="pw-strength-bar"></div>
+                                </div>
+                                <div id="pw-strength-lbl" class="pw-strength-lbl"></div>
+                            </div>
+
+                            <button type="button" id="btn-chg-pw" class="btn btn-primary btn-sm" onclick="changePassword()">Змінити пароль</button>
+                        </div>
                     </div>
                 </div>
             </section>
         </div>
+
+        <footer class="set-footer">
+            <span>Terasa — Налаштування користувача</span>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;">
+                <a href="menu.html">Головна</a>
+                <a href="watch.html">Watch Together</a>
+                <a href="cinema.html">Кінозал</a>
+                <a href="mods.html">Моди</a>
+            </div>
+        </footer>
     </main>
 
     <script src="app.js"></script>
     <script>
-        const uid = AppState.userId();
+        let activeUid = AppState.userId();
         let testStream = null, testCtx = null, testTimer = null;
 
         document.addEventListener('DOMContentLoaded', async () => {
             loadLocalUI();
             refreshMics(false);
 
-            if (!uid) {
-                document.getElementById('acc-guest-box').style.display = 'block';
+            if (!activeUid) {
+                showGuestAccountBox();
                 return;
             }
-            document.getElementById('acc-user-box').style.display = 'block';
+
             const prof = await syncSessionAccess();
-            if (prof) {
-                document.getElementById('a-name').value = prof.username || '';
-                document.getElementById('a-phone').value = prof.phone || '';
+            if (!prof) {
+                activeUid = null;
+                showGuestAccountBox();
+                return;
             }
+
+            document.getElementById('acc-user-box').style.display = 'block';
+            const logoutBtn = document.getElementById('btn-logout-set');
+            if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+            document.getElementById('a-name').value = prof.username || '';
+            document.getElementById('a-phone').value = prof.phone || '';
+
+            const pills = [];
+            if (prof.email) pills.push(`<span class="pill pill-gray">✉️ ${escapeHtml(prof.email)}</span>`);
+            if (prof.isOwner) pills.push('<span class="pill pill-amber">👑 Власник</span>');
+            else if (prof.canAccessAdmin) pills.push('<span class="pill pill-amber">🛡 Адміністратор</span>');
+            else pills.push('<span class="pill pill-green">✓ Акаунт активний</span>');
+            document.getElementById('acc-meta-pills').innerHTML = pills.join('');
         });
+
+        function showGuestAccountBox() {
+            document.getElementById('acc-guest-box').style.display = 'block';
+            document.getElementById('acc-user-box').style.display = 'none';
+            const gInp = document.getElementById('guest-name-inp');
+            if (gInp) gInp.value = AppState.username();
+        }
+
+        function saveGuestNickFromSettings() {
+            const inp = document.getElementById('guest-name-inp');
+            const saved = setGuestDisplayName(inp?.value || '');
+            if (inp) inp.value = saved;
+            showToast(`Ваш гостьовий нікнейм: ${saved}`, 'success');
+        }
 
         function loadLocalUI() {
             const s = getTerasaSettings();
-            document.getElementById('s-theme').value = s.theme;
-            document.getElementById('s-wlang').value = s.watchLang;
+            document.getElementById('s-theme').value = s.theme || 'light';
+            document.getElementById('s-wlang').value = s.watchLang || 'uk';
             document.getElementById('s-compact').checked = !!s.compact;
             document.getElementById('s-motion').checked = !!s.reduceMotion;
-            document.getElementById('s-alerts').checked = !!s.soundAlerts;
+            document.getElementById('s-alerts').checked = s.soundAlerts !== false;
             document.getElementById('s-jmuted').checked = !!s.joinVoiceMuted;
-            document.getElementById('s-lowlat').checked = !!s.lowLatencyVoice;
+            document.getElementById('s-lowlat').checked = s.lowLatencyVoice !== false;
             document.getElementById('s-duck').checked = s.autoDucking !== false;
         }
 
@@ -213,16 +577,27 @@
             showToast('Локальні налаштування збережено', 'success');
         }
 
+        function onMicDeviceChange() {
+            saveLocal();
+            if (testStream) {
+                stopMicTest(false);
+                toggleMicTest();
+            }
+        }
+
         function resetUserSettings() {
+            stopMicTest(false);
             localStorage.removeItem('terasa_settings');
             applyTerasaSettings();
             loadLocalUI();
+            const micSel = document.getElementById('s-mic');
+            if (micSel) micSel.value = '';
             showToast('Скинуто лише локальні налаштування цього браузера', 'info');
         }
 
         async function refreshMics(askPerm = true) {
             const sel = document.getElementById('s-mic');
-            if (!navigator.mediaDevices?.enumerateDevices) return;
+            if (!sel || !navigator.mediaDevices?.enumerateDevices) return;
             try {
                 if (askPerm && navigator.mediaDevices.getUserMedia) {
                     const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -233,10 +608,11 @@
                 const saved = getTerasaSettings().preferredMicId || '';
                 sel.innerHTML = '<option value="">Системний за замовчуванням</option>' +
                     mics.map((m, i) => `<option value="${escapeHtml(m.deviceId)}" ${m.deviceId === saved ? 'selected' : ''}>${escapeHtml(m.label || `Мікрофон #${i + 1}`)}</option>`).join('');
+                if (askPerm) showToast(`Знайдено мікрофонів: ${mics.length}`, 'success');
             } catch (err) {
                 if (askPerm) {
                     const st = document.getElementById('mic-status');
-                    if (st) st.textContent = explainMicError(err);
+                    if (st) { st.className = 'mic-status-msg err'; st.textContent = explainMicError(err); }
                 }
             }
         }
@@ -247,25 +623,45 @@
                 return 'Доступ до мікрофона заборонено браузером. Натисніть іконку замка в адресному рядку, дозвольте мікрофон і повторіть спробу.';
             if (name === 'NotFoundError' || name === 'DevicesNotFoundError')
                 return 'Мікрофон не знайдено. Підключіть гарнітуру або перевірте системні налаштування звуку.';
-            if (name === 'NotReadableError')
+            if (name === 'NotReadableError' || name === 'TrackStartError')
                 return 'Мікрофон зараз зайнятий іншою програмою (Discord, Zoom тощо). Закрийте її та спробуйте знову.';
             return `Не вдалося відкрити мікрофон (${name || 'Error'}). Перевірте дозволи браузера.`;
         }
+
+        function stopMicTest(updateText = true) {
+            if (testTimer) { clearInterval(testTimer); testTimer = null; }
+            if (testStream) {
+                testStream.getTracks().forEach(t => t.stop());
+                testStream = null;
+            }
+            if (testCtx) {
+                try { testCtx.close(); } catch { }
+                testCtx = null;
+            }
+            const meter = document.getElementById('mic-meter');
+            if (meter) { meter.style.width = '0%'; meter.style.background = '#22c55e'; }
+            const pctEl = document.getElementById('mic-level-pct');
+            if (pctEl) pctEl.textContent = '0%';
+            const btn = document.getElementById('btn-mic-test');
+            if (btn) { btn.textContent = '🎙 Перевірити'; btn.className = 'btn btn-primary btn-sm'; }
+            if (updateText) {
+                const st = document.getElementById('mic-status');
+                if (st) { st.className = 'mic-status-msg'; st.textContent = 'Тест зупинено.'; }
+            }
+        }
+
+        window.addEventListener('pagehide', () => stopMicTest(false));
+        window.addEventListener('beforeunload', () => stopMicTest(false));
 
         async function toggleMicTest() {
             const btn = document.getElementById('btn-mic-test');
             const st = document.getElementById('mic-status');
             if (testStream) {
-                clearInterval(testTimer);
-                testStream.getTracks().forEach(t => t.stop());
-                testStream = null;
-                if (testCtx) { try { testCtx.close(); } catch { } testCtx = null; }
-                document.getElementById('mic-meter').style.width = '0%';
-                btn.textContent = 'Перевірити';
-                st.textContent = 'Тест зупинено';
+                stopMicTest(true);
                 return;
             }
             if (!navigator.mediaDevices?.getUserMedia) {
+                st.className = 'mic-status-msg err';
                 st.textContent = 'Ваш браузер не підтримує доступ до мікрофона або сторінка відкрита без HTTPS.';
                 return;
             }
@@ -277,52 +673,151 @@
                 await refreshMics(false);
                 const AC = window.AudioContext || window.webkitAudioContext;
                 testCtx = new AC();
+                if (testCtx.state === 'suspended') {
+                    await testCtx.resume().catch(() => {});
+                }
                 const src = testCtx.createMediaStreamSource(testStream);
                 const an = testCtx.createAnalyser();
                 an.fftSize = 256;
                 src.connect(an);
                 const buf = new Uint8Array(an.frequencyBinCount);
-                btn.textContent = 'Зупинити';
-                st.textContent = 'Говоріть у мікрофон — шкала реагує в реальному часі';
+
+                btn.textContent = '⏹ Зупинити';
+                btn.className = 'btn btn-dark btn-sm';
+                st.className = 'mic-status-msg ok';
+                st.textContent = 'Говоріть у мікрофон — шкала реагує в реальному часі.';
+
+                const meter = document.getElementById('mic-meter');
+                const pctEl = document.getElementById('mic-level-pct');
                 testTimer = setInterval(() => {
                     an.getByteFrequencyData(buf);
-                    let sum = 0; for (let i = 0; i < 40; i++) sum += buf[i];
+                    let sum = 0;
+                    for (let i = 0; i < 40; i++) sum += buf[i];
                     const pct = Math.min(100, Math.round((sum / 40) * 1.6));
-                    document.getElementById('mic-meter').style.width = pct + '%';
+                    if (meter) {
+                        meter.style.width = pct + '%';
+                        meter.style.background = pct > 85 ? '#ef4444' : pct > 60 ? '#f59e0b' : '#22c55e';
+                    }
+                    if (pctEl) pctEl.textContent = pct + '%';
                 }, 70);
             } catch (err) {
+                stopMicTest(false);
+                st.className = 'mic-status-msg err';
                 st.textContent = explainMicError(err);
             }
         }
 
+        function checkProfilePhone() {
+            const inp = document.getElementById('a-phone');
+            const err = document.getElementById('a-phone-err');
+            if (!inp || !err) return true;
+            const val = inp.value.trim();
+            if (!val) { inp.classList.remove('invalid'); err.classList.remove('visible'); return true; }
+            const c = validateUaPhone(val);
+            if (!c.ok) { inp.classList.add('invalid'); err.textContent = c.error; err.classList.add('visible'); return false; }
+            inp.classList.remove('invalid'); err.classList.remove('visible'); return true;
+        }
+
+        function togglePwVis(inputId, btn) {
+            const inp = document.getElementById(inputId);
+            if (!inp) return;
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            if (btn) { btn.textContent = show ? '🙈' : '👁'; btn.title = show ? 'Приховати пароль' : 'Показати пароль'; }
+            inp.focus();
+        }
+
+        function checkCapsLock(ev, hintId) {
+            const el = document.getElementById(hintId);
+            if (!el || typeof ev?.getModifierState !== 'function') return;
+            el.classList.toggle('visible', !!ev.getModifierState('CapsLock'));
+        }
+
+        function updatePwStrength(v) {
+            const wrap = document.getElementById('pw-strength-wrap');
+            const bar = document.getElementById('pw-strength-bar');
+            const lbl = document.getElementById('pw-strength-lbl');
+            if (!wrap || !bar || !lbl) return;
+            if (!v) { wrap.style.display = 'none'; return; }
+            wrap.style.display = 'block';
+            let score = 0;
+            if (v.length >= 8) score++;
+            if (v.length >= 12) score++;
+            if (/[A-ZА-ЯІЇЄ]/.test(v) && /[a-zа-яіїє]/.test(v)) score++;
+            if (/\d/.test(v)) score++;
+            if (/[^A-Za-zА-Яа-яІЇЄіїє0-9]/.test(v)) score++;
+            const levels = [
+                { w: '20%', c: '#f87171', t: 'Занадто короткий (мінімум 8 символів)' },
+                { w: '40%', c: '#fb923c', t: 'Слабкий — додайте цифри або великі літери' },
+                { w: '65%', c: '#facc15', t: 'Середній — добре, але 12+ символів надійніше' },
+                { w: '85%', c: '#4ade80', t: 'Надійний пароль' },
+                { w: '100%', c: '#22c55e', t: 'Дуже надійний пароль ✓' }
+            ];
+            const lv = levels[Math.min(4, Math.max(0, v.length < 8 ? 0 : score - 1))];
+            bar.style.width = lv.w; bar.style.background = lv.c;
+            lbl.textContent = lv.t; lbl.style.color = lv.c;
+        }
+
         async function saveAccount() {
-            if (!uid) return;
+            if (!activeUid) return;
             const username = document.getElementById('a-name').value.trim();
             const phone = document.getElementById('a-phone').value.trim();
-            if (!username) return showToast("Вкажіть ім'я", 'warning');
-            if (phone) { const c = validateUaPhone(phone); if (!c.ok) return showToast(c.error, 'error'); }
-            const res = await apiFetch(`/api/auth/profile/${uid}`, {
-                method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username, phone })
-            });
-            const d = await res.json();
-            if (res.ok) { syncSessionAccess(); showToast(d.message, 'success'); }
-            else showToast(d.message || 'Помилка', 'error');
+            if (username.length < 2) return showToast("Вкажіть ім'я (від 2 символів)", 'warning');
+            if (!checkProfilePhone()) return;
+
+            const btn = document.getElementById('btn-save-acc');
+            btn.disabled = true; btn.textContent = 'Збереження...';
+            try {
+                const res = await apiFetch(`/api/auth/profile/${activeUid}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, phone })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    if (d.username) localStorage.setItem('myUsername', d.username);
+                    localStorage.setItem('myPhone', d.phone || '');
+                    await syncSessionAccess();
+                    showToast(d.message || 'Профіль оновлено', 'success');
+                } else {
+                    showToast(d.message || 'Помилка збереження профілю', 'error');
+                }
+            } catch {
+                showToast('Немає зв’язку із сервером', 'error');
+            } finally {
+                btn.disabled = false; btn.textContent = 'Зберегти профіль';
+            }
         }
 
         async function changePassword() {
-            if (!uid) return;
+            if (!activeUid) return;
             const currentPassword = document.getElementById('pw-cur').value;
             const newPassword = document.getElementById('pw-new').value;
-            if (!currentPassword || !newPassword) return showToast('Заповніть обидва поля', 'warning');
+            if (!currentPassword || !newPassword) return showToast('Заповніть обидва поля пароля', 'warning');
             if (newPassword.length < 8) return showToast('Новий пароль — щонайменше 8 символів', 'warning');
-            const res = await apiFetch('/api/auth/change-password', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ currentPassword, newPassword })
-            });
-            const d = await res.json();
-            if (res.ok) { document.getElementById('pw-cur').value = ''; document.getElementById('pw-new').value = ''; showToast(d.message, 'success'); }
-            else showToast(d.message || 'Помилка', 'error');
+
+            const btn = document.getElementById('btn-chg-pw');
+            btn.disabled = true; btn.textContent = 'Оновлення...';
+            try {
+                const res = await apiFetch('/api/auth/change-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ currentPassword, newPassword })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    document.getElementById('pw-cur').value = '';
+                    document.getElementById('pw-new').value = '';
+                    updatePwStrength('');
+                    showToast(d.message || 'Пароль успішно змінено', 'success');
+                } else {
+                    showToast(d.message || 'Помилка зміни пароля', 'error');
+                }
+            } catch {
+                showToast('Немає зв’язку із сервером', 'error');
+            } finally {
+                btn.disabled = false; btn.textContent = 'Змінити пароль';
+            }
         }
     </script>
 </body>

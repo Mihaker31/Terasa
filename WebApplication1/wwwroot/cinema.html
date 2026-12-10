@@ -4,81 +4,368 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Кінозал Terasa — каталог відео з озвучками, субтитрами, збереженням таймкоду та запуском у Watch Together.">
-    <title>Terasa — Кіно</title>
+    <title>Terasa — Кінозал</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
     <style>
-        body { background: #0e0e12; color: #f4f4f5; }
+        body {
+            background: #0d0d12;
+            color: #f4f4f5;
+        }
+
+        /* HERO */
         .cinema-hero {
-            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
-            padding: 18px 20px; border-radius: 14px; margin-bottom: 18px;
-            background: radial-gradient(circle at 85% 20%, rgba(225, 29, 72, 0.14), transparent 55%), #15151b;
-            border: 1px solid #252530;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            padding: 22px 24px;
+            border-radius: 16px;
+            margin-bottom: 18px;
+            background:
+                radial-gradient(560px circle at 92% -10%, rgba(225, 29, 72, 0.22), transparent 55%),
+                linear-gradient(145deg, #161621 0%, #111119 100%);
+            border: 1px solid #282838;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
         }
-        .cinema-hero h1 { margin: 0; font-size: 24px; letter-spacing: -0.3px; }
-        .poster { height: 225px; }
-        .media-card { background: #15151b; border: 1px solid #24242f; border-radius: 12px; transition: border-color 0.15s, transform 0.15s; }
-        .media-card:hover { border-color: #e11d48; transform: translateY(-2px); }
-        .c-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
-        .c-head h1 { margin: 0; font-size: 26px; }
-        .c-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
+        .cinema-hero h1 {
+            margin: 0 0 4px 0;
+            font-size: clamp(21px, 3vw, 26px);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+        }
+        .cinema-hero p {
+            margin: 0;
+            font-size: 13.5px;
+            color: #a1a1aa;
+            max-width: 600px;
+            line-height: 1.5;
+        }
+
+        /* TABS & FILTERS */
         .c-tab {
-            padding: 7px 13px; border-radius: 7px; border: 1px solid #2e2e35;
-            background: #1b1b20; color: #a1a1aa; font-family: inherit;
-            font-size: 13px; font-weight: 600; cursor: pointer;
+            padding: 7px 13px;
+            border-radius: 8px;
+            border: 1px solid #2e2e3d;
+            background: #181822;
+            color: #a1a1aa;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            text-decoration: none;
+            transition: background 0.14s, border-color 0.14s, color 0.14s;
         }
-        .c-tab.active { background: #e11d48; border-color: #e11d48; color: #fff; }
+        .c-tab:hover { border-color: #52526a; color: #ffffff; background: #222230; }
+        .c-tab.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+        .c-tab.pill-chip { border-radius: 99px; font-size: 12px; padding: 5px 12px; }
+
+        .c-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .c-type-group {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .c-filter-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            flex: 1;
+            min-width: 240px;
+            align-items: center;
+        }
         .c-input {
-            flex: 1; min-width: 210px; padding: 8px 12px; border-radius: 7px;
-            border: 1px solid #2e2e35; background: #1b1b20; color: #f4f4f5;
-            font-family: inherit; font-size: 13.5px; outline: none;
+            flex: 1;
+            min-width: 180px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid #2e2e3e;
+            background: #181822;
+            color: #f4f4f5;
+            font-family: inherit;
+            font-size: 13.5px;
+            outline: none;
+            transition: border-color 0.14s, box-shadow 0.14s;
         }
-        .c-input:focus { border-color: #e11d48; }
+        .c-input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.16);
+        }
+        .c-select {
+            flex: 0 0 auto;
+            min-width: 145px;
+            max-width: 190px;
+        }
+        .cinema-meta-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+            font-size: 12.5px;
+            color: #a1a1aa;
+        }
 
-        .continue-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-bottom: 24px; }
-        .cont-card { background: #1a1a1f; border: 1px solid #2b2b33; border-radius: 10px; padding: 14px; cursor: pointer; }
-        .cont-card:hover { border-color: #e11d48; }
-        .prog-track { height: 4px; background: #2e2e36; border-radius: 99px; overflow: hidden; margin-top: 8px; }
-        .prog-fill { height: 100%; background: #e11d48; }
+        /* CONTINUE WATCHING */
+        .continue-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+            gap: 12px;
+            margin-bottom: 22px;
+        }
+        .cont-card {
+            background: #15151f;
+            border: 1px solid #282838;
+            border-radius: 12px;
+            padding: 13px 15px;
+            cursor: pointer;
+            transition: border-color 0.15s, transform 0.15s, background 0.15s;
+        }
+        .cont-card:hover {
+            border-color: var(--accent);
+            background: #191926;
+            transform: translateY(-1px);
+        }
+        .prog-track {
+            height: 4px;
+            background: #2a2a38;
+            border-radius: 99px;
+            overflow: hidden;
+            margin-top: 9px;
+        }
+        .prog-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 99px;
+        }
 
-        .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 16px; }
-        .media-card { background: #18181d; border: 1px solid #27272e; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
-        .media-card:hover { border-color: #52525b; }
+        /* MEDIA GRID & CARDS (single clean definition, no overrides) */
+        .media-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 16px;
+        }
+        .media-card {
+            background: #15151f;
+            border: 1px solid #262636;
+            border-radius: 13px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            transition: border-color 0.15s, transform 0.15s, background 0.15s;
+        }
+        .media-card:hover {
+            border-color: var(--accent);
+            background: #181825;
+            transform: translateY(-2px);
+        }
         .poster {
-            height: 175px; background: linear-gradient(135deg, #252530, #16161c); position: relative;
-            display: flex; align-items: flex-end; justify-content: space-between; padding: 10px; overflow: hidden;
+            height: 205px;
+            background:
+                radial-gradient(circle at 25% 20%, rgba(225, 29, 72, 0.22), transparent 55%),
+                linear-gradient(135deg, #1f1f2e 0%, #12121b 100%);
+            position: relative;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
+            overflow: hidden;
+            cursor: pointer;
         }
-        .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.8; }
-        .poster span { position: relative; z-index: 2; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
-        .m-body { padding: 14px; display: flex; flex-direction: column; flex: 1; gap: 6px; }
-        .m-badges { display: flex; gap: 5px; flex-wrap: wrap; }
-        .m-chip { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #25252d; color: #d4d4d8; }
+        .poster::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to top, rgba(13, 13, 18, 0.86) 0%, rgba(13, 13, 18, 0.14) 55%, transparent 100%);
+            pointer-events: none;
+            z-index: 1;
+        }
+        .poster img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.25s ease;
+        }
+        .media-card:hover .poster img { transform: scale(1.03); }
+        .poster-fallback {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            font-size: 40px;
+            opacity: 0.25;
+            pointer-events: none;
+        }
+        .poster-tag {
+            position: relative;
+            z-index: 2;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+            backdrop-filter: blur(4px);
+        }
+        .poster-tag.type {
+            background: rgba(14, 14, 22, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #f4f4f5;
+        }
+        .poster-tag.rating {
+            background: var(--accent);
+            color: #ffffff;
+        }
 
-        /* Player Modal */
+        .m-body {
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            gap: 6px;
+        }
+        .m-title {
+            font-weight: 700;
+            font-size: 15.5px;
+            color: #ffffff;
+            line-height: 1.3;
+            cursor: pointer;
+        }
+        .m-title:hover { color: #fda4af; }
+        .m-orig {
+            font-size: 11.5px;
+            color: #71717a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .m-meta { font-size: 12px; color: #a1a1aa; }
+        .m-badges { display: flex; gap: 5px; flex-wrap: wrap; }
+        .m-chip {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: #20202e;
+            border: 1px solid #2d2d40;
+            color: #d4d4d8;
+        }
+        .m-chip.license {
+            background: rgba(22, 163, 74, 0.12);
+            border-color: rgba(74, 222, 128, 0.3);
+            color: #86efac;
+        }
+        .m-desc {
+            margin: 2px 0 8px 0;
+            font-size: 12.5px;
+            color: #c4c4cc;
+            line-height: 1.5;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .m-actions {
+            margin-top: auto;
+            display: flex;
+            gap: 6px;
+            padding-top: 4px;
+        }
+
+        .empty-state {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 46px 20px;
+            background: #14141d;
+            border: 1px dashed #2e2e42;
+            border-radius: 14px;
+            color: #a1a1aa;
+        }
+
+        /* PLAYER MODAL */
         .player-box {
-            background: #16161a; color: #f4f4f5; border: 1px solid #2e2e36;
-            border-radius: 12px; padding: 18px; width: min(920px, 100%); max-height: 94vh; overflow-y: auto;
+            background: #15151f;
+            color: #f4f4f5;
+            border: 1px solid #2a2a3b;
+            border-radius: 14px;
+            padding: 18px;
+            width: min(940px, 100%);
+            max-height: 94vh;
+            overflow-y: auto;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+        }
+        .player-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .player-head-actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
         }
         .stage {
-            width: 100%; aspect-ratio: 16 / 9; background: #000;
-            border-radius: 8px; overflow: hidden; display: grid; place-items: center;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            display: grid;
+            place-items: center;
             position: relative;
+            border: 1px solid #242432;
         }
         .player-toolbar {
-            display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
-            margin-top: 12px; padding: 10px 12px; background: #1e1e24;
-            border: 1px solid #2d2d36; border-radius: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+            padding: 10px 12px;
+            background: #1a1a25;
+            border: 1px solid #2b2b3c;
+            border-radius: 10px;
         }
-        .pt-group { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #a1a1aa; }
+        .pt-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            color: #a1a1aa;
+        }
         .pt-sel {
-            padding: 5px 9px; border-radius: 6px; border: 1px solid #3a3a45;
-            background: #141418; color: #f4f4f5; font-family: inherit; font-size: 12.5px; outline: none;
+            padding: 5px 9px;
+            border-radius: 7px;
+            border: 1px solid #353548;
+            background: #12121a;
+            color: #f4f4f5;
+            font-family: inherit;
+            font-size: 12.5px;
+            outline: none;
         }
-        .pt-sel:focus { border-color: #e11d48; }
+        .pt-sel:focus { border-color: var(--accent); }
 
         /* Crisp Subtitle Rendering */
         video::cue {
-            background-color: rgba(0, 0, 0, 0.72);
+            background-color: rgba(0, 0, 0, 0.74);
             color: #ffffff;
             font-family: 'Inter', Arial, sans-serif;
             text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
@@ -86,6 +373,34 @@
         video.sub-sm::cue { font-size: 14px; }
         video.sub-md::cue { font-size: 19px; }
         video.sub-lg::cue { font-size: 25px; }
+
+        .cinema-footer {
+            margin-top: 36px;
+            padding-top: 16px;
+            border-top: 1px solid #222230;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 12.5px;
+            color: #71717a;
+        }
+        .cinema-footer a { color: #a1a1aa; text-decoration: none; }
+        .cinema-footer a:hover { color: #ffffff; }
+
+        @media (max-width: 720px) {
+            .cinema-hero { padding: 18px 16px; }
+            .cinema-hero .btn { width: 100%; }
+            .c-filter-controls { min-width: 100%; }
+            .c-input { font-size: 16px; min-width: 100%; }
+            .c-select { flex: 1 1 140px; max-width: none; font-size: 14px; }
+            .player-box { padding: 14px; }
+        }
+        @media (max-width: 480px) {
+            .media-grid { grid-template-columns: 1fr; }
+            .continue-row { grid-template-columns: 1fr; }
+        }
     </style>
 </head>
 <body class="dark-header">
@@ -95,84 +410,104 @@
                 <a class="cinema-pill active" href="cinema.html">Каталог фільмів</a>
                 <a class="cinema-pill" href="watch.html">Watch Together <span id="cin-wt-live" class="live-badge">FREE VOICE</span></a>
             </div>
-            <a id="c-adm" class="c-tab active" style="display:none;text-decoration:none;" href="admin.html#cinema">+ Додати фільм</a>
+            <a id="c-adm" class="c-tab active" style="display:none;" href="admin.html#cinema">+ Додати фільм</a>
         </div>
 
-        <div class="cinema-hero">
+        <section class="cinema-hero">
             <div>
-                <h1>Кінозал</h1>
-                <div style="font-size:13px;color:#9ca3af;margin-top:3px;">Озвучки, субтитри, збереження таймкоду та миттєвий перехід у Watch Together</div>
+                <h1>🎬 Кінозал</h1>
+                <p>Озвучки, субтитри, збереження таймкоду та миттєвий перехід у Watch Together із друзями.</p>
             </div>
-            <a class="btn btn-primary btn-sm" style="background:#e11d48;" href="watch.html">Створити кімнату Watch Together →</a>
-        </div>
+            <a class="btn btn-primary btn-sm" href="watch.html">🍿 Створити кімнату Watch Together →</a>
+        </section>
 
-        <div id="continue-wrap" style="display:none;">
-            <h3 style="margin:0 0 10px 0;font-size:15px;color:#d4d4d8;">Продовжити перегляд</h3>
+        <section id="continue-wrap" style="display:none;">
+            <h3 style="margin:0 0 10px 0;font-size:15px;color:#e4e4e7;">Продовжити перегляд</h3>
             <div id="continue-row" class="continue-row"></div>
+        </section>
+
+        <div class="h-scroll" id="evening-cols" style="margin-bottom:10px;display:none;" aria-label="Вечірні колекції">
+            <button type="button" class="c-tab pill-chip active" onclick="setCollection('all', this)">Усі добірки</button>
+            <button type="button" class="c-tab pill-chip" onclick="setCollection('room_top', this)">Топ наших кімнат</button>
+            <button type="button" class="c-tab pill-chip" onclick="setCollection('comedy', this)">Комедії на компанію</button>
+            <button type="button" class="c-tab pill-chip" onclick="setCollection('short', this)">До 105 хв</button>
+            <button type="button" class="c-tab pill-chip" onclick="setCollection('featured', this)">Вибір редакції</button>
+            <button type="button" class="c-tab pill-chip" onclick="setCollection('family', this)">Сімейні та мультфільми</button>
         </div>
 
-        
-        <div class="h-scroll" id="evening-cols" style="margin-bottom:10px;" aria-label="Вечірні колекції">
-            <button type="button" class="c-tab active" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('all', this)">Усі добірки</button>
-            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('room_top', this)">Топ наших кімнат</button>
-            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('comedy', this)">Комедії на компанію</button>
-            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('short', this)">До 105 хв</button>
-            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('featured', this)">Вибір редакції</button>
-            <button type="button" class="c-tab" style="border-radius:99px;font-size:12px;padding:5px 12px;" onclick="setCollection('family', this)">Сімейні та мультфільми</button>
+        <div class="c-bar" id="cinema-filter-bar" style="display:none;">
+            <div class="c-type-group">
+                <button type="button" class="c-tab active" onclick="setType('all', this)">Усе</button>
+                <button type="button" class="c-tab" onclick="setType('Фільм', this)">Фільми</button>
+                <button type="button" class="c-tab" onclick="setType('Серіал', this)">Серіали</button>
+                <button type="button" class="c-tab" onclick="setType('Мультфільм', this)">Мультфільми</button>
+                <button type="button" id="c-tab-wl" class="c-tab" onclick="setType('watchlist', this)">★ Мій список</button>
+            </div>
+            <div class="c-filter-controls">
+                <select id="c-genre" class="c-input c-select" onchange="render()" aria-label="Фільтр за жанром">
+                    <option value="all">Усі жанри</option>
+                </select>
+                <select id="c-sort" class="c-input c-select" onchange="render()" aria-label="Сортування">
+                    <option value="default">За замовчуванням</option>
+                    <option value="rating">За рейтингом ↓</option>
+                    <option value="year">Новіші спочатку ↓</option>
+                    <option value="duration">Коротші спочатку ↑</option>
+                </select>
+                <input type="text" id="c-q" class="c-input" placeholder="Пошук (укр./англ., жанр або рік)..." aria-label="Пошук фільмів" oninput="render()">
+                <button type="button" id="btn-reset-cin" class="c-tab" style="display:none;" onclick="resetCinemaFilters()">✕ Скинути</button>
+            </div>
         </div>
 
-        <div class="c-bar" id="cinema-filter-bar">
-            <button class="c-tab active" onclick="setType('all', this)">Усе</button>
-            <button class="c-tab" onclick="setType('Фільм', this)">Фільми</button>
-            <button class="c-tab" onclick="setType('Серіал', this)">Серіали</button>
-            <button class="c-tab" onclick="setType('Мультфільм', this)">Мультфільми</button>
-            <button id="c-tab-wl" class="c-tab" onclick="setType('watchlist', this)">Мій список</button>
-            <select id="c-genre" class="c-input" style="max-width:170px;flex:0 0 auto;" onchange="render()" aria-label="Фільтр за жанром"><option value="all">Усі жанри</option></select>
-            <select id="c-sort" class="c-input" style="max-width:190px;flex:0 0 auto;" onchange="render()" aria-label="Сортування">
-                <option value="default">За замовчуванням</option>
-                <option value="rating">За рейтингом ↓</option>
-                <option value="year">Новіші спочатку ↓</option>
-                <option value="duration">Коротші спочатку ↑</option>
-            </select>
-            <input type="text" id="c-q" class="c-input" placeholder="Пошук за назвою або жанром..." oninput="render()">
+        <div id="cinema-meta-row" class="cinema-meta-row" style="display:none;">
+            <span id="cinema-count-lbl"></span>
         </div>
 
         <section id="media-grid" class="media-grid"></section>
 
-        <footer style="margin-top:36px;padding-top:16px;border-top:1px solid #23232e;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12px;color:#71717a;">
+        <footer class="cinema-footer">
             <span>Terasa — Кінозал та Watch Together</span>
             <div style="display:flex;gap:14px;flex-wrap:wrap;">
-                <a href="watch.html#help" style="color:#a1a1aa;text-decoration:none;">Правила та приватність</a>
-                <a href="settings.html" style="color:#a1a1aa;text-decoration:none;">Налаштування</a>
+                <a href="menu.html">Головна</a>
+                <a href="watch.html">Watch Together</a>
+                <a href="watch.html#help">Правила та приватність</a>
+                <a href="settings.html">Налаштування</a>
             </div>
         </footer>
     </main>
 
     <!-- PLAYER MODAL -->
-    <div id="pl-bg" class="modal-bg" onclick="if(event.target===this) closePlayer()">
+    <div id="pl-bg" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="pl-title" onclick="if(event.target===this) closePlayer()">
         <div class="player-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                <div>
-                    <h2 id="pl-title" style="margin:0;font-size:20px;"></h2>
+            <div class="player-head">
+                <div style="min-width:0;flex:1;">
+                    <h2 id="pl-title" style="margin:0 0 3px;font-size:20px;color:#fff;"></h2>
                     <div id="pl-meta" style="font-size:12.5px;color:#a1a1aa;"></div>
                 </div>
-                <button class="c-tab" onclick="closePlayer()">Закрити</button>
+                <div class="player-head-actions">
+                    <a id="pl-watch-together" class="btn btn-primary btn-sm" href="watch.html">🍿 Дивитись разом</a>
+                    <button type="button" class="c-tab" onclick="closePlayer()">Закрити</button>
+                </div>
             </div>
 
             <div id="stage" class="stage"></div>
 
             <!-- AUDIO TRACKS + SUBTITLES + QUALITY + SPEED -->
             <div id="player-toolbar" class="player-toolbar" style="display:none;">
-                <div class="pt-group">
-                    <span>Озвучка:</span>
+                <div id="pt-audio-wrap" class="pt-group" style="display:none;">
+                    <label for="sel-audio">Озвучка:</label>
                     <select id="sel-audio" class="pt-sel" onchange="onAudioTrackChange()"></select>
                 </div>
-                <div class="pt-group">
-                    <span>Субтитри:</span>
-                    <select id="sel-sub" class="pt-sel" onchange="onSubtitleChange()"></select>
+                <div id="pt-sub-wrap" class="pt-group">
+                    <label for="sel-sub">Субтитри:</label>
+                    <select id="sel-sub" class="pt-sel" style="display:none;" onchange="onSubtitleChange()"></select>
+                    <span id="sel-sub-empty" style="font-size:11.5px;color:#71717a;">немає вбудованих</span>
+                    <label class="c-tab" style="padding:4px 8px;font-size:11.5px;cursor:pointer;">
+                        + .srt/.vtt
+                        <input type="file" accept=".srt,.vtt" style="display:none;" onchange="loadLocalCinemaSubtitle(this)">
+                    </label>
                 </div>
-                <div class="pt-group">
-                    <span>Розмір CC:</span>
+                <div id="pt-sub-size-wrap" class="pt-group" style="display:none;">
+                    <label for="sel-sub-size">Розмір CC:</label>
                     <select id="sel-sub-size" class="pt-sel" onchange="onSubSizeChange()">
                         <option value="sub-sm">Малий</option>
                         <option value="sub-md" selected>Середній</option>
@@ -180,11 +515,11 @@
                     </select>
                 </div>
                 <div id="quality-wrap" class="pt-group" style="display:none;">
-                    <span>Якість:</span>
+                    <label for="sel-quality">Якість:</label>
                     <select id="sel-quality" class="pt-sel" onchange="onQualityChange()"></select>
                 </div>
                 <div class="pt-group">
-                    <span>Швидкість:</span>
+                    <label for="sel-speed">Швидкість:</label>
                     <select id="sel-speed" class="pt-sel" onchange="onSpeedChange()">
                         <option value="0.75">0.75×</option>
                         <option value="1" selected>1×</option>
@@ -196,35 +531,84 @@
             </div>
 
             <div id="ep-bar" style="display:none;margin-top:12px;">
-                <div style="font-size:12px;color:#a1a1aa;margin-bottom:6px;">Серії</div>
+                <div style="font-size:12px;color:#a1a1aa;margin-bottom:6px;font-weight:600;">Серії</div>
                 <div id="ep-list" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
             </div>
-            <p id="pl-desc" style="font-size:13.5px;color:#d4d4d8;margin-top:12px;"></p>
+            <p id="pl-desc" style="font-size:13.5px;color:#d4d4d8;line-height:1.55;margin:12px 0 0;"></p>
         </div>
     </div>
 
     <script src="app.js"></script>
     <script>
         const uid = AppState.userId();
+        const GUEST_PROGRESS_KEY = 'terasa_cinema_guest_progress_v1';
+
         let allMedia = [], activeType = 'all', activeCollection = 'all';
         let activeMedia = null, activeHls = null, activeVideo = null, extAudio = null;
         let activeEpisode = 1, saveTimer = null;
 
         document.addEventListener('DOMContentLoaded', async () => {
             const prof = uid ? await syncSessionAccess() : null;
-            if (prof?.canAccessAdmin) document.getElementById('c-adm').style.display = 'inline-block';
-            if (!uid) { const wlBtn = document.getElementById('c-tab-wl'); if (wlBtn) wlBtn.style.display = 'none'; }
+            if (prof?.canAccessAdmin) {
+                const admBtn = document.getElementById('c-adm');
+                if (admBtn) admBtn.style.display = 'inline-flex';
+            }
+            if (!uid) {
+                const wlBtn = document.getElementById('c-tab-wl');
+                if (wlBtn) wlBtn.style.display = 'none';
+            }
             await loadMedia();
             const openId = parseInt(new URLSearchParams(location.search).get('open') || '0', 10);
             if (openId > 0) openPlayer(openId);
         });
 
-        
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && document.getElementById('pl-bg')?.classList.contains('open')) {
+                closePlayer();
+            }
+        });
+
+        // Guest local progress helpers (prevents 403 console spam & enables "Continue Watching" for guests)
+        function readGuestProgressMap() {
+            try { return JSON.parse(localStorage.getItem(GUEST_PROGRESS_KEY) || '{}') || {}; } catch { return {}; }
+        }
+        function saveGuestProgress(mediaId, episodeNumber, positionSeconds, durationSeconds) {
+            try {
+                const map = readGuestProgressMap();
+                map[String(mediaId)] = { episodeNumber, positionSeconds, durationSeconds, updatedAt: Date.now() };
+                localStorage.setItem(GUEST_PROGRESS_KEY, JSON.stringify(map));
+            } catch { }
+        }
+
         function setCollection(col, btn) {
             activeCollection = col;
             document.querySelectorAll('#evening-cols .c-tab').forEach(b => b.classList.remove('active'));
             if (btn) btn.classList.add('active');
             render();
+        }
+
+        function setType(t, btn) {
+            activeType = t;
+            document.querySelectorAll('#cinema-filter-bar .c-type-group .c-tab').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            render();
+        }
+
+        function hasActiveCinemaFilters() {
+            return !!(
+                activeType !== 'all' ||
+                activeCollection !== 'all' ||
+                (document.getElementById('c-genre')?.value || 'all') !== 'all' ||
+                (document.getElementById('c-q')?.value || '').trim()
+            );
+        }
+
+        function resetCinemaFilters() {
+            const qEl = document.getElementById('c-q'); if (qEl) qEl.value = '';
+            const gEl = document.getElementById('c-genre'); if (gEl) gEl.value = 'all';
+            const sEl = document.getElementById('c-sort'); if (sEl) sEl.value = 'default';
+            setType('all', document.querySelector('#cinema-filter-bar .c-type-group .c-tab'));
+            setCollection('all', document.querySelector('#evening-cols .c-tab'));
         }
 
         function parseDurationMinutes(dur) {
@@ -251,13 +635,6 @@
             }
         });
 
-        function setType(t, btn) {
-            activeType = t;
-            document.querySelectorAll('.c-bar .c-tab').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            render();
-        }
-
         function populateGenreFilter() {
             const sel = document.getElementById('c-genre');
             if (!sel) return;
@@ -274,7 +651,9 @@
 
         async function loadMedia() {
             const g = document.getElementById('media-grid');
-            if (g && !allMedia.length && typeof renderSkeletonCards === 'function') g.innerHTML = renderSkeletonCards(8, true);
+            if (g && !allMedia.length && typeof renderSkeletonCards === 'function') {
+                g.innerHTML = renderSkeletonCards(8, true);
+            }
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 7000);
             try {
@@ -282,6 +661,16 @@
                 clearTimeout(timer);
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 allMedia = await res.json();
+
+                // Merge guest local progress if not logged in
+                if (!uid && Array.isArray(allMedia)) {
+                    const gMap = readGuestProgressMap();
+                    allMedia.forEach(m => {
+                        const gp = gMap[String(m.id)];
+                        if (gp && gp.positionSeconds > 5 && !m.progress) m.progress = gp;
+                    });
+                }
+
                 populateGenreFilter();
                 renderContinue();
                 render();
@@ -289,11 +678,11 @@
                 clearTimeout(timer);
                 if (g) {
                     g.innerHTML = `
-                        <div style="grid-column:1/-1;text-align:center;padding:42px 20px;background:#16161e;border:1px solid #2e2e3d;border-radius:14px;color:#fca5a5;">
-                            <p style="margin:0 0 12px;">⚠️ Не вдалося завантажити каталог Кінозалу (таймаут або помилка мережі).</p>
+                        <div class="empty-state" style="border-style:solid;border-color:#3d1f26;">
+                            <p style="margin:0 0 14px;color:#fca5a5;">⚠️ Не вдалося завантажити каталог Кінозалу (таймаут або помилка мережі).</p>
                             <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
                                 <button type="button" class="c-tab active" onclick="loadMedia()">↻ Повторити</button>
-                                <a class="c-tab" style="text-decoration:none;" href="watch.html">Перейти у Watch Together →</a>
+                                <a class="c-tab" href="watch.html">Перейти у Watch Together →</a>
                             </div>
                         </div>`;
                 }
@@ -303,14 +692,16 @@
         function renderContinue() {
             const started = allMedia.filter(m => m.progress && m.progress.positionSeconds > 5);
             const wrap = document.getElementById('continue-wrap');
+            if (!wrap) return;
             if (!started.length) { wrap.style.display = 'none'; return; }
             wrap.style.display = 'block';
             document.getElementById('continue-row').innerHTML = started.map(m => {
                 const pct = m.progress.durationSeconds > 0
-                    ? Math.min(100, Math.round((m.progress.positionSeconds / m.progress.durationSeconds) * 100)) : 15;
+                    ? Math.min(100, Math.round((m.progress.positionSeconds / m.progress.durationSeconds) * 100))
+                    : 15;
                 return `
                     <div class="cont-card" onclick="openPlayer(${m.id})">
-                        <div style="font-weight:600;font-size:14.5px;">${escapeHtml(m.title)}</div>
+                        <div style="font-weight:700;font-size:14.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.title)}</div>
                         <div style="font-size:12px;color:#a1a1aa;margin-top:3px;">
                             ${m.episodesCount > 1 ? `Серія ${m.progress.episodeNumber} • ` : ''}Продовжити з ${formatTime(m.progress.positionSeconds)}
                         </div>
@@ -320,13 +711,19 @@
         }
 
         function render() {
-            const q = document.getElementById('c-q').value.trim().toLowerCase();
+            const q = (document.getElementById('c-q')?.value || '').trim().toLowerCase();
+            const selGenre = (document.getElementById('c-genre')?.value || 'all').toLowerCase();
+
             let list = allMedia.filter(m => {
                 if (activeType === 'watchlist' && !m.inWatchlist) return false;
                 if (activeType !== 'all' && activeType !== 'watchlist' && m.mediaType !== activeType) return false;
-                const selGenre = (document.getElementById('c-genre')?.value || 'all').toLowerCase();
                 if (selGenre !== 'all' && !(m.genre || '').toLowerCase().includes(selGenre)) return false;
-                if (q && !((m.title || '').toLowerCase().includes(q) || (m.originalTitle || '').toLowerCase().includes(q) || (m.genre || '').toLowerCase().includes(q) || String(m.releaseYear || '').includes(q))) return false;
+                if (q && !(
+                    (m.title || '').toLowerCase().includes(q) ||
+                    (m.originalTitle || '').toLowerCase().includes(q) ||
+                    (m.genre || '').toLowerCase().includes(q) ||
+                    String(m.releaseYear || '').includes(q)
+                )) return false;
 
                 if (activeCollection === 'comedy') {
                     const g = (m.genre || '').toLowerCase();
@@ -343,10 +740,22 @@
                 }
                 return true;
             });
+
+            const hasItems = allMedia.length > 0;
             const ecWrap = document.getElementById('evening-cols');
-            if (ecWrap) ecWrap.style.display = allMedia.length > 0 ? '' : 'none';
+            if (ecWrap) ecWrap.style.display = hasItems ? 'flex' : 'none';
             const fbWrap = document.getElementById('cinema-filter-bar');
-            if (fbWrap) fbWrap.style.display = allMedia.length > 0 ? '' : 'none';
+            if (fbWrap) fbWrap.style.display = hasItems ? 'flex' : 'none';
+            const metaRow = document.getElementById('cinema-meta-row');
+            if (metaRow) metaRow.style.display = hasItems ? 'flex' : 'none';
+            const resetBtn = document.getElementById('btn-reset-cin');
+            if (resetBtn) resetBtn.style.display = hasActiveCinemaFilters() ? 'inline-flex' : 'none';
+            const cntLbl = document.getElementById('cinema-count-lbl');
+            if (cntLbl && hasItems) {
+                cntLbl.textContent = list.length === allMedia.length
+                    ? `У каталозі: ${allMedia.length}`
+                    : `Показано ${list.length} із ${allMedia.length}`;
+            }
 
             const sortBy = document.getElementById('c-sort')?.value || 'default';
             if (sortBy === 'rating') {
@@ -362,24 +771,25 @@
             const grid = document.getElementById('media-grid');
             if (!allMedia.length) {
                 grid.innerHTML = `
-                    <div style="grid-column:1/-1;text-align:center;padding:46px 20px;background:#16161e;border:1px dashed #2e2e3d;border-radius:14px;color:#a1a1aa;">
-                        <div style="font-size:34px;margin-bottom:8px;">🍿</div>
+                    <div class="empty-state">
+                        <div style="font-size:36px;margin-bottom:8px;">🍿</div>
                         <h3 style="margin:0 0 6px;color:#fff;font-size:18px;">Каталог фільмів поки що наповнюється</h3>
                         <p style="margin:0 auto 18px;max-width:460px;font-size:13.5px;line-height:1.5;">
                             Ви вже зараз можете запустити спільний перегляд будь-якого відео з YouTube або за прямим посиланням MP4 / HLS разом із друзями.
                         </p>
                         <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-                            <a class="btn btn-primary btn-sm" style="background:#e11d48;" href="watch.html">Відкрити Watch Together →</a>
-                            ${AppState.isAdmin() ? '<a class="c-tab" style="text-decoration:none;" href="admin.html#cinema">+ Додати перший фільм</a>' : ''}
+                            <a class="btn btn-primary btn-sm" href="watch.html">Відкрити Watch Together →</a>
+                            ${AppState.isAdmin() ? '<a class="c-tab" href="admin.html#cinema">+ Додати перший фільм</a>' : ''}
                         </div>
                     </div>`;
                 return;
             }
+
             if (!list.length) {
                 grid.innerHTML = `
-                    <div style="grid-column:1/-1;text-align:center;padding:38px 16px;background:#16161e;border:1px solid #262632;border-radius:12px;color:#a1a1aa;">
-                        <p style="margin:0 0 12px;">За обраним фільтром нічого не знайдено.</p>
-                        <button type="button" class="c-tab active" onclick="document.getElementById('c-q').value='';const cg=document.getElementById('c-genre');if(cg)cg.value='all';setType('all', document.querySelector('#cinema-filter-bar .c-tab'));setCollection('all', document.querySelector('#evening-cols .c-tab'));">Скинути фільтри</button>
+                    <div class="empty-state">
+                        <p style="margin:0 0 14px;font-size:14px;">За обраним фільтром нічого не знайдено.</p>
+                        <button type="button" class="c-tab active" onclick="resetCinemaFilters()">Скинути фільтри</button>
                     </div>`;
                 return;
             }
@@ -389,26 +799,28 @@
                 const subCount = (m.subtitles || []).length;
                 return `
                     <article class="media-card">
-                        <div class="poster" style="cursor:pointer;" onclick="openPlayer(${m.id})">
-                            ${m.posterUrl ? `<img src="${escapeHtml(m.posterUrl)}" alt="Постер: ${escapeHtml(m.title)}" loading="lazy">` : ''}
-                            <span style="background:rgba(0,0,0,0.78);color:#fff;">${escapeHtml(m.mediaType)}</span>
-                            <span style="background:#e11d48;color:#fff;">★ ${Number(m.rating).toFixed(1)}</span>
+                        <div class="poster" onclick="openPlayer(${m.id})">
+                            <div class="poster-fallback" aria-hidden="true">🎬</div>
+                            ${m.posterUrl ? `<img src="${escapeHtml(m.posterUrl)}" alt="Постер: ${escapeHtml(m.title)}" loading="lazy" onerror="this.style.display='none'">` : ''}
+                            <span class="poster-tag type">${escapeHtml(m.mediaType)}</span>
+                            <span class="poster-tag rating">★ ${Number(m.rating).toFixed(1)}</span>
                         </div>
                         <div class="m-body">
-                            <div style="font-weight:700;font-size:15.5px;">${escapeHtml(m.title)}</div>
-                            ${m.originalTitle && m.originalTitle.toLowerCase() !== (m.title || '').toLowerCase() ? `<div style="font-size:11.5px;color:#71717a;">${escapeHtml(m.originalTitle)}</div>` : ''}
-                            <div style="font-size:12px;color:#a1a1aa;">${m.releaseYear} • ${escapeHtml(m.duration)} • ${escapeHtml(m.genre)}</div>
+                            <div class="m-title" onclick="openPlayer(${m.id})">${escapeHtml(m.title)}</div>
+                            ${m.originalTitle && m.originalTitle.toLowerCase() !== (m.title || '').toLowerCase() ? `<div class="m-orig">${escapeHtml(m.originalTitle)}</div>` : ''}
+                            <div class="m-meta">${m.releaseYear} • ${escapeHtml(m.duration)} • ${escapeHtml(m.genre)}</div>
                             <div class="m-badges">
-                                <span class="m-chip">${audioCount > 0 ? `Озвучок: ${audioCount}` : 'Оригінальна доріжка'}</span>
-                                <span class="m-chip">${subCount > 0 ? `CC: ${m.subtitles.map(s => s.languageCode.toUpperCase()).join(', ')}` : 'Без вбудованих CC'}</span>
-                                ${m.sourceLicense ? `<span class="m-chip" style="border-color:#2c4a3e;color:#86efac;" title="Джерело та права використання">⚖️ ${escapeHtml(m.sourceLicense)}</span>` : ''}
+                                <span class="m-chip">${audioCount > 0 ? `Озвучок: ${audioCount}` : 'Оригінал'}</span>
+                                <span class="m-chip">${subCount > 0 ? `CC: ${m.subtitles.map(s => s.languageCode.toUpperCase()).join(', ')}` : 'Без вбуд. CC'}</span>
+                                ${m.sourceLicense ? `<span class="m-chip license" title="Джерело та права використання">⚖️ ${escapeHtml(m.sourceLicense)}</span>` : ''}
                             </div>
-                            <p style="margin:2px 0 8px 0;font-size:12.5px;color:#d4d4d8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(m.description)}</p>
-                            <div style="margin-top:auto;display:flex;gap:6px;">
-                                <button class="btn btn-sm" style="flex:1;background:#e11d48;color:#fff;" onclick="openPlayer(${m.id})">
-                                    ${m.progress && m.progress.positionSeconds > 5 ? `Продовжити (${formatTime(m.progress.positionSeconds)})` : 'Дивитись'}
+                            <p class="m-desc">${escapeHtml(m.description || '')}</p>
+                            <div class="m-actions">
+                                <button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="openPlayer(${m.id})">
+                                    ${m.progress && m.progress.positionSeconds > 5 ? `▶ Продовжити (${formatTime(m.progress.positionSeconds)})` : '▶ Дивитись'}
                                 </button>
-                                <a class="c-tab" style="padding:6px 10px;text-decoration:none;" href="watch.html?mediaId=${m.id}" title="Створити кімнату спільного перегляду">Разом</a><button class="c-tab" style="padding:6px 10px;" onclick="toggleWl(${m.id})">${m.inWatchlist ? '★' : '☆'}</button>
+                                <a class="c-tab" style="padding:6px 10px;" href="watch.html?mediaId=${m.id}" title="Створити кімнату спільного перегляду">Разом</a>
+                                <button type="button" class="c-tab" style="padding:6px 10px;" onclick="toggleWl(${m.id})" title="${m.inWatchlist ? 'Прибрати зі списку' : 'Додати у Мій список'}" aria-label="Мій список">${m.inWatchlist ? '★' : '☆'}</button>
                             </div>
                         </div>
                     </article>`;
@@ -426,30 +838,56 @@
         function saveCurrentTime() {
             if (!activeVideo || !activeMedia) return;
             const pos = activeVideo.currentTime || 0;
-            const dur = activeVideo.duration || 0;
+            const dur = isFinite(activeVideo.duration) ? activeVideo.duration : 0;
             if (pos < 2) return;
+
+            // Update local in-memory cache immediately
+            activeMedia.progress = {
+                episodeNumber: activeEpisode,
+                positionSeconds: pos,
+                durationSeconds: dur
+            };
+
+            if (!AppState.isLoggedIn() || !uid) {
+                saveGuestProgress(activeMedia.id, activeEpisode, pos, dur);
+                return;
+            }
+
             apiFetch('/api/cinema/progress', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    userId: parseInt(uid), mediaItemId: activeMedia.id,
-                    episodeNumber: activeEpisode, positionSeconds: pos,
-                    durationSeconds: isFinite(dur) ? dur : 0
+                    userId: parseInt(uid, 10),
+                    mediaItemId: activeMedia.id,
+                    episodeNumber: activeEpisode,
+                    positionSeconds: pos,
+                    durationSeconds: dur
                 })
             }).catch(() => {});
         }
 
         function toEmbed(url) {
-            const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+            const yt = String(url || '').match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
             return yt ? `https://www.youtube.com/embed/${yt[1]}?autoplay=1` : url;
+        }
+
+        function updateSubControlsVisibility(hasTracks) {
+            const sel = document.getElementById('sel-sub');
+            const emptyHint = document.getElementById('sel-sub-empty');
+            const sizeWrap = document.getElementById('pt-sub-size-wrap');
+            if (sel) sel.style.display = hasTracks ? 'inline-block' : 'none';
+            if (emptyHint) emptyHint.style.display = hasTracks ? 'none' : 'inline';
+            if (sizeWrap) sizeWrap.style.display = hasTracks ? 'flex' : 'none';
         }
 
         function attachSubtitlesToVideo(video, subtitles) {
             video.querySelectorAll('track').forEach(t => t.remove());
             const sel = document.getElementById('sel-sub');
-            sel.innerHTML = `<option value="-1">Вимкнено</option>`;
+            sel.innerHTML = '<option value="-1">Вимкнено</option>';
             let defaultIdx = -1;
 
-            (subtitles || []).forEach((s, idx) => {
+            const list = subtitles || [];
+            list.forEach((s, idx) => {
                 const track = document.createElement('track');
                 track.kind = 'subtitles';
                 track.label = s.label;
@@ -460,12 +898,41 @@
                 sel.innerHTML += `<option value="${idx}" ${s.isDefault ? 'selected' : ''}>${escapeHtml(s.label)}</option>`;
             });
 
-            // Sync native textTracks mode
+            updateSubControlsVisibility(list.length > 0);
+
             setTimeout(() => {
                 for (let i = 0; i < video.textTracks.length; i++) {
                     video.textTracks[i].mode = (i === defaultIdx) ? 'showing' : 'disabled';
                 }
             }, 150);
+        }
+
+        function loadLocalCinemaSubtitle(input) {
+            const f = input.files?.[0];
+            if (!f || !activeVideo) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                let txt = String(e.target.result || '').replace(/\r\n/g, '\n');
+                if (!txt.trim().startsWith('WEBVTT')) {
+                    txt = 'WEBVTT\n\n' + txt.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+                }
+                const blobUrl = URL.createObjectURL(new Blob([txt], { type: 'text/vtt' }));
+                const tr = document.createElement('track');
+                tr.kind = 'subtitles';
+                tr.label = f.name;
+                tr.srclang = 'uk';
+                tr.src = blobUrl;
+                activeVideo.appendChild(tr);
+
+                const newIdx = activeVideo.textTracks.length - 1;
+                const sel = document.getElementById('sel-sub');
+                sel.innerHTML += `<option value="${newIdx}" selected>${escapeHtml(f.name)}</option>`;
+                updateSubControlsVisibility(true);
+                onSubtitleChange();
+                showToast(`Субтитри «${f.name}» підключено`, 'success');
+                input.value = '';
+            };
+            reader.readAsText(f, 'UTF-8');
         }
 
         function mountVideoSource(url, startTime = 0, shouldPlay = true) {
@@ -494,14 +961,15 @@
             toolbar.style.display = 'flex';
             const video = document.createElement('video');
             video.controls = true;
-                        video.className = document.getElementById('sel-sub-size').value || 'sub-md';
+            video.playsInline = true;
+            video.className = document.getElementById('sel-sub-size').value || 'sub-md';
             video.style.width = '100%';
             video.style.height = '100%';
             video.onerror = () => { showToast('Не вдалося завантажити відеопотік (перевірте URL або формат файлу)', 'error'); };
             stage.appendChild(video);
             activeVideo = video;
 
-            attachSubtitlesToVideo(video, activeMedia.subtitles);
+            attachSubtitlesToVideo(video, activeMedia?.subtitles);
 
             const seekAndPlay = () => {
                 if (startTime > 2 && (!video.duration || startTime < video.duration - 4)) {
@@ -516,21 +984,26 @@
                 activeHls.loadSource(url);
                 activeHls.attachMedia(video);
                 activeHls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
-                    // Populate HLS Quality Levels
                     if (data.levels && data.levels.length > 1) {
                         const qSel = document.getElementById('sel-quality');
-                        qSel.innerHTML = `<option value="-1">Авто</option>` +
+                        qSel.innerHTML = '<option value="-1">Авто</option>' +
                             data.levels.map((lv, i) => `<option value="${i}">${lv.height ? lv.height + 'p' : 'Рівень ' + (i + 1)}</option>`).join('');
                         qualWrap.style.display = 'flex';
                     }
-                    // Append embedded HLS audio tracks if present
                     if (activeHls.audioTracks && activeHls.audioTracks.length > 1) {
                         const aSel = document.getElementById('sel-audio');
                         aSel.innerHTML = activeHls.audioTracks.map((t, i) =>
                             `<option value="hls:${i}" ${i === activeHls.audioTrack ? 'selected' : ''}>${escapeHtml(t.name || t.lang || 'Доріжка ' + (i + 1))}</option>`
                         ).join('');
+                        const aWrap = document.getElementById('pt-audio-wrap');
+                        if (aWrap) aWrap.style.display = 'flex';
                     }
                     seekAndPlay();
+                });
+                activeHls.on(Hls.Events.ERROR, (_, data) => {
+                    if (data?.fatal) {
+                        showToast('Помилка відтворення HLS-потоку. Спробуйте пізніше або іншу озвучку.', 'error');
+                    }
                 });
             } else {
                 video.src = url;
@@ -567,26 +1040,29 @@
         }
 
         function populateAudioSelector(m) {
+            const wrap = document.getElementById('pt-audio-wrap');
             const sel = document.getElementById('sel-audio');
             const tracks = m.audioTracks || [];
-            if (tracks.length) {
+            if (tracks.length > 1) {
+                if (wrap) wrap.style.display = 'flex';
                 sel.innerHTML = tracks.map((t, idx) =>
                     `<option value="db:${idx}" ${t.isDefault ? 'selected' : ''}>${escapeHtml(t.label)}${t.trackKind === 'ExternalAudio' ? ' (Аудіо)' : ''}</option>`
                 ).join('');
             } else {
-                sel.innerHTML = `<option value="default">Оригінал</option>`;
+                if (wrap) wrap.style.display = 'none';
+                sel.innerHTML = '';
             }
         }
 
         function onAudioTrackChange() {
             const val = document.getElementById('sel-audio').value;
             if (val.startsWith('hls:') && activeHls) {
-                activeHls.audioTrack = parseInt(val.split(':')[1]);
+                activeHls.audioTrack = parseInt(val.split(':')[1], 10);
                 showToast('Озвучку HLS перемкнуто', 'info');
                 return;
             }
             if (val.startsWith('db:') && activeMedia) {
-                const idx = parseInt(val.split(':')[1]);
+                const idx = parseInt(val.split(':')[1], 10);
                 const track = (activeMedia.audioTracks || [])[idx];
                 if (!track) return;
                 const curTime = activeVideo ? activeVideo.currentTime : 0;
@@ -605,7 +1081,7 @@
 
         function onSubtitleChange() {
             if (!activeVideo) return;
-            const chosen = parseInt(document.getElementById('sel-sub').value);
+            const chosen = parseInt(document.getElementById('sel-sub').value, 10);
             for (let i = 0; i < activeVideo.textTracks.length; i++) {
                 activeVideo.textTracks[i].mode = (i === chosen) ? 'showing' : 'disabled';
             }
@@ -618,13 +1094,20 @@
 
         function onQualityChange() {
             if (!activeHls) return;
-            activeHls.currentLevel = parseInt(document.getElementById('sel-quality').value);
+            activeHls.currentLevel = parseInt(document.getElementById('sel-quality').value, 10);
         }
 
         function onSpeedChange() {
             const rate = parseFloat(document.getElementById('sel-speed').value) || 1;
             if (activeVideo) activeVideo.playbackRate = rate;
             if (extAudio) extAudio.playbackRate = rate;
+        }
+
+        function selectEpisode(ep, btn) {
+            activeEpisode = ep;
+            document.querySelectorAll('#ep-list .c-tab').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            saveCurrentTime();
         }
 
         function openPlayer(id) {
@@ -635,15 +1118,19 @@
             const startAt = m.progress?.positionSeconds || 0;
 
             document.getElementById('pl-title').textContent = m.title;
-            document.getElementById('pl-meta').textContent = `${m.releaseYear} • ${m.genre} • рейтинг ${m.rating}`;
-            document.getElementById('pl-desc').textContent = m.description;
+            const metaParts = [m.releaseYear, m.genre, `★ ${Number(m.rating).toFixed(1)}`];
+            if (m.sourceLicense) metaParts.push(`⚖️ ${m.sourceLicense}`);
+            document.getElementById('pl-meta').textContent = metaParts.filter(Boolean).join(' • ');
+            document.getElementById('pl-desc').textContent = m.description || '';
             document.getElementById('sel-speed').value = '1';
+
+            const wtLink = document.getElementById('pl-watch-together');
+            if (wtLink) wtLink.href = `watch.html?mediaId=${m.id}`;
 
             populateAudioSelector(m);
 
-            // Pick initial video stream
             const defaultVideoTrack = (m.audioTracks || []).find(t => t.trackKind === 'VideoDub' && t.isDefault)
-                                      || (m.audioTracks || []).find(t => t.trackKind === 'VideoDub');
+                || (m.audioTracks || []).find(t => t.trackKind === 'VideoDub');
             const initialUrl = defaultVideoTrack ? defaultVideoTrack.streamUrl : (m.streamUrl || '');
 
             mountVideoSource(initialUrl, startAt, true);
@@ -653,25 +1140,37 @@
                 epBar.style.display = 'block';
                 document.getElementById('ep-list').innerHTML = Array.from({ length: Math.min(m.episodesCount, 24) }, (_, idx) => {
                     const ep = idx + 1;
-                    return `<button class="c-tab ${ep === activeEpisode ? 'active' : ''}" onclick="activeEpisode=${ep};document.querySelectorAll('#ep-list .c-tab').forEach(b=>b.classList.remove('active'));this.classList.add('active');saveCurrentTime();">Серія ${ep}</button>`;
+                    return `<button type="button" class="c-tab ${ep === activeEpisode ? 'active' : ''}" onclick="selectEpisode(${ep}, this)">Серія ${ep}</button>`;
                 }).join('');
-            } else epBar.style.display = 'none';
+            } else {
+                epBar.style.display = 'none';
+            }
 
             document.getElementById('pl-bg').classList.add('open');
         }
 
         function closePlayer() {
+            const bg = document.getElementById('pl-bg');
+            if (!activeMedia && (!bg || !bg.classList.contains('open'))) return;
             saveCurrentTime();
-            clearInterval(saveTimer); saveTimer = null;
+            clearInterval(saveTimer);
+            saveTimer = null;
             cleanupExternalAudio();
             if (activeHls) { activeHls.destroy(); activeHls = null; }
-            activeVideo = null; activeMedia = null;
-            document.getElementById('pl-bg').classList.remove('open');
+            activeVideo = null;
+            activeMedia = null;
+            if (bg) bg.classList.remove('open');
             document.getElementById('stage').innerHTML = '';
-            loadMedia();
+            renderContinue();
+            render();
         }
 
         async function toggleWl(id) {
+            if (!AppState.isLoggedIn()) {
+                showToast('Увійдіть в акаунт, щоб зберігати фільми у «Мій список»', 'info');
+                location.href = 'login.html?next=cinema.html';
+                return;
+            }
             const target = allMedia.find(x => x.id === id);
             const prev = target ? !!target.inWatchlist : false;
             if (target) {
@@ -680,11 +1179,11 @@
             }
             try {
                 const res = await apiFetch(`/api/cinema/watchlist/toggle?userId=${uid}&mediaItemId=${id}`, { method: 'POST' });
-                const d = await res.json();
+                const d = await res.json().catch(() => ({}));
                 if (res.ok) {
                     if (target) target.inWatchlist = !!d.inWatchlist;
                     render();
-                    showToast(d.message, 'success');
+                    showToast(d.message || 'Список оновлено', 'success');
                 } else {
                     if (target) { target.inWatchlist = prev; render(); }
                     showToast(d.message || 'Помилка', 'error');
