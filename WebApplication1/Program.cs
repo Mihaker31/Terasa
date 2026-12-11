@@ -401,6 +401,23 @@ defaultFiles.DefaultFileNames.Clear();
 defaultFiles.DefaultFileNames.Add("menu.html");
 app.UseDefaultFiles(defaultFiles);
 
+// Server-side RBAC protection for /admin.html: never serve admin markup to unauthenticated/non-admin callers
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.Equals("/admin.html", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.Headers["Cache-Control"] = "no-store";
+        var db = ctx.RequestServices.GetRequiredService<AppDbContext>();
+        var access = ctx.RequestServices.GetRequiredService<AccessControlService>();
+        if (!await access.IsCallerAdminAsync(db, ctx.Request))
+        {
+            ctx.Response.Redirect("/login.html?next=admin.html");
+            return;
+        }
+    }
+    await next();
+});
+
 // Isolate uploaded mod archives: force downloads strictly through /api/mods/{id}/download
 app.Use(async (ctx, next) =>
 {

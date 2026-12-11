@@ -375,10 +375,8 @@
                 <option value="Інтерфейс">Інтерфейс</option>
                 <option value="Збірка">Збірка</option>
             </select>
-            <select id="mprice" class="input" aria-label="Фільтр за ціною" onchange="loadMods()">
-                <option value="all">Будь-яка ціна</option>
-                <option value="free">Безкоштовні</option>
-                <option value="paid">Платні</option>
+            <select id="mprice" class="input" style="display:none;" aria-label="Фільтр за ціною" onchange="loadMods()">
+                <option value="all">Усі безкоштовні</option>
             </select>
             <button type="button" id="btn-reset-mods" class="btn btn-outline btn-sm" style="display:none;height:39px;" onclick="resetModFilters()">✕ Скинути</button>
         </div>
@@ -433,7 +431,7 @@
                 <div class="form-three">
                     <div><label class="label" for="um-mver">Версія мода</label><input type="text" id="um-mver" class="input" value="1.0"></div>
                     <div><label class="label" for="um-gver">Версія гри</label><input type="text" id="um-gver" class="input" value="Актуальна"></div>
-                    <div><label class="label" for="um-price">Ціна (грн, 0 = безк.)</label><input type="number" id="um-price" class="input" value="0" min="0" max="50000"></div>
+                    <div style="display:none;"><input type="hidden" id="um-price" value="0"></div><div><label class="label">Доступ</label><input type="text" class="input" value="Безкоштовно (модерація)" disabled></div>
                 </div>
 
                 <label class="label" for="um-desc">Опис мода *</label>
@@ -880,7 +878,7 @@
                 const d = await res.json().catch(() => ({}));
                 if (res.ok) {
                     st.className = 'scan-status ok';
-                    st.textContent = d.message || 'Мод опубліковано';
+                    st.textContent = d.message || (d.isApproved === false ? 'Надіслано на модерацію перед публікацією' : 'Мод опубліковано');
                     showToast(d.message || 'Мод опубліковано', 'success');
                     document.getElementById('mod-form').reset();
                     setTimeout(() => { closeUploadModal(); loadMods(); }, 800);

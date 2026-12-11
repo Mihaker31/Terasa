@@ -25,6 +25,7 @@ namespace WebApplication1.Controllers
         private readonly TelegramNotifyService _telegram;
         private readonly StoragePathsService _storage;
         private readonly FeatureFlagService _features;
+        private readonly AuditLogService _audit;
 
         public ModsController(
             AppDbContext context,
@@ -32,7 +33,8 @@ namespace WebApplication1.Controllers
             FileSecurityService scanner,
             TelegramNotifyService telegram,
             StoragePathsService storage,
-            FeatureFlagService features)
+            FeatureFlagService features,
+            AuditLogService audit)
         {
             _context = context;
             _access = access;
@@ -40,6 +42,7 @@ namespace WebApplication1.Controllers
             _telegram = telegram;
             _storage = storage;
             _features = features;
+            _audit = audit;
         }
 
         public class AddModReviewRequest
@@ -347,7 +350,7 @@ namespace WebApplication1.Controllers
                     InstallGuide = ClampText(installGuide, 3000),
                     SourceUrl = cleanSourceUrl,
                     LicenseInfo = ClampText(licenseInfo, 140, "Авторська робота / Вільне поширення"),
-                    Price = Math.Round(price, 2),
+                    Price = isAdmin ? Math.Round(price, 2) : 0m,
                     CoverUrl = coverUrl,
                     FilePath = $"/uploads/mods/{storedName}",
                     FileName = ClampText(Path.GetFileName(modFile.FileName), 160, storedName),
@@ -356,7 +359,7 @@ namespace WebApplication1.Controllers
                     ScanStatus = scanStatus,
                     ScanDetails = ClampText(scanDetails, 300),
                     ScannedAt = DateTime.UtcNow,
-                    IsApproved = true,
+                    IsApproved = isAdmin,
                     CreatedAt = DateTime.UtcNow
                 };
 
@@ -364,16 +367,19 @@ namespace WebApplication1.Controllers
                 await _context.SaveChangesAsync(ct);
 
                 _telegram.SendInBackground(
-                    $"<b>Новий мод на сайті</b>\nНазва: {WebUtility.HtmlEncode(mod.Title)}\nГра: {WebUtility.HtmlEncode(mod.GameName)}\nАвтор: {WebUtility.HtmlEncode(mod.AuthorName)} ({(isAdmin ? "Адмін" : "Перевірено AV")})");
+                    $"<b>{(isAdmin ? "Новий мод на сайті" : "Мод очікує модерації")}</b>\nНазва: {WebUtility.HtmlEncode(mod.Title)}\nГра: {WebUtility.HtmlEncode(mod.GameName)}\nАвтор: {WebUtility.HtmlEncode(mod.AuthorName)} ({(isAdmin ? "Адмін" : scanStatus)})");
+
+                string pubMsg = isAdmin
+                    ? "Мод опубліковано адміністратором"
+                    : (scanStatus == "VerifiedVT"
+                        ? "Файл пройшов локальну перевірку та VirusTotal і надіслано на модерацію перед публікацією"
+                        : "Файл пройшов локальну перевірку (сигнатури + SHA-256) і надіслано на модерацію перед публікацією");
 
                 return Ok(new
                 {
-                    message = scanStatus == "VerifiedVT"
-                        ? "Файл пройшов локальну перевірку та VirusTotal і опублікований"
-                        : (scanStatus == "Admin"
-                            ? "Мод опубліковано адміністратором"
-                            : "Файл пройшов локальну перевірку безпеки (сигнатури + SHA-256) і опублікований"),
+                    message = pubMsg,
                     modId = mod.Id,
+                    isApproved = mod.IsApproved,
                     scanDetails = mod.ScanDetails,
                     sha256 = mod.FileSha256
                 });
@@ -495,6 +501,23 @@ namespace WebApplication1.Controllers
                 $"Причина: {WebUtility.HtmlEncode(reason)}");
 
             return Ok(new { message = "Скаргу надіслано адміністратору. Дякуємо за перевірку!" });
+        }
+
+        [HttpPost("{id}/approve")]
+        public async Task<IActionResult> ApproveMod(int id, CancellationToken ct)
+        {
+            var (caller, decision) = await _access.ResolveCallerAsync(_context, Request);
+            if (caller == null || decision == null || decision.IsBanned || !decision.CanAccessAdmin)
+                return StatusCode(403, new { message = "Доступ лише для адміністраторів" });
+
+            var mod = await _context.GameMods.FindAsync(new object[] { id }, ct);
+            if (mod == null) return NotFound(new { message = "Мод не знайдено" });
+
+            mod.IsApproved = true;
+            await _context.SaveChangesAsync(ct);
+            await _audit.RecordAsync(_context, Request, caller, "ApproveMod", $"{mod.Title} (#{mod.Id})");
+
+            return Ok(new { message = $"Мод «{mod.Title}» схвалено та опубліковано у каталозі" });
         }
 
         [HttpDelete("{id}")]

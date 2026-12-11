@@ -526,7 +526,7 @@
                         </div>
                         <div class="tbl-wrap">
                             <table class="tbl">
-                                <thead><tr><th>Мод / Гра</th><th>Автор</th><th>Ціна</th><th>Перевірка</th><th>Завантажень</th><th></th></tr></thead>
+                                <thead><tr><th>Мод / Гра</th><th>Автор</th><th>Статус</th><th>Перевірка</th><th>Завантажень</th><th></th></tr></thead>
                                 <tbody id="mods-tb"><tr><td colspan="6" style="color:#a1a1aa;">Завантаження...</td></tr></tbody>
                             </table>
                         </div>
@@ -821,6 +821,8 @@
         }
 
         async function updUser(id, canAccessAdmin, isBanned) {
+            const txt = isBanned ? "заблокувати цього користувача" : (canAccessAdmin ? "надати права адміністратора" : "змінити права користувача");
+            if (!confirm(`Підтвердіть дію: ${txt}?`)) return;
             try {
                 const res = await apiFetch(`/api/admin/users/${id}/access`, {
                     method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -1119,12 +1121,24 @@
                     <tr>
                         <td><strong>${escapeHtml(m.title)}</strong><div style="font-size:11.5px;color:#71717a;">${escapeHtml(m.gameName)}</div></td>
                         <td>${escapeHtml(m.authorName)}</td>
-                        <td>${m.price > 0 ? formatPrice(m.price) : 'Безк.'}</td>
+                        <td>${m.isApproved ? '<span class="pill pill-green">Опубліковано</span>' : '<span class="pill pill-amber">На модерації</span>'}</td>
                         <td title="${escapeHtml(m.scanDetails || '')}">${formatModScanPill(m.scanStatus)}</td>
                         <td>${m.downloadsCount}</td>
-                        <td><button type="button" class="btn btn-danger btn-sm" onclick="delModAdmin(${m.id})" title="Видалити мод">×</button></td>
+                        <td style="white-space:nowrap;">
+                            ${!m.isApproved ? `<button type="button" class="btn btn-green btn-sm" onclick="approveModAdmin(${m.id})" title="Схвалити та опублікувати">✓</button>` : ''}
+                            <button type="button" class="btn btn-danger btn-sm" onclick="delModAdmin(${m.id})" title="Видалити мод">×</button>
+                        </td>
                     </tr>`).join('') || '<tr><td colspan="6" style="color:#a1a1aa;">Модів поки немає.</td></tr>';
             } catch { }
+        }
+
+        async function approveModAdmin(id) {
+            try {
+                const res = await apiFetch(`/api/mods/${id}/approve`, { method: 'POST' });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || (res.ok ? 'Мод схвалено' : 'Помилка'), res.ok ? 'success' : 'error');
+                if (res.ok) { loadModsAdmin(); loadStats(); }
+            } catch { showToast('Помилка з’єднання', 'error'); }
         }
 
         async function delModAdmin(id) {
