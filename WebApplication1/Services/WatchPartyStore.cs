@@ -132,6 +132,68 @@ namespace WebApplication1.Services
         }
     }
 
+
+    public class WatchBingoCell
+    {
+        public string Text { get; set; } = string.Empty;
+        public HashSet<string> MarkedBy { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public class WatchBingoState
+    {
+        public bool Active { get; set; }
+        public string Theme { get; set; } = string.Empty;
+        public List<WatchBingoCell> Cells { get; } = new();
+        public string WinnerName { get; set; } = string.Empty;
+        public int[]? WinningLine { get; set; }
+        public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+
+        private static readonly int[][] WinLines =
+        {
+            new[] { 0, 1, 2 }, new[] { 3, 4, 5 }, new[] { 6, 7, 8 },
+            new[] { 0, 3, 6 }, new[] { 1, 4, 7 }, new[] { 2, 5, 8 },
+            new[] { 0, 4, 8 }, new[] { 2, 4, 6 }
+        };
+
+        public int[]? FindCompletedLine()
+        {
+            if (Cells.Count < 9) return null;
+            foreach (var line in WinLines)
+            {
+                if (Cells[line[0]].MarkedBy.Count > 0 &&
+                    Cells[line[1]].MarkedBy.Count > 0 &&
+                    Cells[line[2]].MarkedBy.Count > 0)
+                {
+                    return line;
+                }
+            }
+            return null;
+        }
+
+        public object ToDto() => new
+        {
+            active = Active,
+            theme = Theme,
+            winnerName = WinnerName,
+            winningLine = WinningLine,
+            markedCount = Cells.Count(c => c.MarkedBy.Count > 0),
+            cells = Cells.Select((c, idx) => new
+            {
+                index = idx,
+                text = c.Text,
+                marked = c.MarkedBy.Count > 0,
+                markedBy = c.MarkedBy.Take(8).ToList()
+            }).ToList()
+        };
+    }
+
+    public class WatchHeatPoint
+    {
+        public double TimeSeconds { get; set; }
+        public string Emoji { get; set; } = "🔥";
+        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    }
+
     public class WatchRoom
     {
         private const int MaxChatHistory = 100;
@@ -173,6 +235,8 @@ namespace WebApplication1.Services
         public List<WatchMoment> Moments { get; } = new();
         public WatchPoll? ActivePoll { get; set; }
         public Dictionary<int, WatchRatingEntry> Ratings { get; } = new();
+        public WatchBingoState Bingo { get; } = new();
+        public List<WatchHeatPoint> HeatPoints { get; } = new();
 
         public bool VerifyPassword(string? candidate)
         {
@@ -307,6 +371,23 @@ namespace WebApplication1.Services
             };
         }
 
+
+        public object BingoDto() => Bingo.ToDto();
+
+        public object HeatDto()
+        {
+            var points = HeatPoints.TakeLast(400).ToList();
+            return new
+            {
+                total = points.Count,
+                points = points.Select(h => new
+                {
+                    timeSeconds = Math.Round(h.TimeSeconds, 1),
+                    emoji = h.Emoji
+                }).ToList()
+            };
+        }
+
         public object ToStateDto() => new
         {
             code = Code,
@@ -329,7 +410,9 @@ namespace WebApplication1.Services
             roulette = RouletteDto(),
             moments = MomentsDto(),
             ratings = RatingsDto(),
-            activePoll = ActivePoll?.ToDto()
+            activePoll = ActivePoll?.ToDto(),
+            bingo = BingoDto(),
+            heat = HeatDto()
         };
     }
 

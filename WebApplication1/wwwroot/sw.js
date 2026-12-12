@@ -1,4 +1,4 @@
-const CACHE_NAME = 'terasa-hub-v14';
+const CACHE_NAME = 'terasa-hub-v15';
 const SHELL_ASSETS = ['/style.css', '/app.js', '/js/command-palette.js', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (e) => {

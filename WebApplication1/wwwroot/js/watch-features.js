@@ -512,106 +512,178 @@ function drawSummaryCanvas() {
     const ctx = c.getContext('2d');
     if (!ctx) return;
     const W = c.width, H = c.height;
-    const innerMaxW = W - 128;
+    const stubY = H - 205;
+    const innerMaxW = W - 136;
 
-    // Rich dark cinema gradient background
+    // Deep dark backdrop outside ticket notches
+    ctx.fillStyle = '#09090d';
+    ctx.fillRect(0, 0, W, H);
+
+    // Ticket body with scalloped side cutouts (cinema ticket silhouette)
+    ctx.save();
+    ctx.beginPath();
+    const r = 28, notchR = 26, pad = 22;
+    ctx.moveTo(pad + r, pad);
+    ctx.lineTo(W - pad - r, pad);
+    ctx.quadraticCurveTo(W - pad, pad, W - pad, pad + r);
+    ctx.lineTo(W - pad, stubY - notchR);
+    ctx.arc(W - pad, stubY, notchR, -Math.PI / 2, Math.PI / 2, true);
+    ctx.lineTo(W - pad, H - pad - r);
+    ctx.quadraticCurveTo(W - pad, H - pad, W - pad - r, H - pad);
+    ctx.lineTo(pad + r, H - pad);
+    ctx.quadraticCurveTo(pad, H - pad, pad, H - pad - r);
+    ctx.lineTo(pad, stubY + notchR);
+    ctx.arc(pad, stubY, notchR, Math.PI / 2, -Math.PI / 2, true);
+    ctx.lineTo(pad, pad + r);
+    ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+    ctx.closePath();
+    ctx.clip();
+
+    // Rich cinema velvet gradient
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#12121a');
-    bg.addColorStop(0.5, '#191624');
-    bg.addColorStop(1, '#101016');
+    bg.addColorStop(0, '#14141e');
+    bg.addColorStop(0.5, '#1d1628');
+    bg.addColorStop(1, '#121119');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Soft crimson spotlight glow
-    const glow = ctx.createRadialGradient(W * 0.8, 120, 20, W * 0.8, 120, 420);
-    glow.addColorStop(0, 'rgba(225, 29, 72, 0.28)');
+    // Crimson projector glow
+    const glow = ctx.createRadialGradient(W * 0.82, 120, 20, W * 0.82, 120, 440);
+    glow.addColorStop(0, 'rgba(225, 29, 72, 0.34)');
     glow.addColorStop(1, 'rgba(225, 29, 72, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Outer frame
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(28, 28, W - 56, H - 56);
-
-    // Brand header
+    // Top VIP ticket header ribbon
+    ctx.fillStyle = 'rgba(225, 29, 72, 0.14)';
+    ctx.fillRect(pad, pad, W - pad * 2, 74);
     ctx.fillStyle = '#e11d48';
-    ctx.beginPath(); ctx.arc(72, 84, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(68, 60, 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f4f4f5';
-    ctx.font = '700 26px Inter, Arial, sans-serif';
-    ctx.fillText('TERASA · WATCH TOGETHER', 94, 93);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '500 20px Inter, Arial, sans-serif';
-    const dateStr = new Date().toLocaleDateString('uk-UA');
-    const dateW = ctx.measureText(dateStr).width;
-    ctx.fillText(dateStr, W - 64 - dateW, 93);
+    ctx.font = '800 22px Inter, Arial, sans-serif';
+    ctx.fillText('TERASA CINEMA TICKET · ADMIT ALL', 88, 68);
 
-    // Movie title (pixel-accurate wrapping up to 2 lines)
+    const codeTag = `ROOM #${currentRoom?.code || 'VIP'}`;
+    ctx.font = '700 20px Consolas, monospace';
+    const codeW = ctx.measureText(codeTag).width;
+    ctx.fillStyle = '#fda4af';
+    ctx.fillText(codeTag, W - 64 - codeW, 67);
+
+    // Movie Title
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 44px Inter, Arial, sans-serif';
-    const titleLines = wrapCanvasLines(ctx, currentRoom?.videoTitle || 'Спільний перегляд', innerMaxW, 2);
-    ctx.fillText(titleLines[0] || '', 64, 185);
-    if (titleLines[1]) ctx.fillText(titleLines[1], 64, 240);
+    ctx.font = '800 42px Inter, Arial, sans-serif';
+    const titleLines = wrapCanvasLines(ctx, currentRoom?.videoTitle || 'Спільний кіновечір', innerMaxW, 2);
+    ctx.fillText(titleLines[0] || '', 68, 160);
+    if (titleLines[1]) ctx.fillText(titleLines[1], 68, 212);
 
     ctx.fillStyle = '#a1a1aa';
-    ctx.font = '500 22px Inter, Arial, sans-serif';
-    const roomMeta = fitCanvasText(ctx, `Кімната: ${currentRoom?.name || ''}  •  Глядачів: ${roomParticipants.length}`, innerMaxW);
-    ctx.fillText(roomMeta, 64, titleLines[1] ? 286 : 235);
+    ctx.font = '500 20px Inter, Arial, sans-serif';
+    const dateStr = new Date().toLocaleDateString('uk-UA');
+    const roomMeta = fitCanvasText(ctx, `${dateStr}  •  Кімната: ${currentRoom?.name || ''}  •  Глядачів: ${roomParticipants.length}`, innerMaxW);
+    ctx.fillText(roomMeta, 68, titleLines[1] ? 256 : 206);
 
-    // Rating Box
-    const rTop = titleLines[1] ? 325 : 280;
+    // Rating Box + Emotion Peak Badge
+    const rTop = titleLines[1] ? 286 : 244;
     ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    ctx.fillRect(64, rTop, innerMaxW, 170);
-    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.fillRect(68, rTop, innerMaxW, 152);
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(64, rTop, innerMaxW, 170);
+    ctx.strokeRect(68, rTop, innerMaxW, 152);
 
     ctx.fillStyle = '#fbbf24';
-    ctx.font = '700 58px Inter, Arial, sans-serif';
-    ctx.fillText(roomRatings.count > 0 ? `★ ${roomRatings.average} / 10` : '★ — / 10', 92, rTop + 82);
+    ctx.font = '800 52px Inter, Arial, sans-serif';
+    ctx.fillText(roomRatings.count > 0 ? `★ ${roomRatings.average} / 10` : '★ — / 10', 94, rTop + 72);
+
+    // Peak emotion pill on right side of rating box
+    const peak = typeof getEmotionPeakInfo === 'function' ? getEmotionPeakInfo() : null;
+    if (peak) {
+        const pTxt = `Пік: ${peak.emoji} ${formatTime(peak.timeSeconds)} (${peak.count}×)`;
+        ctx.font = '700 18px Inter, Arial, sans-serif';
+        const pw = ctx.measureText(pTxt).width + 26;
+        ctx.fillStyle = 'rgba(225, 29, 72, 0.24)';
+        ctx.fillRect(W - 94 - pw, rTop + 26, pw, 38);
+        ctx.fillStyle = '#fecdd3';
+        ctx.fillText(pTxt, W - 94 - pw + 13, rTop + 51);
+    }
 
     ctx.fillStyle = '#d4d4d8';
-    ctx.font = '500 22px Inter, Arial, sans-serif';
+    ctx.font = '500 20px Inter, Arial, sans-serif';
     const rLineRaw = roomRatings.count > 0
         ? roomRatings.entries.slice(0, 6).map(e => `${e.username}: ${e.score}/10`).join('   ·   ')
-        : 'Оцініть фільм у вікні вище, щоб додати бали друзів';
-    ctx.fillText(fitCanvasText(ctx, rLineRaw, innerMaxW - 56), 92, rTop + 134);
+        : 'Оцініть фільм вище, щоб зафіксувати бал компанії на квитку';
+    ctx.fillText(fitCanvasText(ctx, rLineRaw, innerMaxW - 52), 94, rTop + 122);
 
     // Top Moments Section
-    let y = rTop + 230;
+    let y = rTop + 196;
     ctx.fillStyle = '#fda4af';
-    ctx.font = '700 24px Inter, Arial, sans-serif';
-    ctx.fillText(`ТОП-МОМЕНТИ ВЕЧОРА (${roomMoments.length})`, 64, y);
-    y += 32;
+    ctx.font = '700 21px Inter, Arial, sans-serif';
+    ctx.fillText(`ТОП-МОМЕНТИ ВЕЧОРА (${roomMoments.length})`, 68, y);
+    y += 22;
 
-    const topMoms = roomMoments.slice(0, 4);
+    const topMoms = roomMoments.slice(0, 3);
     if (!topMoms.length) {
         ctx.fillStyle = '#9ca3af';
-        ctx.font = '500 22px Inter, Arial, sans-serif';
-        ctx.fillText(fitCanvasText(ctx, 'Зберігайте найкращі сцени у вкладці «Інтерактив» → «📸 Момент»', innerMaxW), 64, y + 36);
+        ctx.font = '500 20px Inter, Arial, sans-serif';
+        ctx.fillText(fitCanvasText(ctx, 'Зберігайте найсмішніші сцени у вкладці «Інтерактив» → «📸 Момент»', innerMaxW), 68, y + 36);
     } else {
         topMoms.forEach(m => {
+            if (y + 84 > stubY - 24) return;
             ctx.fillStyle = 'rgba(255,255,255,0.045)';
-            ctx.fillRect(64, y, innerMaxW, 92);
+            ctx.fillRect(68, y, innerMaxW, 82);
             ctx.fillStyle = '#fda4af';
-            ctx.font = '700 21px Consolas, monospace';
+            ctx.font = '700 19px Consolas, monospace';
             const tLabel = String(m.timeLabel || '0:00');
-            ctx.fillText(tLabel, 86, y + 36);
+            ctx.fillText(tLabel, 88, y + 30);
             const tLabelW = ctx.measureText(tLabel).width;
             ctx.fillStyle = '#9ca3af';
-            ctx.font = '500 19px Inter, Arial, sans-serif';
-            ctx.fillText(fitCanvasText(ctx, `— ${m.author || ''}`, innerMaxW - 60 - tLabelW), 102 + tLabelW, y + 36);
+            ctx.font = '500 18px Inter, Arial, sans-serif';
+            ctx.fillText(fitCanvasText(ctx, `— ${m.author || ''}`, innerMaxW - 60 - tLabelW), 104 + tLabelW, y + 30);
             ctx.fillStyle = '#ffffff';
-            ctx.font = '600 23px Inter, Arial, sans-serif';
-            ctx.fillText(fitCanvasText(ctx, `${m.emoji || '🎬'} ${m.caption || ''}`, innerMaxW - 44), 86, y + 72);
-            y += 108;
+            ctx.font = '600 21px Inter, Arial, sans-serif';
+            ctx.fillText(fitCanvasText(ctx, `${m.emoji || '🎬'} ${m.caption || ''}`, innerMaxW - 44), 88, y + 63);
+            y += 94;
         });
     }
 
-    // Footer
-    ctx.fillStyle = '#71717a';
-    ctx.font = '500 19px Inter, Arial, sans-serif';
-    ctx.fillText('Створено безкоштовно в Terasa Watch Together', 64, H - 56);
+    // Dashed perforation tear-off line
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 10]);
+    ctx.beginPath();
+    ctx.moveTo(pad + notchR + 10, stubY);
+    ctx.lineTo(W - pad - notchR - 10, stubY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Bottom Tear-Off Stub with Stylized Barcode & Stats
+    const totalReacts = (roomHeatPoints || []).length;
+    ctx.fillStyle = '#e4e4e7';
+    ctx.font = '700 20px Inter, Arial, sans-serif';
+    ctx.fillText('КВИТОК НА ПАМ’ЯТЬ · TERASA WATCH TOGETHER', 68, stubY + 52);
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '500 17px Consolas, monospace';
+    ctx.fillText(`РЕАКЦІЙ: ${totalReacts}  •  МОМЕНТІВ: ${roomMoments.length}  •  ДАТА: ${dateStr}`, 68, stubY + 84);
+
+    // Stylized ticket barcode
+    const bx = 68, by = stubY + 106, bw = W - 136, bh = 46;
+    const seedStr = `${currentRoom?.code || 'TERASA'}${roomRatings.average}${roomMoments.length}`;
+    let seed = 1337;
+    for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) % 99991;
+    ctx.fillStyle = 'rgba(244,244,245,0.78)';
+    for (let x = bx; x < bx + bw - 8;) {
+        seed = (seed * 48271) % 2147483647;
+        const barW = 2 + (seed % 5);
+        const gapW = 2 + ((seed >> 3) % 4);
+        ctx.fillRect(x, by, barW, bh);
+        x += barW + gapW;
+    }
+
+    ctx.restore();
+
+    // Subtle crisp border around scalloped ticket
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 }
 
 function downloadSummaryPng() {
@@ -860,4 +932,300 @@ window.toggleDocumentPiP = async () => {
         } catch { }
     }
     showToast('Міні-вікно поверх усіх програм підтримується в Chrome, Edge та Firefox 151+', 'info');
+};
+
+
+// ============================================================
+// REVOLUTION 1: DYNAMIC AMBILIGHT (LIVE VIDEO EDGE BACKLIGHT)
+// ============================================================
+let ambilightEnabled = getTerasaSettings().ambilight !== false;
+let ambilightTimer = null;
+let ambilightCanvas = null;
+let ambilightCtx = null;
+let ambilightCrossOriginBlocked = false;
+
+function updateAmbilightUI() {
+    const stage = document.getElementById('stage-card');
+    if (stage) stage.classList.toggle('ambilight-on', ambilightEnabled);
+    const btn = document.getElementById('btn-ambilight');
+    if (btn) btn.textContent = ambilightEnabled ? '🌈 Ambilight: ВКЛ' : '🌈 Ambilight: ВИМК';
+}
+
+window.toggleAmbilight = () => {
+    ambilightEnabled = !ambilightEnabled;
+    saveTerasaSettings({ ambilight: ambilightEnabled });
+    updateAmbilightUI();
+    if (ambilightEnabled) startAmbilightLoop();
+    else stopAmbilightLoop();
+    showToast(ambilightEnabled ? '🌈 Живий Ambilight увімкнено' : 'Ambilight вимкнено', 'info');
+};
+
+window.pulseAmbilightForEmoji = (emoji) => {
+    if (!ambilightEnabled) return;
+    const stage = document.getElementById('stage-card');
+    if (!stage) return;
+    const palette = {
+        '🔥': ['rgba(239,68,68,0.52)', 'rgba(245,158,11,0.45)'],
+        '😂': ['rgba(250,204,21,0.48)', 'rgba(251,146,60,0.42)'],
+        '😮': ['rgba(56,189,248,0.48)', 'rgba(168,85,247,0.42)'],
+        '❤️': ['rgba(225,29,72,0.52)', 'rgba(236,72,153,0.44)'],
+        '👏': ['rgba(34,197,94,0.45)', 'rgba(250,204,21,0.38)'],
+        '🍿': ['rgba(245,158,11,0.45)', 'rgba(225,29,72,0.40)']
+    }[emoji];
+    if (!palette) return;
+    stage.style.setProperty('--amb-l', palette[0]);
+    stage.style.setProperty('--amb-r', palette[1]);
+};
+
+function startAmbilightLoop() {
+    updateAmbilightUI();
+    if (ambilightTimer) clearInterval(ambilightTimer);
+    if (!ambilightEnabled) return;
+    ambilightCrossOriginBlocked = false;
+
+    ambilightTimer = setInterval(() => {
+        if (!ambilightEnabled || document.hidden || !currentRoom) return;
+        const stage = document.getElementById('stage-card');
+        if (!stage) return;
+
+        // Live HTML5 <video> frame edge sampling
+        if (htmlVideo && htmlVideo.readyState >= 2 && !htmlVideo.paused && !ambilightCrossOriginBlocked) {
+            try {
+                if (!ambilightCanvas) {
+                    ambilightCanvas = document.createElement('canvas');
+                    ambilightCanvas.width = 20;
+                    ambilightCanvas.height = 12;
+                    ambilightCtx = ambilightCanvas.getContext('2d', { willReadFrequently: true });
+                }
+                ambilightCtx.drawImage(htmlVideo, 0, 0, 20, 12);
+                const d = ambilightCtx.getImageData(0, 0, 20, 12).data;
+                const avgZone = (x0, x1, y0, y1) => {
+                    let r = 0, g = 0, b = 0, cnt = 0;
+                    for (let y = y0; y < y1; y++) {
+                        for (let x = x0; x < x1; x++) {
+                            const i = (y * 20 + x) * 4;
+                            r += d[i]; g += d[i + 1]; b += d[i + 2]; cnt++;
+                        }
+                    }
+                    if (!cnt) return 'rgba(225,29,72,0.3)';
+                    return `rgba(${Math.round(r / cnt)}, ${Math.round(g / cnt)}, ${Math.round(b / cnt)}, 0.48)`;
+                };
+                stage.style.setProperty('--amb-l', avgZone(0, 4, 2, 10));
+                stage.style.setProperty('--amb-r', avgZone(16, 20, 2, 10));
+                stage.style.setProperty('--amb-t', avgZone(4, 16, 0, 3));
+                return;
+            } catch {
+                ambilightCrossOriginBlocked = true; // Cross-origin stream -> adaptive cinema glow
+            }
+        }
+    }, 180);
+}
+
+function stopAmbilightLoop() {
+    if (ambilightTimer) { clearInterval(ambilightTimer); ambilightTimer = null; }
+}
+
+// ============================================================
+// REVOLUTION 2: EMOTION HEATMAP TIMELINE
+// ============================================================
+let roomHeatPoints = [];
+
+function getEstimatedVideoDurationSec() {
+    if (htmlVideo && Number.isFinite(htmlVideo.duration) && htmlVideo.duration > 10) return htmlVideo.duration;
+    if (ytPlayer && typeof ytPlayer.getDuration === 'function') {
+        const yd = ytPlayer.getDuration();
+        if (Number.isFinite(yd) && yd > 10) return yd;
+    }
+    const maxHeat = roomHeatPoints.reduce((m, p) => Math.max(m, Number(p.timeSeconds) || 0), 0);
+    const cur = typeof getCurrentPlayerSec === 'function' ? getCurrentPlayerSec() : 0;
+    return Math.max(60, maxHeat + 15, cur + 30);
+}
+
+function getEmotionPeakInfo() {
+    if (!roomHeatPoints.length) return null;
+    const dur = getEstimatedVideoDurationSec();
+    const bins = 36;
+    const step = dur / bins;
+    const counts = Array.from({ length: bins }, () => ({ count: 0, emojis: {} }));
+    roomHeatPoints.forEach(p => {
+        const idx = Math.max(0, Math.min(bins - 1, Math.floor((Number(p.timeSeconds) || 0) / step)));
+        counts[idx].count++;
+        const em = p.emoji || '🔥';
+        counts[idx].emojis[em] = (counts[idx].emojis[em] || 0) + 1;
+    });
+    let bestIdx = -1, bestCount = 0;
+    counts.forEach((b, i) => { if (b.count > bestCount) { bestCount = b.count; bestIdx = i; } });
+    if (bestIdx < 0 || bestCount === 0) return null;
+    const topEmoji = Object.entries(counts[bestIdx].emojis).sort((a, b) => b[1] - a[1])[0]?.[0] || '🔥';
+    return { timeSeconds: Math.floor(bestIdx * step), count: bestCount, emoji: topEmoji };
+}
+
+window.recordRoomHeat = (emoji) => {
+    if (!currentRoom) return;
+    const sec = typeof getCurrentPlayerSec === 'function' ? getCurrentPlayerSec() : 0;
+    // Optimistically push locally & sync to server for all room members
+    roomHeatPoints.push({ timeSeconds: sec, emoji: emoji || '🔥' });
+    if (roomHeatPoints.length > 400) roomHeatPoints.shift();
+    window.renderEmotionHeatmap();
+    apiFetch(`/api/watchparty/rooms/${encodeURIComponent(currentRoom.code)}/heat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timeSeconds: sec, emoji: emoji || '🔥' })
+    }).catch(() => {});
+};
+
+window.handleRemoteHeatUpdated = (heatDto) => {
+    if (!heatDto || !Array.isArray(heatDto.points)) return;
+    roomHeatPoints = heatDto.points;
+    window.renderEmotionHeatmap();
+};
+
+window.renderEmotionHeatmap = () => {
+    const bar = document.getElementById('emotion-heatmap-bar');
+    if (!bar) return;
+    if (!roomHeatPoints.length) {
+        bar.style.display = 'none';
+        return;
+    }
+    bar.style.display = 'flex';
+    const dur = getEstimatedVideoDurationSec();
+    const bins = 40;
+    const step = dur / bins;
+    const buckets = Array.from({ length: bins }, () => ({ count: 0, emojis: {} }));
+
+    roomHeatPoints.forEach(p => {
+        const idx = Math.max(0, Math.min(bins - 1, Math.floor((Number(p.timeSeconds) || 0) / step)));
+        buckets[idx].count++;
+        const em = p.emoji || '🔥';
+        buckets[idx].emojis[em] = (buckets[idx].emojis[em] || 0) + 1;
+    });
+
+    const maxC = Math.max(1, ...buckets.map(b => b.count));
+    const colorMap = { '🔥': '#f43f5e', '😂': '#fbbf24', '😮': '#38bdf8', '❤️': '#ec4899', '👏': '#22c55e', '🍿': '#fb923c' };
+
+    const colsHtml = buckets.map((b, i) => {
+        const sec = Math.floor(i * step);
+        const hPct = b.count === 0 ? 10 : Math.max(24, Math.round((b.count / maxC) * 100));
+        const topEm = Object.entries(b.emojis).sort((a, b2) => b2[1] - a[1])[0]?.[0] || '';
+        const col = topEm ? (colorMap[topEm] || '#f43f5e') : 'rgba(255,255,255,0.08)';
+        const tip = b.count > 0 ? `${topEm} ${formatTime(sec)} • ${b.count} реакц. (клік — перехід)` : formatTime(sec);
+        return `<button type="button" class="hm-col" title="${escapeHtml(tip)}" onclick="jumpToTimecode(${sec})"><span style="height:${hPct}%;background:${col};opacity:${b.count > 0 ? 0.92 : 0.3};"></span></button>`;
+    }).join('');
+
+    const peak = getEmotionPeakInfo();
+    const peakHtml = peak
+        ? `<button type="button" class="tc-link" style="flex-shrink:0;" onclick="jumpToTimecode(${peak.timeSeconds})" title="Перейти на найемоційніший момент">🔥 Пік ${peak.emoji} ${formatTime(peak.timeSeconds)}</button>`
+        : '';
+
+    bar.innerHTML = `<span style="font-size:11px;color:#a1a1aa;white-space:nowrap;flex-shrink:0;">Емоції (${roomHeatPoints.length}):</span><div class="hm-track">${colsHtml}</div>${peakHtml}`;
+    if (document.getElementById('summary-bg')?.classList.contains('open')) drawSummaryCanvas();
+};
+
+// ============================================================
+// REVOLUTION 3: SYNCHRONIZED MOVIE BINGO 3x3
+// ============================================================
+let roomBingo = { active: false, theme: '', winnerName: '', winningLine: null, markedCount: 0, cells: [] };
+let lastBingoWinnerShown = '';
+
+window.openBingoModal = () => {
+    document.getElementById('bingo-bg')?.classList.add('open');
+    window.renderRoomBingo(roomBingo);
+};
+window.closeBingoModal = () => {
+    document.getElementById('bingo-bg')?.classList.remove('open');
+};
+
+window.startRoomBingo = async (presetKey) => {
+    if (!currentRoom) return;
+    let payload = { theme: presetKey, actorName: AppState.username() };
+    if (presetKey === 'custom') {
+        const raw = (document.getElementById('bingo-custom-txt')?.value || '').trim();
+        const lines = raw.split('\n').map(s => s.trim()).filter(Boolean);
+        if (lines.length < 9) return showToast('Введіть щонайменше 9 рядків для картки 3×3', 'warning');
+        payload = { theme: 'Своє Кіно-бінго', cells: lines.slice(0, 9), actorName: AppState.username() };
+    }
+    try {
+        const res = await apiFetch(`/api/watchparty/rooms/${encodeURIComponent(currentRoom.code)}/bingo/start`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            const dto = await res.json();
+            lastBingoWinnerShown = '';
+            window.renderRoomBingo(dto);
+            showToast('🎯 Кіно-бінго запущено для всієї кімнати!', 'success');
+        }
+    } catch { showToast('Не вдалося запустити Кіно-бінго', 'error'); }
+};
+
+window.toggleBingoCell = async (idx) => {
+    if (!currentRoom || !roomBingo.active) return;
+    try {
+        const res = await apiFetch(`/api/watchparty/rooms/${encodeURIComponent(currentRoom.code)}/bingo/toggle`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ index: idx, actorName: AppState.username() })
+        });
+        if (res.ok) window.renderRoomBingo(await res.json());
+    } catch { }
+};
+
+window.closeRoomBingo = async () => {
+    if (!currentRoom) return;
+    try {
+        const res = await apiFetch(`/api/watchparty/rooms/${encodeURIComponent(currentRoom.code)}/bingo/close`, { method: 'POST' });
+        if (res.ok) window.renderRoomBingo(await res.json());
+    } catch { }
+};
+
+function spawnBingoCelebration() {
+    if (typeof spawnFloatingReaction === 'function') {
+        ['🎉', '🏆', '🔥', '✨', '🎊', '🍿'].forEach((em, i) => setTimeout(() => spawnFloatingReaction(em), i * 160));
+    }
+}
+
+window.renderRoomBingo = (dto) => {
+    roomBingo = dto || { active: false, theme: '', winnerName: '', winningLine: null, markedCount: 0, cells: [] };
+    const badge = document.getElementById('bingo-btn-badge');
+    if (badge) {
+        badge.textContent = roomBingo.active ? (roomBingo.winnerName ? '🏆' : `(${roomBingo.markedCount}/9)`) : '';
+    }
+    const setupEl = document.getElementById('bingo-setup-pane');
+    const boardEl = document.getElementById('bingo-board-pane');
+    if (!setupEl || !boardEl) return;
+
+    setupEl.style.display = roomBingo.active ? 'none' : 'block';
+    boardEl.style.display = roomBingo.active ? 'block' : 'none';
+
+    if (!roomBingo.active) return;
+
+    const winSet = new Set(Array.isArray(roomBingo.winningLine) ? roomBingo.winningLine : []);
+    if (roomBingo.winnerName && roomBingo.winnerName !== lastBingoWinnerShown) {
+        lastBingoWinnerShown = roomBingo.winnerName;
+        spawnBingoCelebration();
+        showToast(`🏆 БІНГО! ${roomBingo.winnerName} закрив лінію!`, 'success');
+    }
+
+    const head = document.getElementById('bingo-board-head');
+    if (head) {
+        head.innerHTML = `
+            <div>
+                <strong style="color:#fff;font-size:14px;">${escapeHtml(roomBingo.theme || 'Кіно-бінго')}</strong>
+                <span style="font-size:12px;color:#a1a1aa;margin-left:8px;">Відмічено: ${roomBingo.markedCount || 0} / 9</span>
+            </div>
+            ${roomBingo.winnerName ? `<span class="pill pill-green">🏆 БІНГО: ${escapeHtml(roomBingo.winnerName)}</span>` : ''}`;
+    }
+
+    const grid = document.getElementById('bingo-grid');
+    if (grid) {
+        grid.innerHTML = (roomBingo.cells || []).map(c => {
+            const isWin = winSet.has(c.index);
+            const cls = 'bingo-cell' + (c.marked ? ' marked' : '') + (isWin ? ' win' : '');
+            const by = Array.isArray(c.markedBy) && c.markedBy.length ? c.markedBy[0] : '';
+            return `
+                <button type="button" class="${cls}" onclick="toggleBingoCell(${c.index})">
+                    <span>${escapeHtml(c.text)}</span>
+                    ${c.marked ? `<small>${isWin ? '🏆' : '✓'} ${escapeHtml(by)}</small>` : ''}
+                </button>`;
+        }).join('');
+    }
 };

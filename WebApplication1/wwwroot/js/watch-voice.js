@@ -1,4 +1,50 @@
 // @ts-nocheck
+
+// Spatial Audio (Cinema Seating stereo pan via Web Audio StereoPannerNode)
+let spatialVoiceEnabled = getTerasaSettings().spatialVoice !== false;
+
+function getPeerSeatLabel(peerConnId) {
+    if (!spatialVoiceEnabled) return '';
+    const p = voicePeers[peerConnId];
+    if (!p || typeof p.pan !== 'number') return '';
+    if (p.pan <= -0.22) return '◀ Л';
+    if (p.pan >= 0.22) return 'П ▶';
+    return '● Ц';
+}
+
+function rebalanceSpatialPans() {
+    const ids = Object.keys(voicePeers).sort();
+    const n = ids.length;
+    ids.forEach((id, idx) => {
+        const peer = voicePeers[id];
+        if (!peer) return;
+        let panVal = 0;
+        if (spatialVoiceEnabled && n > 0) {
+            if (n === 1) panVal = 0;
+            else if (n === 2) panVal = idx === 0 ? -0.55 : 0.55;
+            else panVal = -0.78 + (1.56 * idx) / (n - 1);
+        }
+        peer.pan = panVal;
+        if (peer.pannerNode && peer.pannerNode.pan) {
+            try { peer.pannerNode.pan.value = panVal; } catch { }
+        }
+    });
+    if (typeof renderVoiceChips === 'function') renderVoiceChips();
+}
+
+function toggleSpatialVoice() {
+    spatialVoiceEnabled = !spatialVoiceEnabled;
+    saveTerasaSettings({ spatialVoice: spatialVoiceEnabled });
+    rebalanceSpatialPans();
+    updateVoiceButtons();
+    showToast(
+        spatialVoiceEnabled
+            ? '🎧 Просторовий голос увімкнено (голоси друзів розведено по панорамі)'
+            : '🎧 Просторовий голос вимкнено (моно-центр)',
+        'info'
+    );
+}
+
 // Terasa Watch Together — Real-Time WebRTC Voice Chat Module
 
 let voiceJoining = false;
@@ -486,7 +532,15 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
                 const gain = ctx.createGain();
                 gain.gain.value = voiceDeafened ? 0 : peerState.volume;
                 src.connect(gain);
-                gain.connect(ctx.destination);
+
+                let panner = null;
+                if (typeof ctx.createStereoPanner === 'function') {
+                    panner = ctx.createStereoPanner();
+                    gain.connect(panner);
+                    panner.connect(ctx.destination);
+                } else {
+                    gain.connect(ctx.destination);
+                }
 
                 const analyser = ctx.createAnalyser();
                 analyser.fftSize = 256;
@@ -494,7 +548,9 @@ async function createVoicePeerConnection(peerConnId, isInitiator) {
 
                 peerState.audioSrc = src;
                 peerState.gainNode = gain;
+                peerState.pannerNode = panner;
                 peerState.analyser = analyser;
+                rebalanceSpatialPans();
             }
         } catch { }
 
@@ -711,13 +767,14 @@ function closeVoicePeer(peerConnId) {
     try { peer.pc.close(); } catch { }
     if (peer.audioSrc) { try { peer.audioSrc.disconnect(); } catch { } }
     if (peer.gainNode) { try { peer.gainNode.disconnect(); } catch { } }
+    if (peer.pannerNode) { try { peer.pannerNode.disconnect(); } catch { } }
     if (peer.analyser) { try { peer.analyser.disconnect(); } catch { } }
     if (peer.audioEl) {
         peer.audioEl.srcObject = null;
         peer.audioEl.remove();
     }
     delete voicePeers[peerConnId];
-    if (typeof renderVoiceChips === 'function') renderVoiceChips();
+    rebalanceSpatialPans();
 }
 
 // Release microphone immediately if tab is closed or navigated away

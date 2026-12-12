@@ -567,6 +567,51 @@
             .inter-grid { grid-template-columns: 1fr; }
         }
 
+
+        /* Revolution: Dynamic Ambilight, Emotion Heatmap & Movie Bingo 3x3 */
+        .stage-card {
+            --amb-l: rgba(225, 29, 72, 0.28);
+            --amb-r: rgba(56, 189, 248, 0.24);
+            --amb-t: rgba(168, 85, 247, 0.22);
+            transition: box-shadow 0.55s ease;
+        }
+        .stage-card.ambilight-on {
+            box-shadow:
+                -22px 0 58px -12px var(--amb-l),
+                 22px 0 58px -12px var(--amb-r),
+                 0 -18px 48px -12px var(--amb-t),
+                 0 16px 46px rgba(0, 0, 0, 0.55);
+            border-color: rgba(255, 255, 255, 0.16);
+        }
+        .hm-bar {
+            display: none; align-items: center; gap: 8px; padding: 6px 14px;
+            background: #121218; border-top: 1px solid #23232e;
+        }
+        .hm-track {
+            flex: 1; display: grid; grid-template-columns: repeat(40, 1fr); gap: 2px;
+            height: 22px; align-items: end;
+        }
+        .hm-col {
+            height: 100%; padding: 0; border: 0; background: transparent;
+            cursor: pointer; display: flex; align-items: flex-end;
+        }
+        .hm-col span { width: 100%; border-radius: 2px 2px 0 0; transition: height 0.25s ease; }
+        .hm-col:hover span { filter: brightness(1.35); }
+
+        .bingo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+        .bingo-cell {
+            min-height: 86px; padding: 8px; border-radius: 10px;
+            border: 1px solid #303040; background: #191924; color: #e4e4e7;
+            font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.3;
+            cursor: pointer; display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; gap: 5px; transition: border-color 0.15s, background 0.15s, transform 0.12s;
+        }
+        .bingo-cell:hover { border-color: #e11d48; transform: translateY(-1px); }
+        .bingo-cell.marked { background: rgba(225, 29, 72, 0.2); border-color: #e11d48; color: #fff; }
+        .bingo-cell.win { background: rgba(34, 197, 94, 0.25); border-color: #22c55e; box-shadow: 0 0 18px rgba(34, 197, 94, 0.35); }
+        .bingo-cell small { font-size: 10px; color: #fda4af; font-weight: 700; }
+        .bingo-cell.win small { color: #86efac; }
+        .seat-tag { font-size: 10px; opacity: 0.78; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,0.08); }
     </style>
 </head>
 <body class="dark-header">
@@ -711,10 +756,12 @@
                             <div class="rm-menu-sec">Екран</div>
                             <button type="button" id="btn-theater" class="rm-menu-item" onclick="toggleTheaterMode(); closeRoomMoreMenu();">🖥️ Широкий екран</button>
                             <button type="button" id="btn-doc-pip" class="rm-menu-item" onclick="toggleDocumentPiP(); closeRoomMoreMenu();">🪟 Міні-вікно</button>
+                            <button type="button" id="btn-ambilight" class="rm-menu-item" onclick="toggleAmbilight(); closeRoomMoreMenu();">🌈 Ambilight: ВКЛ</button>
 
                             <div class="rm-menu-sec">Інтерактив і черга</div>
                             <button type="button" class="rm-menu-item" onclick="openPollModal(); closeRoomMoreMenu();">📊 Опитування</button>
                             <button type="button" id="btn-roulette" class="rm-menu-item" onclick="openRouletteModal(); closeRoomMoreMenu();">🎲 Рулетка <span id="rl-btn-badge"></span></button>
+                            <button type="button" id="btn-bingo" class="rm-menu-item" onclick="openBingoModal(); closeRoomMoreMenu();">🎯 Кіно-бінго <span id="bingo-btn-badge"></span></button>
                             <button type="button" id="btn-add-queue" class="rm-menu-item" onclick="openVideoModal('queue'); closeRoomMoreMenu();">➕ Додати в чергу</button>
                             <button type="button" id="btn-next-queue" class="rm-menu-item" style="display:none;" onclick="playNextInQueue(); closeRoomMoreMenu();">⏭ Наступне відео</button>
 
@@ -754,6 +801,7 @@
                     <button id="btn-voice-mute" class="d-btn-outline" style="display:none;" onclick="toggleVoiceMute()">Мікрофон: Увімк.</button>
                     <button id="btn-voice-deafen" class="d-btn-outline" style="display:none;" onclick="toggleVoiceDeafen()">Звук: Увімк.</button>
                     <button id="btn-voice-duck" class="d-btn-outline" style="display:none;" onclick="toggleAutoDucking()" title="Автоматично приглушати фільм, коли хтось говорить">🔉 Авто-приглуш.: Увімк.</button>
+                    <button id="btn-voice-spatial" class="d-btn-outline" style="display:none;" onclick="toggleSpatialVoice()" title="Рознести голоси друзів по стереопанорамі">🎧 Простір: Увімк.</button>
                     <button id="btn-voice-reconn" class="d-btn-outline" style="display:none;" onclick="reconnectVoice()" title="Перепідключити голос">↻</button>
                     <span id="voice-ping-pill" class="ping-pill">P2P · — ms</span>
                 </div>
@@ -779,6 +827,7 @@
                         <div id="reactions-layer" class="reactions-layer"></div>
                     </div>
 
+                    <div id="emotion-heatmap-bar" class="hm-bar" aria-label="Теплова карта емоцій на таймлайні"></div>
                     <div id="sub-bar" class="sub-bar" style="display:none;">
                         <span id="rm-audio-wrap" style="display:none;align-items:center;gap:6px;">
                             <span>Озвучка:</span>
@@ -839,9 +888,13 @@
                                 <strong>📸 Момент</strong>
                                 <span>Зберегти таймкод</span>
                             </button>
-                            <button type="button" class="inter-tile" onclick="openSummaryModal()">
-                                <strong>🏆 Підсумок</strong>
-                                <span>Оцінки та картка вечора</span>
+                            <button type="button" class="inter-tile" onclick="openBingoModal()">
+                                <strong>🎯 Кіно-бінго 3×3</strong>
+                                <span>Спільна гра по кліше фільму</span>
+                            </button>
+                            <button type="button" class="inter-tile" onclick="openSummaryModal()" style="grid-column:1/-1;">
+                                <strong>🎫 Кіноквиток вечора</strong>
+                                <span>Оцінки, пік емоцій та PNG-квиток для Telegram</span>
                             </button>
                         </div>
                         <div style="font-size:12px;font-weight:700;color:#a1a1aa;margin-bottom:8px;">Збережені моменти кімнати</div>
@@ -1000,6 +1053,41 @@
         </div>
     </div>
 
+
+    <!-- MOVIE BINGO 3x3 MODAL -->
+    <div id="bingo-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeBingoModal()">
+        <div class="modal-panel" style="width:min(540px,100%);background:#15151d;border-color:#2c2c3c;color:#f4f4f5;">
+            <div class="modal-top" style="border-bottom-color:#262634;">
+                <h3 style="margin:0;color:#fff;">🎯 Кіно-бінго 3×3 (синхронно для всіх)</h3>
+                <button type="button" class="d-btn-outline" onclick="closeBingoModal()">Закрити</button>
+            </div>
+
+            <div id="bingo-setup-pane">
+                <p style="font-size:13px;color:#a1a1aa;margin:0 0 12px;">
+                    Оберіть жанр фільму — кожен учасник зможе відмічати кліше прямо під час перегляду. Перша зібрана лінія запускає БІНГО-салют!
+                </p>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:14px;">
+                    <button type="button" class="d-btn-accent" style="padding:10px;" onclick="startRoomBingo('horror')">👻 Жахи</button>
+                    <button type="button" class="d-btn-outline" style="padding:10px;" onclick="startRoomBingo('action')">💥 Бойовик</button>
+                    <button type="button" class="d-btn-outline" style="padding:10px;" onclick="startRoomBingo('romcom')">💘 Ромком</button>
+                    <button type="button" class="d-btn-outline" style="padding:10px;" onclick="startRoomBingo('anime')">🌸 Аніме</button>
+                    <button type="button" class="d-btn-outline" style="padding:10px;" onclick="startRoomBingo('scifi')">🚀 Фантастика</button>
+                </div>
+                <label class="d-label" for="bingo-custom-txt">Або впишіть свої 9 кліше (по одному в рядку)</label>
+                <textarea id="bingo-custom-txt" class="d-input" rows="4" placeholder="1. Хтось пішов у темний підвал&#10;2. Машина не заводиться&#10;... (9 рядків)"></textarea>
+                <button type="button" class="d-btn-outline" style="width:100%;padding:9px;" onclick="startRoomBingo('custom')">Запустити своє Бінго</button>
+            </div>
+
+            <div id="bingo-board-pane" style="display:none;">
+                <div id="bingo-board-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"></div>
+                <div id="bingo-grid" class="bingo-grid"></div>
+                <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:8px;">
+                    <button type="button" class="d-btn-outline" onclick="closeRoomBingo()">Змінити тему / Скинути</button>
+                    <button type="button" class="d-btn-accent" onclick="closeBingoModal()">Повернутись до фільму</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- WATCH HELP & RULES MODAL -->
     <div id="watch-help-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeWatchHelpModal()">
@@ -1420,6 +1508,7 @@
             if (typeof closeChangeVideoModal === 'function') closeChangeVideoModal();
             if (typeof win.closePollModal === 'function') win.closePollModal();
             if (typeof closeWatchHelpModal === 'function') closeWatchHelpModal();
+            if (typeof win.closeBingoModal === 'function') win.closeBingoModal();
         });
 
         function joinByCode() {
@@ -1476,6 +1565,9 @@
                 renderMoments(state.moments || []);
                 renderRatings(state.ratings);
                 if (win.renderRoomPoll) win.renderRoomPoll(state.activePoll || null);
+                if (win.renderRoomBingo) win.renderRoomBingo(state.bingo || null);
+                if (win.handleRemoteHeatUpdated) win.handleRemoteHeatUpdated(state.heat || { points: [] });
+                if (typeof startAmbilightLoop === 'function') startAmbilightLoop();
                 if (win.startDriftHeartbeat) win.startDriftHeartbeat();
                 const feed = $id('chat-feed');
                 feed.innerHTML = '';
@@ -1537,7 +1629,9 @@
             conn.on('DrawCleared', (d) => win.handleRemoteDrawCleared && win.handleRemoteDrawCleared(d));
             conn.on('DriftCheck', (d) => win.handleDriftCheck && win.handleDriftCheck(d));
             conn.on('PollUpdated', (p) => win.renderRoomPoll && win.renderRoomPoll(p));
-            conn.on('ReactionReceived', (r) => spawnFloatingReaction(r.emoji));
+            conn.on('BingoUpdated', (b) => win.renderRoomBingo && win.renderRoomBingo(b));
+            conn.on('HeatUpdated', (h) => win.handleRemoteHeatUpdated && win.handleRemoteHeatUpdated(h));
+            conn.on('ReactionReceived', (r) => { spawnFloatingReaction(r.emoji); if (win.pulseAmbilightForEmoji) win.pulseAmbilightForEmoji(r.emoji); });
             conn.on('ControlModeChanged', (allowAll) => {
                 allowEveryone = !!allowAll;
                 updateRoleUI();
@@ -2170,6 +2264,7 @@
         function sendReaction(emoji) {
             if (!conn || !currentRoom) return;
             conn.invoke('SendReaction', currentRoom.code, emoji).catch(() => {});
+            if (win.recordRoomHeat) win.recordRoomHeat(emoji);
         }
 
         function spawnFloatingReaction(emoji) {
@@ -2236,6 +2331,7 @@
                 return `<span class="${cls}" data-vconn="${escapeHtml(p.connectionId)}">
                     <span class="voice-dot"></span>
                     <span>${escapeHtml(p.username)}</span>
+                    ${(!isMe && typeof getPeerSeatLabel === 'function' && getPeerSeatLabel(p.connectionId)) ? `<span class="seat-tag">${escapeHtml(getPeerSeatLabel(p.connectionId))}</span>` : ''}
                     ${p.isMuted ? '<span>🔇</span>' : ''}
                 </span>`;
             }).join('');
@@ -2258,6 +2354,9 @@
             if (typeof win.stopDriftHeartbeat === "function") win.stopDriftHeartbeat();
             if (typeof win.clearAllRemoteCursors === "function") win.clearAllRemoteCursors();
             if (typeof win.renderRoomPoll === "function") win.renderRoomPoll(null);
+            if (typeof win.renderRoomBingo === "function") win.renderRoomBingo(null);
+            if (typeof stopAmbilightLoop === "function") stopAmbilightLoop();
+            if (typeof win.handleRemoteHeatUpdated === "function") win.handleRemoteHeatUpdated({ points: [] });
             await leaveVoiceChat(true);
             destroyPlayers();
             if (conn) { try { await conn.stop(); } catch { } conn = null; }
