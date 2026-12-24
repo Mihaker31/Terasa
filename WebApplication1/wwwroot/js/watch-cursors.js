@@ -508,6 +508,10 @@ window.handleDriftCheck = (d) => {
 // QUICK ROOM POLLS
 // ============================================================
 window.openPollModal = () => {
+    if (!currentRoom) {
+        showToast('Спочатку увійдіть у кімнату', 'warning');
+        return;
+    }
     const bg = document.getElementById('poll-bg');
     if (bg) bg.classList.add('open');
     setTimeout(() => document.getElementById('poll-q')?.focus(), 50);

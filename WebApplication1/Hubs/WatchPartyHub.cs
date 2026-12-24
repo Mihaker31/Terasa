@@ -435,6 +435,28 @@ namespace WebApplication1.Hubs
             }
         }
 
+        public async Task EndRoom(string roomCode)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null) return;
+
+            bool isHost = false;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (p != null && p.IsHost)
+                {
+                    isHost = true;
+                }
+            }
+
+            if (isHost)
+            {
+                _store.TryRemoveRoom(room.Code);
+                await Clients.Group(room.Code).SendAsync("RoomEnded", "Хост завершив роботу кімнати.");
+            }
+        }
+
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             ClearConnectionRateLimits(Context.ConnectionId);

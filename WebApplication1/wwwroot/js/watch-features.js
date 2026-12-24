@@ -126,6 +126,10 @@ function restoreDuckingImmediate() {
 let rlAddingBusy = false;
 
 function openRouletteModal() {
+    if (!currentRoom) {
+        showToast('Спочатку увійдіть у кімнату', 'warning');
+        return;
+    }
     const bg = document.getElementById('roulette-bg');
     if (bg) bg.classList.add('open');
     renderRoulette(roomRoulette);
@@ -364,6 +368,10 @@ function isSafeMomentFrameUrl(url) {
 }
 
 function openMomentModal() {
+    if (!currentRoom) {
+        showToast('Спочатку увійдіть у кімнату', 'warning');
+        return;
+    }
     momTimeSec = getCurrentPlayerSec();
     momFrameData = tryCaptureVideoFrame();
     const infoEl = document.getElementById('mom-time-info');
@@ -428,6 +436,10 @@ function renderMoments(list) {
 }
 
 function openSummaryModal() {
+    if (!currentRoom) {
+        showToast('Спочатку увійдіть у кімнату', 'warning');
+        return;
+    }
     const tEl = document.getElementById('sum-title');
     if (tEl) tEl.textContent = currentRoom?.videoTitle || 'Фільм';
     document.getElementById('summary-bg')?.classList.add('open');
@@ -440,7 +452,7 @@ function closeSummaryModal() {
 }
 
 function submitMyRating(score) {
-    if (conn && currentRoom) conn.invoke('SubmitRoomRating', currentRoom.code, score).catch(() => {});
+    if (conn && currentRoom && conn.state === 'Connected') conn.invoke('SubmitRoomRating', currentRoom.code, score).catch(() => {});
 }
 
 function renderRatings(r) {
@@ -1128,6 +1140,10 @@ let roomBingo = { active: false, theme: '', winnerName: '', winningLine: null, m
 let lastBingoWinnerShown = '';
 
 window.openBingoModal = () => {
+    if (!currentRoom) {
+        showToast('Спочатку увійдіть у кімнату', 'warning');
+        return;
+    }
     document.getElementById('bingo-bg')?.classList.add('open');
     window.renderRoomBingo(roomBingo);
 };

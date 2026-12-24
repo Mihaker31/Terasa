@@ -489,6 +489,25 @@
         }
         .status-chip.host { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); color: #fcd34d; }
         .status-chip.ctrl { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+        .status-chip.status-connecting { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+        .status-chip.status-synced { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.35); color: #4ade80; }
+        .status-chip.status-reconnecting { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); color: #fbbf24; animation: statusPulseFade 1.6s infinite ease-in-out; }
+        .status-chip.status-disconnected { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); color: #f87171; }
+        .status-chip.status-ended { background: rgba(113, 113, 122, 0.14); border-color: rgba(113, 113, 122, 0.35); color: #a1a1aa; }
+
+        @keyframes statusPulseFade {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.98); }
+        }
+
+        .btn-signalr-reconn {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 700;
+            background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #fecaca; cursor: pointer; transition: background 0.14s, border-color 0.14s;
+        }
+        .btn-signalr-reconn:hover { background: rgba(239, 68, 68, 0.32); border-color: #ef4444; color: #fff; }
+        .btn-signalr-reconn:disabled { opacity: 0.6; cursor: not-allowed; }
 
         .voice-alert-banner {
             display: none; width: 100%; margin-top: 6px;
@@ -727,7 +746,8 @@
                     <strong id="rm-name" style="font-size:16px;">Кімната</strong>
                     <button type="button" id="rm-code" class="code-badge" onclick="copyInviteLink()" title="Натисніть, щоб скопіювати посилання-запрошення">------</button>
                     <div class="status-pills-row">
-                        <span id="rm-sync-badge" class="status-chip" style="color:#4ade80;">● Синхронізовано</span>
+                        <span id="rm-sync-badge" class="status-chip status-connecting">⏳ Підключення...</span>
+                        <button type="button" id="btn-signalr-reconnect" class="btn-signalr-reconn" style="display:none;" onclick="manualSignalRReconnect()" title="Перепідключити SignalR-з'єднання">↻ Перепідключити</button>
                         <span id="rm-role-pill" class="status-chip">👁 Глядач</span>
                         <span id="rm-users-pill" class="status-chip">👥 1</span>
                     </div>
@@ -1130,6 +1150,10 @@
         // Room & SignalR state
         let conn = null;
         let currentRoom = null;
+        let currentRoomCode = '';
+        let currentRoomPassword = '';
+        let currentSignalRStatus = 'connecting';
+        let isManualReconnecting = false;
         let roomQueue = [];
         let videoModalMode = 'change';
         let roomParticipants = [];
@@ -1287,6 +1311,7 @@
                 }
             } catch { }
             if (AppState.isLoggedIn()) await syncSessionAccess();
+            updateRoomControlsLockState();
             initWatchGuestNick();
             applyWatchLang(getTerasaSettings().watchLang);
             const [, , flags] = await Promise.all([loadIceConfig(), loadCatalogOptions(), loadFeatureFlags()]);
@@ -1521,7 +1546,12 @@
 
         // === SIGNALR CONNECTION ===
         async function enterRoom(code, password) {
+            currentRoomCode = code;
+            currentRoomPassword = password || '';
+            setSignalRStatus('connecting');
+
             if (typeof win.signalR === 'undefined') {
+                setSignalRStatus('disconnected');
                 return showToast('Не вдалося завантажити бібліотеку SignalR (перевірте інтернет)', 'error');
             }
 
@@ -1538,22 +1568,37 @@
                 showToast(msg, 'error');
                 if (msg.includes('пароль')) {
                     const p = prompt('Введіть пароль кімнати:');
-                    if (p !== null) conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), p);
-                    else leaveRoom();
+                    if (p !== null) {
+                        currentRoomPassword = p;
+                        conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), p);
+                    } else leaveRoom();
+                } else if (msg.includes('закрита') || msg.includes('не знайдено')) {
+                    setSignalRStatus('ended');
+                    leaveRoom(true);
                 } else {
-                    leaveRoom();
+                    setSignalRStatus('disconnected');
+                    leaveRoom(true);
                 }
+            });
+
+            conn.on('RoomEnded', (msg) => {
+                setSignalRStatus('ended');
+                showToast(msg || 'Кімнату завершено хостом', 'info');
+                if (htmlVideo && !htmlVideo.paused) htmlVideo.pause();
+                if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
             });
 
             conn.on('RoomToast', (msg) => showToast(msg, 'warning'));
 
             conn.on('RoomState', (state) => {
                 currentRoom = state;
+                currentRoomCode = state.code;
                 isHost = String(state.hostUserId) === String(uid);
                 allowEveryone = !!state.allowEveryoneControl;
 
                 $id('lobby-view').style.display = 'none';
                 $id('room-view').style.display = 'block';
+                setSignalRStatus('synced');
                 maybeShowRoomOnboarding();
                 $id('rm-name').textContent = state.name;
                 $id('rm-code').textContent = state.code;
@@ -1643,20 +1688,21 @@
             });
 
             conn.onreconnecting(() => {
-                setRoomStatus('reconnecting');
+                setSignalRStatus('reconnecting');
             });
             conn.onreconnected(() => {
-                setRoomStatus('loading', '⏳ Відновлюємо синхронізацію...');
+                setSignalRStatus('connecting', '⏳ Відновлюємо синхронізацію...');
                 conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), password || '');
             });
             conn.onclose(() => {
-                if (currentRoom) setRoomStatus('closed');
+                if (currentRoom) setSignalRStatus('disconnected');
             });
 
             try {
                 await conn.start();
                 await conn.invoke('JoinRoom', code, parseInt(uid), AppState.username(), password || '');
             } catch (err) {
+                setSignalRStatus('disconnected');
                 showToast('Не вдалося підключитися до сервера спільного перегляду', 'error');
             }
         }
@@ -1753,7 +1799,7 @@
                                     conn.invoke('SyncPlayback', currentRoom.code, 'play', t, r).catch(() => {});
                                 } else if (ev.data === win.YT.PlayerState.PAUSED) {
                                     conn.invoke('SyncPlayback', currentRoom.code, 'pause', t, r).catch(() => {});
-                                } else if (ev.data === win.YT.PlayerState.ENDED && isHost && roomQueue.length > 0) {
+                                } else if (ev.data === win.YT.PlayerState.ENDED && isHost && currentRoom && roomQueue.length > 0) {
                                     conn.invoke('PlayNextFromQueue', currentRoom.code).catch(() => {});
                                 }
                             }
@@ -1983,20 +2029,153 @@
             const bg = $id('watch-help-bg');
             if (bg) bg.classList.remove('open');
         }
+        const SIGNALR_STATUS_CONFIG = {
+            connecting:   { key: 'connecting',   label: '⏳ Підключення...',   color: '#38bdf8', showReconnect: false, cls: 'status-connecting' },
+            synced:       { key: 'synced',       label: '● Синхронізовано',    color: '#4ade80', showReconnect: false, cls: 'status-synced' },
+            reconnecting: { key: 'reconnecting', label: '🔄 Реконект...',       color: '#fbbf24', showReconnect: true,  cls: 'status-reconnecting' },
+            disconnected: { key: 'disconnected', label: '⚠️ Втрата зв\'язку',  color: '#f87171', showReconnect: true,  cls: 'status-disconnected' },
+            ended:        { key: 'ended',        label: '⏹ Кімната завершена',  color: '#a1a1aa', showReconnect: false, cls: 'status-ended' }
+        };
+
+        function setSignalRStatus(statusKey, customText = '') {
+            currentSignalRStatus = statusKey;
+            const badge = $id('rm-sync-badge');
+            const recBtn = $id('btn-signalr-reconnect');
+            const cfg = SIGNALR_STATUS_CONFIG[statusKey] || SIGNALR_STATUS_CONFIG.synced;
+
+            if (badge) {
+                badge.textContent = customText || cfg.label;
+                badge.style.color = cfg.color;
+                badge.className = 'status-chip ' + cfg.cls;
+                badge.setAttribute('title', `Стан SignalR: ${customText || cfg.label}`);
+            }
+
+            if (recBtn) {
+                recBtn.style.display = cfg.showReconnect ? 'inline-flex' : 'none';
+                if (statusKey === 'reconnecting') {
+                    recBtn.textContent = '↻ Перепідключити зараз';
+                } else if (statusKey === 'disconnected') {
+                    recBtn.textContent = '↻ Перепідключити';
+                }
+            }
+
+            updateRoomControlsLockState();
+        }
+
         function setRoomStatus(state, customText = '') {
-            const b = $id('rm-sync-badge');
-            if (!b) return;
             const map = {
-                loading:      { txt: '⏳ Відео завантажується...', color: '#fbbf24' },
-                waiting:      { txt: '⏳ Кімнату створено — очікуємо учасників', color: '#38bdf8' },
-                synced:       { txt: '● Синхронізовано', color: '#4ade80' },
-                reconnecting: { txt: '⚠️ Втрачено з\'єднання — відновлюємо синхронізацію...', color: '#fbbf24' },
-                closed:       { txt: '❌ З\'єднання перервано', color: '#f87171' },
-                ended:        { txt: 'Кімнату завершено', color: '#a1a1aa' }
+                loading: 'connecting',
+                waiting: 'synced',
+                synced: 'synced',
+                reconnecting: 'reconnecting',
+                closed: 'disconnected',
+                ended: 'ended'
             };
-            const s = map[state] || map.synced;
-            b.textContent = customText || s.txt;
-            b.style.color = s.color;
+            const key = map[state] || state;
+            setSignalRStatus(key, customText);
+        }
+
+        async function manualSignalRReconnect() {
+            if (isManualReconnecting) return;
+            const code = currentRoom?.code || currentRoomCode;
+            const pass = currentRoomPassword || '';
+            if (!code) {
+                showToast('Код кімнати відсутній', 'warning');
+                return;
+            }
+
+            isManualReconnecting = true;
+            const recBtn = $id('btn-signalr-reconnect');
+            if (recBtn) {
+                recBtn.disabled = true;
+                recBtn.textContent = '⏳ Підключення...';
+            }
+            setSignalRStatus('connecting');
+            showToast('Перепідключення до кімнати...', 'info');
+
+            try {
+                if (conn) {
+                    try { await conn.stop(); } catch { }
+                }
+                await enterRoom(code, pass);
+            } catch (err) {
+                setSignalRStatus('disconnected');
+                showToast('Не вдалося відновити зв\'язок: ' + (err?.message || 'помилка мережі'), 'error');
+            } finally {
+                isManualReconnecting = false;
+                if (recBtn) {
+                    recBtn.disabled = false;
+                    recBtn.textContent = '↻ Перепідключити';
+                }
+            }
+        }
+
+        function updateRoomControlsLockState() {
+            const hasActiveRoom = !!(currentRoom && conn && conn.state === 'Connected' && currentSignalRStatus === 'synced');
+
+            // 1. Chat controls
+            const chatInput = $id('chat-input');
+            const chatSubmit = document.querySelector('#chat-form button[type="submit"]');
+            if (chatInput) {
+                chatInput.disabled = !hasActiveRoom;
+                if (!hasActiveRoom) {
+                    chatInput.placeholder = (currentRoom && currentSignalRStatus !== 'ended')
+                        ? 'З\'єднання перервано, відновлення...'
+                        : (currentSignalRStatus === 'ended' ? 'Кімнату завершено.' : 'Увійдіть у кімнату, щоб спілкуватися...');
+                } else {
+                    chatInput.placeholder = 'Написати в чат...';
+                }
+            }
+            if (chatSubmit) chatSubmit.disabled = !hasActiveRoom;
+
+            // 2. Reactions
+            document.querySelectorAll('.react-btn').forEach(btn => {
+                btn.disabled = !hasActiveRoom;
+                btn.style.opacity = hasActiveRoom ? '1' : '0.45';
+                btn.style.cursor = hasActiveRoom ? 'pointer' : 'not-allowed';
+            });
+
+            // 3. Player action buttons
+            const resyncBtn = document.querySelector('button[onclick*="manualResync"]');
+            if (resyncBtn) resyncBtn.disabled = !hasActiveRoom;
+
+            const changeVidBtn = $id('btn-change-vid');
+            if (changeVidBtn) changeVidBtn.disabled = !hasActiveRoom;
+
+            const addQueueBtn = $id('btn-add-queue');
+            if (addQueueBtn) addQueueBtn.disabled = !hasActiveRoom;
+
+            const nextQueueBtn = $id('btn-next-queue');
+            if (nextQueueBtn) nextQueueBtn.disabled = !hasActiveRoom;
+
+            const ctrlModeBtn = $id('btn-ctrl-mode');
+            if (ctrlModeBtn) ctrlModeBtn.disabled = !hasActiveRoom;
+
+            const clearQueueBtn = $id('btn-clear-queue-host');
+            if (clearQueueBtn) clearQueueBtn.disabled = !hasActiveRoom;
+
+            const clearLaserBtn = $id('btn-clear-laser');
+            if (clearLaserBtn) clearLaserBtn.disabled = !hasActiveRoom;
+
+            document.querySelectorAll('.laser-swatch').forEach(s => {
+                s.disabled = !hasActiveRoom;
+                s.style.opacity = hasActiveRoom ? '1' : '0.35';
+            });
+
+            // 4. Interactive tab tiles & polls
+            document.querySelectorAll('.inter-tile').forEach(t => {
+                t.disabled = !hasActiveRoom;
+                t.style.opacity = hasActiveRoom ? '1' : '0.5';
+                t.style.cursor = hasActiveRoom ? 'pointer' : 'not-allowed';
+            });
+            document.querySelectorAll('.poll-opt-btn').forEach(b => {
+                b.disabled = !hasActiveRoom;
+            });
+
+            // 5. Voice controls via watch-voice.js
+            if (typeof updateVoiceButtons === 'function') {
+                updateVoiceButtons();
+            }
         }
 
 
@@ -2040,6 +2219,10 @@
         }
 
         function openVideoModal(mode) {
+            if (!currentRoom) {
+                showToast('Спочатку увійдіть у кімнату', 'warning');
+                return;
+            }
             videoModalMode = mode || 'change';
             $id('vid-modal-title').textContent = mode === 'queue' ? 'Додати відео в чергу кімнати' : 'Змінити відео для всієї кімнати';
             $id('vid-modal-btn').textContent = mode === 'queue' ? '+ Додати в чергу' : 'Запустити для всіх';
@@ -2361,6 +2544,10 @@
             destroyPlayers();
             if (conn) { try { await conn.stop(); } catch { } conn = null; }
             currentRoom = null;
+            currentRoomCode = '';
+            currentRoomPassword = '';
+            setSignalRStatus('ended');
+            updateRoomControlsLockState();
             history.replaceState(null, '', 'watch.html');
             $id('room-view').style.display = 'none';
             $id('lobby-view').style.display = 'block';
