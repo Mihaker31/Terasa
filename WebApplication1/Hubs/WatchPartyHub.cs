@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using WebApplication1.Data;
+using WebApplication1.Models;
 using WebApplication1.Models.Cinema;
 using WebApplication1.Services;
 
@@ -14,6 +17,8 @@ namespace WebApplication1.Hubs
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly BadgeService _badges;
         private readonly AccessControlService _access;
+        private readonly AuditLogService _audit;
+        private readonly TelegramNotifyService _telegram;
 
         // Per-connection lightweight rate limiting ("connId:action" -> last allowed UTC ticks)
         private static readonly ConcurrentDictionary<string, long> _rateLimits = new();
@@ -41,12 +46,16 @@ namespace WebApplication1.Hubs
             WatchPartyStore store,
             IServiceScopeFactory scopeFactory,
             BadgeService badges,
-            AccessControlService access)
+            AccessControlService access,
+            AuditLogService audit,
+            TelegramNotifyService telegram)
         {
             _store = store;
             _scopeFactory = scopeFactory;
             _badges = badges;
             _access = access;
+            _audit = audit;
+            _telegram = telegram;
         }
 
         #region Internal Helpers (Identity, Validation, Rate Limiting, Lifecycle)
@@ -146,7 +155,22 @@ namespace WebApplication1.Hubs
             });
         }
 
-        private async Task<(int UserId, string Username, string Badge, bool IsAuthenticated, bool IsBanned)> ResolveCallerIdentityAsync(
+        private static string ComputeIpHash(HttpRequest? request)
+        {
+            if (request == null) return string.Empty;
+            string ip = AuditLogService.ResolveIp(request);
+            if (string.IsNullOrWhiteSpace(ip) || ip == "unknown") return string.Empty;
+            byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(ip));
+            return Convert.ToHexString(bytes);
+        }
+
+        private static bool IsHostOrAdmin(WatchRoom room, WatchParticipant? participant)
+        {
+            if (participant == null) return false;
+            return participant.IsHost || participant.IsAdmin;
+        }
+
+        private async Task<(int UserId, string Username, string Badge, bool IsAuthenticated, bool IsBanned, bool IsAdmin)> ResolveCallerIdentityAsync(
             int claimedUserId,
             string? claimedUsername)
         {
@@ -161,8 +185,9 @@ namespace WebApplication1.Hubs
                     if (authUser != null && decision != null)
                     {
                         if (decision.IsBanned)
-                            return (authUser.Id, authUser.Username, string.Empty, true, true);
+                            return (authUser.Id, authUser.Username, string.Empty, true, true, false);
 
+                        bool isAdmin = decision.CanAccessAdmin;
                         string badge = string.Empty;
                         try
                         {
@@ -173,7 +198,7 @@ namespace WebApplication1.Hubs
 
                         string authName = string.IsNullOrWhiteSpace(authUser.Username) ? $"Користувач #{authUser.Id}" : authUser.Username.Trim();
                         if (authName.Length > MaxUsernameChars) authName = authName[..MaxUsernameChars];
-                        return (authUser.Id, authName, badge, true, false);
+                        return (authUser.Id, authName, badge, true, false, isAdmin);
                     }
                 }
                 catch { }
@@ -186,7 +211,7 @@ namespace WebApplication1.Hubs
                 : claimedUsername.Trim();
             if (guestName.Length > MaxUsernameChars) guestName = guestName[..MaxUsernameChars];
 
-            return (guestId, guestName, string.Empty, false, false);
+            return (guestId, guestName, string.Empty, false, false, false);
         }
 
         private async Task LeaveCurrentRoomAsync(string connectionId, string? skipIfRoomCode = null)
@@ -263,12 +288,27 @@ namespace WebApplication1.Hubs
             // Cleanly leave any previous room this connection was attached to (prevents ghost participants)
             await LeaveCurrentRoomAsync(Context.ConnectionId, skipIfRoomCode: room.Code);
 
-            var (resolvedUserId, cleanName, topBadge, isAuthenticated, isBanned) =
+            var (resolvedUserId, cleanName, topBadge, isAuthenticated, isBanned, isAdmin) =
                 await ResolveCallerIdentityAsync(userId, username);
 
             if (isBanned)
             {
                 await Clients.Caller.SendAsync("RoomError", "Доступ до кімнат обмежено адміністратором.");
+                return;
+            }
+
+            var httpReq = Context.GetHttpContext()?.Request;
+            string ipHash = ComputeIpHash(httpReq);
+
+            bool isRoomBanned = false;
+            lock (room.SyncLock)
+            {
+                isRoomBanned = room.IsBanned(resolvedUserId, Context.ConnectionId, ipHash);
+            }
+
+            if (isRoomBanned)
+            {
+                await Clients.Caller.SendAsync("RoomError", "Вас заблоковано в цій кімнаті хостом.");
                 return;
             }
 
@@ -314,7 +354,9 @@ namespace WebApplication1.Hubs
                         UserId = resolvedUserId,
                         Username = cleanName,
                         Badge = topBadge,
-                        IsHost = isHost
+                        IsHost = isHost,
+                        IsAdmin = isAdmin,
+                        IpHash = ipHash
                     });
                     room.LastActivityUtc = DateTime.UtcNow;
 
@@ -345,22 +387,36 @@ namespace WebApplication1.Hubs
             var room = _store.GetRoom(roomCode);
             if (room == null) return;
 
-            WatchChatMessage sysMsg;
+            WatchChatMessage? sysMsg = null;
+            bool denied = false;
+
             lock (room.SyncLock)
             {
                 var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                if (p == null || !p.IsHost) return;
+                if (p == null || !IsHostOrAdmin(room, p))
+                {
+                    denied = true;
+                }
+                else
+                {
+                    room.AllowEveryoneControl = allowEveryone;
+                    room.LastActivityUtc = DateTime.UtcNow;
+                    string role = p.IsHost ? "Хост" : "Адміністратор";
+                    room.AddChat("Система", allowEveryone
+                        ? $"{role} дозволив усім учасникам керувати плеєром і чергою."
+                        : $"{role} закріпив керування плеєром і чергою лише за хостом.", isSystem: true);
+                    sysMsg = room.Chat[^1];
+                }
+            }
 
-                room.AllowEveryoneControl = allowEveryone;
-                room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat("Система", allowEveryone
-                    ? "Хост дозволив усім учасникам керувати плеєром і чергою."
-                    : "Керування плеєром і чергою закріплено лише за хостом.", isSystem: true);
-                sysMsg = room.Chat[^1];
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Змінювати режим керування може лише хост кімнати або адміністратор сайту.");
+                return;
             }
 
             await Clients.Group(room.Code).SendAsync("ControlModeChanged", allowEveryone);
-            await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+            if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
         }
 
         public async Task TransferHost(string roomCode, string targetConnectionId)
@@ -371,22 +427,35 @@ namespace WebApplication1.Hubs
             int newHostUserId = 0;
             List<object>? participantsDto = null;
             WatchChatMessage? sysMsg = null;
+            bool denied = false;
 
             lock (room.SyncLock)
             {
                 var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
                 var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
-                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
+                if (actor == null || !IsHostOrAdmin(room, actor))
+                {
+                    denied = true;
+                }
+                else if (target != null && actor.ConnectionId != target.ConnectionId)
+                {
+                    actor.IsHost = false;
+                    target.IsHost = true;
+                    room.HostUserId = target.UserId;
+                    room.HostName = target.Username;
+                    newHostUserId = target.UserId;
+                    room.LastActivityUtc = DateTime.UtcNow;
+                    string role = actor.IsHost ? "Хост" : "Адміністратор";
+                    room.AddChat("Система", $"{role} {actor.Username} передав права хоста користувачу {target.Username}", isSystem: true);
+                    sysMsg = room.Chat[^1];
+                    participantsDto = room.ParticipantsDto();
+                }
+            }
 
-                actor.IsHost = false;
-                target.IsHost = true;
-                room.HostUserId = target.UserId;
-                room.HostName = target.Username;
-                newHostUserId = target.UserId;
-                room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat("Система", $"{actor.Username} передав права хоста користувачу {target.Username}", isSystem: true);
-                sysMsg = room.Chat[^1];
-                participantsDto = room.ParticipantsDto();
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Передавати права хоста може лише поточний хост або адміністратор.");
+                return;
             }
 
             if (participantsDto != null)
@@ -397,13 +466,95 @@ namespace WebApplication1.Hubs
             }
         }
 
-        public async Task KickParticipant(string roomCode, string targetConnectionId)
+        public async Task MuteParticipant(string roomCode, string targetConnectionId)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
+
+            bool muted = false;
+            List<object>? participantsDto = null;
+            WatchChatMessage? sysMsg = null;
+            bool denied = false;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
+                if (actor == null || !IsHostOrAdmin(room, actor))
+                {
+                    denied = true;
+                }
+                else if (target != null && target.InVoice)
+                {
+                    target.IsMuted = true;
+                    room.LastActivityUtc = DateTime.UtcNow;
+                    string role = actor.IsHost ? "Хост" : "Адміністратор";
+                    room.AddChat("Система", $"{role} вимкнув мікрофон учаснику {target.Username}", isSystem: true);
+                    sysMsg = room.Chat[^1];
+                    participantsDto = room.ParticipantsDto();
+                    muted = true;
+                }
+            }
+
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Вимкнути мікрофон учаснику може лише хост або адміністратор.");
+                return;
+            }
+
+            if (muted)
+            {
+                await Clients.Client(targetConnectionId).SendAsync("ForceMutedByHost", "Хост вимкнув ваш мікрофон.");
+                if (participantsDto != null) await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
+                if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+            }
+        }
+
+        public async Task DeleteChatMessage(string roomCode, string messageId)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || string.IsNullOrWhiteSpace(messageId)) return;
+
+            bool deleted = false;
+            bool denied = false;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (actor == null || !IsHostOrAdmin(room, actor))
+                {
+                    denied = true;
+                }
+                else
+                {
+                    deleted = room.DeleteChatMessage(messageId);
+                    if (deleted)
+                    {
+                        room.LastActivityUtc = DateTime.UtcNow;
+                    }
+                }
+            }
+
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Видаляти повідомлення може лише хост або адміністратор.");
+                return;
+            }
+
+            if (deleted)
+            {
+                await Clients.Group(room.Code).SendAsync("ChatMessageDeleted", messageId.Trim());
+            }
+        }
+
+        public async Task KickParticipant(string roomCode, string targetConnectionId, bool ban = true)
         {
             var room = _store.GetRoom(roomCode);
             if (room == null || string.IsNullOrWhiteSpace(targetConnectionId)) return;
 
             bool kicked = false;
             bool wasInVoice = false;
+            bool denied = false;
             List<object>? participantsDto = null;
             WatchChatMessage? sysMsg = null;
 
@@ -411,15 +562,34 @@ namespace WebApplication1.Hubs
             {
                 var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
                 var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
-                if (actor == null || !actor.IsHost || target == null || actor.ConnectionId == target.ConnectionId) return;
+                if (actor == null || !IsHostOrAdmin(room, actor))
+                {
+                    denied = true;
+                }
+                else if (target != null && actor.ConnectionId != target.ConnectionId)
+                {
+                    wasInVoice = target.InVoice;
+                    if (ban)
+                    {
+                        room.BanParticipant(target);
+                    }
+                    room.Participants.Remove(target);
+                    room.LastActivityUtc = DateTime.UtcNow;
+                    string role = actor.IsHost ? "Хост" : "Адміністратор";
+                    string actionText = ban
+                        ? $"{role} виключив та заблокував {target.Username} у цій кімнаті"
+                        : $"{role} виключив {target.Username} із кімнати";
+                    room.AddChat("Система", actionText, isSystem: true);
+                    sysMsg = room.Chat[^1];
+                    participantsDto = room.ParticipantsDto();
+                    kicked = true;
+                }
+            }
 
-                wasInVoice = target.InVoice;
-                room.Participants.Remove(target);
-                room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat("Система", $"Хост виключив {target.Username} із кімнати", isSystem: true);
-                sysMsg = room.Chat[^1];
-                participantsDto = room.ParticipantsDto();
-                kicked = true;
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Виключати учасників може лише хост або адміністратор.");
+                return;
             }
 
             if (kicked)
@@ -427,7 +597,9 @@ namespace WebApplication1.Hubs
                 _store.TryPopConnection(targetConnectionId, out _);
                 ClearConnectionRateLimits(targetConnectionId);
                 await Groups.RemoveFromGroupAsync(targetConnectionId, room.Code);
-                await Clients.Client(targetConnectionId).SendAsync("KickedFromRoom", "Хост виключив вас із кімнати.");
+                await Clients.Client(targetConnectionId).SendAsync("KickedFromRoom", ban
+                    ? "Хост виключив та заблокував вас у цій кімнаті."
+                    : "Хост виключив вас із кімнати.");
                 await Clients.Group(room.Code).SendAsync("CursorLeft", targetConnectionId);
                 if (wasInVoice) await Clients.Group(room.Code).SendAsync("VoiceUserLeft", targetConnectionId);
                 if (participantsDto != null) await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
@@ -440,21 +612,96 @@ namespace WebApplication1.Hubs
             var room = _store.GetRoom(roomCode);
             if (room == null) return;
 
-            bool isHost = false;
+            bool canClose = false;
+            string closerRole = "Хост";
+
             lock (room.SyncLock)
             {
                 var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                if (p != null && p.IsHost)
+                if (p != null && IsHostOrAdmin(room, p))
                 {
-                    isHost = true;
+                    canClose = true;
+                    closerRole = p.IsHost ? "Хост" : "Адміністратор";
                 }
             }
 
-            if (isHost)
+            if (!canClose)
             {
-                _store.TryRemoveRoom(room.Code);
-                await Clients.Group(room.Code).SendAsync("RoomEnded", "Хост завершив роботу кімнати.");
+                await Clients.Caller.SendAsync("RoomToast", "Закрити кімнату може лише хост або адміністратор сайту.");
+                return;
             }
+
+            _store.TryRemoveRoom(room.Code);
+            await Clients.Group(room.Code).SendAsync("RoomEnded", $"{closerRole} завершив роботу кімнати.");
+        }
+
+        public async Task ReportItem(string roomCode, string reportType, string targetId, string targetName, string reason)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null || string.IsNullOrWhiteSpace(reason)) return;
+
+            if (!AllowRate("report", 4000))
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Зачекайте кілька секунд перед наступною скаргою.");
+                return;
+            }
+
+            string cleanType = (reportType ?? string.Empty).Trim().ToLowerInvariant();
+            if (cleanType is not ("message" or "participant")) cleanType = "participant";
+
+            string cleanReason = reason.Trim();
+            if (cleanReason.Length > 160) cleanReason = cleanReason[..160];
+
+            string cleanTargetName = (targetName ?? string.Empty).Trim();
+            if (cleanTargetName.Length > 60) cleanTargetName = cleanTargetName[..60];
+            if (string.IsNullOrEmpty(cleanTargetName)) cleanTargetName = "Невідомо";
+
+            string cleanTargetId = (targetId ?? string.Empty).Trim();
+            if (cleanTargetId.Length > 64) cleanTargetId = cleanTargetId[..64];
+
+            string reporterName = "Гість";
+            int reporterUserId = 0;
+            lock (room.SyncLock)
+            {
+                var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (p != null)
+                {
+                    reporterName = p.Username;
+                    reporterUserId = p.UserId;
+                }
+            }
+
+            var httpReq = Context.GetHttpContext()?.Request;
+            string ip = httpReq != null ? AuditLogService.ResolveIp(httpReq) : "unknown";
+
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                User? reporterUser = null;
+                if (reporterUserId > 0)
+                {
+                    reporterUser = await db.Users.FindAsync(reporterUserId);
+                }
+
+                string auditAction = cleanType == "message" ? "WatchParty.ReportMessage" : "WatchParty.ReportParticipant";
+                string auditTarget = $"Кімната {room.Code}: {cleanTargetName} ({cleanTargetId})";
+                string auditDetails = $"Причина: {cleanReason}. Скаржник: {reporterName} (ID {reporterUserId})";
+
+                await _audit.RecordAsync(db, ip, reporterUser, auditAction, auditTarget, auditDetails);
+            }
+            catch { }
+
+            string typeLabel = cleanType == "message" ? "повідомлення в чаті" : "учасника";
+            string tgMsg =
+                $"🚩 <b>Скарга на {typeLabel} (Watch Together)</b>\n" +
+                $"Кімната: <code>{System.Net.WebUtility.HtmlEncode(room.Code)}</code> («{System.Net.WebUtility.HtmlEncode(room.Name)}»)\n" +
+                $"Ціль: <b>{System.Net.WebUtility.HtmlEncode(cleanTargetName)}</b>\n" +
+                $"Причина: <b>{System.Net.WebUtility.HtmlEncode(cleanReason)}</b>\n" +
+                $"Скаржник: {System.Net.WebUtility.HtmlEncode(reporterName)} (ID {reporterUserId}, {ip})";
+            _telegram.SendInBackground(tgMsg);
+
+            await Clients.Caller.SendAsync("RoomToast", "Дякуємо! Скаргу надіслано адміністраторам сайту.");
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
@@ -706,8 +953,7 @@ namespace WebApplication1.Hubs
             lock (room.SyncLock)
             {
                 var participant = room.Participants.FirstOrDefault(p => p.ConnectionId == Context.ConnectionId);
-                if (participant == null) return;
-                if (!participant.IsHost && !room.AllowEveryoneControl)
+                if (participant == null || !IsHostOrAdmin(room, participant))
                 {
                     denied = true;
                 }
@@ -722,7 +968,8 @@ namespace WebApplication1.Hubs
                     room.StateUpdatedAtUtc = DateTime.UtcNow;
                     room.LastActivityUtc = DateTime.UtcNow;
 
-                    room.AddChat("Система", $"{participant.Username} увімкнув: «{room.VideoTitle}»", isSystem: true);
+                    string role = participant.IsHost ? "Хост" : "Адміністратор";
+                    room.AddChat("Система", $"{role} {participant.Username} увімкнув: «{room.VideoTitle}»", isSystem: true);
                     sysMsg = room.Chat[^1];
 
                     videoPayload = new
@@ -740,7 +987,7 @@ namespace WebApplication1.Hubs
 
             if (denied)
             {
-                await Clients.Caller.SendAsync("RoomToast", "Змінювати відео може лише хост кімнати.");
+                await Clients.Caller.SendAsync("RoomToast", "Змінювати відеоджерело може лише хост кімнати або адміністратор сайту.");
                 return;
             }
             if (videoPayload != null) await Clients.Group(room.Code).SendAsync("VideoChanged", videoPayload);
@@ -876,16 +1123,40 @@ namespace WebApplication1.Hubs
 
             object? queueDto = null;
             WatchChatMessage? sysMsg = null;
+            bool denied = false;
+            bool empty = false;
+
             lock (room.SyncLock)
             {
                 var p = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
-                if (p == null || !p.IsHost || room.Queue.Count == 0) return;
+                if (p == null || !IsHostOrAdmin(room, p))
+                {
+                    denied = true;
+                }
+                else if (room.Queue.Count == 0)
+                {
+                    empty = true;
+                }
+                else
+                {
+                    room.Queue.Clear();
+                    room.LastActivityUtc = DateTime.UtcNow;
+                    string role = p.IsHost ? "Хост" : "Адміністратор";
+                    room.AddChat("Система", $"{role} {p.Username} очистив чергу відео", isSystem: true);
+                    sysMsg = room.Chat[^1];
+                    queueDto = room.QueueDto();
+                }
+            }
 
-                room.Queue.Clear();
-                room.LastActivityUtc = DateTime.UtcNow;
-                room.AddChat("Система", $"Хост {p.Username} очистив чергу відео", isSystem: true);
-                sysMsg = room.Chat[^1];
-                queueDto = room.QueueDto();
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Очищати чергу відео може лише хост кімнати або адміністратор сайту.");
+                return;
+            }
+            if (empty)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Черга відео вже порожня.");
+                return;
             }
 
             if (queueDto != null) await Clients.Group(room.Code).SendAsync("QueueUpdated", queueDto);

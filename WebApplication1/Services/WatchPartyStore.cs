@@ -11,8 +11,10 @@ namespace WebApplication1.Services
         public string Username { get; set; } = string.Empty;
         public string Badge { get; set; } = string.Empty;
         public bool IsHost { get; set; }
+        public bool IsAdmin { get; set; }
         public bool InVoice { get; set; }
         public bool IsMuted { get; set; }
+        public string IpHash { get; set; } = string.Empty;
         public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
     }
 
@@ -238,6 +240,35 @@ namespace WebApplication1.Services
         public WatchBingoState Bingo { get; } = new();
         public List<WatchHeatPoint> HeatPoints { get; } = new();
 
+        // Room-scoped Ban List
+        public HashSet<int> BannedUserIds { get; } = new();
+        public HashSet<string> BannedConnectionIds { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> BannedIpHashes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public bool IsBanned(int userId, string connectionId, string? ipHash)
+        {
+            if (userId > 0 && BannedUserIds.Contains(userId)) return true;
+            if (!string.IsNullOrEmpty(connectionId) && BannedConnectionIds.Contains(connectionId)) return true;
+            if (!string.IsNullOrEmpty(ipHash) && BannedIpHashes.Contains(ipHash)) return true;
+            return false;
+        }
+
+        public void BanParticipant(WatchParticipant participant)
+        {
+            if (participant.UserId > 0) BannedUserIds.Add(participant.UserId);
+            if (!string.IsNullOrEmpty(participant.ConnectionId)) BannedConnectionIds.Add(participant.ConnectionId);
+            if (!string.IsNullOrEmpty(participant.IpHash)) BannedIpHashes.Add(participant.IpHash);
+        }
+
+        public bool DeleteChatMessage(string messageId)
+        {
+            if (string.IsNullOrWhiteSpace(messageId)) return false;
+            var msg = Chat.FirstOrDefault(m => string.Equals(m.Id, messageId.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (msg == null) return false;
+            Chat.Remove(msg);
+            return true;
+        }
+
         public bool VerifyPassword(string? candidate)
         {
             if (string.IsNullOrEmpty(Password)) return true;
@@ -302,6 +333,7 @@ namespace WebApplication1.Services
                 p.Username,
                 p.Badge,
                 p.IsHost,
+                p.IsAdmin,
                 p.InVoice,
                 p.IsMuted
             }).ToList();

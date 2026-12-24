@@ -631,6 +631,20 @@
         .bingo-cell small { font-size: 10px; color: #fda4af; font-weight: 700; }
         .bingo-cell.win small { color: #86efac; }
         .seat-tag { font-size: 10px; opacity: 0.78; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,0.08); }
+        .report-opt {
+            display: flex; align-items: center; gap: 8px; padding: 8px 11px;
+            border-radius: 8px; background: #181822; border: 1px solid #2b2b3b;
+            font-size: 13px; color: #e4e4e7; cursor: pointer; transition: border-color 0.14s, background 0.14s;
+        }
+        .report-opt:hover { border-color: #e11d48; background: #20202d; }
+        .report-opt input[type="radio"] { accent-color: #e11d48; }
+        .chat-act-btn {
+            background: transparent; border: none; padding: 1px 3px; font-size: 11px;
+            cursor: pointer; opacity: 0.6; transition: opacity 0.12s, transform 0.12s;
+            line-height: 1; color: #a1a1aa; border-radius: 4px;
+        }
+        .chat-act-btn:hover { opacity: 1; transform: scale(1.15); }
+        .chat-del-btn:hover { color: #f87171; }
     </style>
 </head>
 <body class="dark-header">
@@ -849,16 +863,17 @@
 
                     <div id="emotion-heatmap-bar" class="hm-bar" aria-label="Теплова карта емоцій на таймлайні"></div>
                     <div id="sub-bar" class="sub-bar" style="display:none;">
+                        <span id="rm-src-hint" style="display:none;font-size:12.5px;color:#a1a1aa;align-items:center;gap:6px;"></span>
                         <span id="rm-audio-wrap" style="display:none;align-items:center;gap:6px;">
                             <span>Озвучка:</span>
                             <select id="rm-audio-sel" class="sub-sel" onchange="onRoomAudioChange()"></select>
                         </span>
-                        <span id="rm-sub-wrap" style="display:inline-flex;align-items:center;gap:6px;">
+                        <span id="rm-sub-wrap" style="display:none;align-items:center;gap:6px;">
                             <span>Субтитри:</span>
                             <select id="rm-sub-sel" class="sub-sel" style="display:none;" onchange="onRoomSubChange()"></select>
-                            <span id="rm-sub-empty-hint" style="font-size:11.5px;color:#71717a;">немає вбудованих</span>
+                            <span id="rm-sub-empty-hint" style="font-size:11.5px;color:#71717a;">Вбудованих субтитрів немає</span>
                         </span>
-                        <label class="d-btn-outline" style="padding:3px 8px;cursor:pointer;font-size:11.5px;">
+                        <label id="rm-custom-sub-lbl" class="d-btn-outline" style="padding:3px 8px;cursor:pointer;font-size:11.5px;display:inline-flex;align-items:center;">
                             + Свої .srt/.vtt
                             <input type="file" accept=".srt,.vtt" style="display:none;" onchange="loadLocalSubtitle(this)">
                         </label>
@@ -1132,6 +1147,28 @@
                     <li>У публічних кімнатах заборонено образливу поведінку та небажаний контент.</li>
                 </ul>
             </div>
+        </div>
+    </div>
+
+    <!-- REPORT ITEM MODAL -->
+    <div id="report-bg" class="modal-bg" role="dialog" aria-modal="true" onclick="if(event.target===this) closeReportModal()">
+        <div class="modal-panel" style="width:min(440px,100%);background:#16161c;border-color:#2c2c38;color:#f4f4f5;">
+            <div class="modal-top" style="border-bottom-color:#262632;">
+                <h3 id="report-modal-title" style="margin:0;color:#fff;">🚩 Поскаржитись</h3>
+                <button type="button" class="d-btn-outline" onclick="closeReportModal()">Закрити</button>
+            </div>
+            <p id="report-modal-sub" style="font-size:12.5px;color:#a1a1aa;margin:0 0 12px;line-height:1.4;"></p>
+            <label class="d-label">Оберіть причину скарги</label>
+            <div style="display:grid;gap:6px;margin-bottom:12px;">
+                <label class="report-opt"><input type="radio" name="report-reason" value="Спам або реклама" checked onchange="onReportReasonChange()"> <span>📢 Спам або реклама</span></label>
+                <label class="report-opt"><input type="radio" name="report-reason" value="Образи та нецензурна лексика" onchange="onReportReasonChange()"> <span>🤬 Образи та нецензурна лексика</span></label>
+                <label class="report-opt"><input type="radio" name="report-reason" value="Неприйнятний або шокуючий вміст" onchange="onReportReasonChange()"> <span>⚠️ Неприйнятний або шокуючий вміст</span></label>
+                <label class="report-opt"><input type="radio" name="report-reason" value="Перешкоджання перегляду / тролінг" onchange="onReportReasonChange()"> <span>🧌 Перешкоджання перегляду / тролінг</span></label>
+                <label class="report-opt"><input type="radio" name="report-reason" value="Заважає у голосовому чаті (шум, крики)" onchange="onReportReasonChange()"> <span>🔊 Заважає у голосовому чаті</span></label>
+                <label class="report-opt"><input type="radio" name="report-reason" value="custom" onchange="onReportReasonChange()"> <span>✏️ Інша причина...</span></label>
+            </div>
+            <input type="text" id="report-custom-txt" class="d-input" style="display:none;margin-bottom:12px;" placeholder="Опишіть коротко причину скарги..." maxlength="140">
+            <button type="button" class="d-btn-accent" style="width:100%;padding:10px;" onclick="submitReport()">Надіслати скаргу адміністратору</button>
         </div>
     </div>
 
@@ -1534,6 +1571,7 @@
             if (typeof win.closePollModal === 'function') win.closePollModal();
             if (typeof closeWatchHelpModal === 'function') closeWatchHelpModal();
             if (typeof win.closeBingoModal === 'function') win.closeBingoModal();
+            if (typeof closeReportModal === 'function') closeReportModal();
         });
 
         function joinByCode() {
@@ -1661,6 +1699,26 @@
                 showToast(reason || 'Вас виключено з кімнати', 'error');
                 leaveRoom(true);
             });
+            conn.on('ForceMutedByHost', (msg) => {
+                showToast(msg || 'Хост вимкнув ваш мікрофон', 'warning');
+                if (inVoice && localStream) {
+                    voiceMuted = true;
+                    localStream.getAudioTracks().forEach(t => t.enabled = false);
+                    updateVoiceButtons();
+                }
+            });
+            conn.on('ChatMessageDeleted', (msgId) => {
+                const el = document.querySelector(`.chat-msg[data-msg-id="${msgId}"]`);
+                if (el) {
+                    el.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+                    el.style.opacity = '0';
+                    el.style.transform = 'translateX(-10px)';
+                    setTimeout(() => el.remove(), 220);
+                }
+                if (currentRoom?.chat) {
+                    currentRoom.chat = currentRoom.chat.filter(m => m.id !== msgId);
+                }
+            });
             conn.on('VoiceSignal', async (sig) => await handleVoiceSignal(sig));
 
             conn.on('QueueUpdated', (list) => renderQueue(list));
@@ -1707,31 +1765,36 @@
             }
         }
 
+        function canModerateRoom() {
+            return isHost || (typeof AppState !== 'undefined' && AppState.isAdmin());
+        }
+
         function updateRoleUI() {
+            const canMod = canModerateRoom();
             const ctrlBtn = $id('btn-ctrl-mode');
             if (ctrlBtn) {
-                ctrlBtn.style.display = isHost ? 'flex' : 'none';
+                ctrlBtn.style.display = canMod ? 'flex' : 'none';
                 ctrlBtn.textContent = allowEveryone ? 'Керують: Усі' : 'Керує: Тільки хост';
             }
             const hostSec = $id('rm-menu-host-sec');
-            if (hostSec) hostSec.style.display = isHost ? 'block' : 'none';
+            if (hostSec) hostSec.style.display = canMod ? 'block' : 'none';
             const clrQBtn = $id('btn-clear-queue-host');
-            if (clrQBtn) clrQBtn.style.display = (isHost && roomQueue.length > 0) ? 'flex' : 'none';
+            if (clrQBtn) clrQBtn.style.display = (canMod && roomQueue.length > 0) ? 'flex' : 'none';
 
-            $id('btn-change-vid').style.display = canControlPlayer() ? 'inline-block' : 'none';
+            $id('btn-change-vid').style.display = canMod ? 'inline-block' : 'none';
             $id('btn-add-queue').style.display = canControlPlayer() ? 'flex' : 'none';
             $id('btn-next-queue').style.display = (canControlPlayer() && roomQueue.length > 0) ? 'flex' : 'none';
 
             const roleText = isHost
                 ? 'Ви — хост кімнати'
-                : (allowEveryone ? 'Керування для всіх' : 'Керує хост');
+                : (AppState.isAdmin() ? 'Ви — адміністратор сайту' : (allowEveryone ? 'Керування для всіх' : 'Керує хост'));
             const rh = $id('rm-role-hint');
             if (rh) rh.textContent = roleText;
 
             const rp = $id('rm-role-pill');
             if (rp) {
-                rp.className = 'status-chip' + (isHost ? ' host' : allowEveryone ? ' ctrl' : '');
-                rp.textContent = isHost ? '👑 Ви — хост' : (allowEveryone ? '🎮 Керують усі' : '👁 Глядач');
+                rp.className = 'status-chip' + (isHost ? ' host' : AppState.isAdmin() ? ' host' : allowEveryone ? ' ctrl' : '');
+                rp.textContent = isHost ? '👑 Ви — хост' : (AppState.isAdmin() ? '🛡️ Адмін сайту' : (allowEveryone ? '🎮 Керують усі' : '👁 Глядач'));
             }
         }
 
@@ -1753,6 +1816,21 @@
 
             const ytId = extractYouTubeId(url);
             if (sourceType === 'youtube' || ytId) {
+                const sBar = $id('sub-bar');
+                const sHint = $id('rm-src-hint');
+                const aWrap = $id('rm-audio-wrap');
+                const subWrap = $id('rm-sub-wrap');
+                const cSubLbl = $id('rm-custom-sub-lbl');
+
+                if (sBar) sBar.style.display = 'flex';
+                if (sHint) {
+                    sHint.style.display = 'inline-flex';
+                    sHint.textContent = 'ℹ️ Джерело YouTube: вибір субтитрів і мови доступний безпосередньо в плеєрі (кнопки CC та ⚙️)';
+                }
+                if (aWrap) aWrap.style.display = 'none';
+                if (subWrap) subWrap.style.display = 'none';
+                if (cSubLbl) cSubLbl.style.display = 'none';
+
                 if (!ytId) {
                     mount.innerHTML = '<div style="color:#a1a1aa;">Некоректне YouTube посилання.</div>';
                     return;
@@ -1815,6 +1893,21 @@
             }
 
             if (sourceType === 'embed') {
+                const sBar = $id('sub-bar');
+                const sHint = $id('rm-src-hint');
+                const aWrap = $id('rm-audio-wrap');
+                const subWrap = $id('rm-sub-wrap');
+                const cSubLbl = $id('rm-custom-sub-lbl');
+
+                if (sBar) sBar.style.display = 'flex';
+                if (sHint) {
+                    sHint.style.display = 'inline-flex';
+                    sHint.textContent = 'ℹ️ Зовнішній плеєр: субтитри та озвучка налаштовуються у вікні трансляції';
+                }
+                if (aWrap) aWrap.style.display = 'none';
+                if (subWrap) subWrap.style.display = 'none';
+                if (cSubLbl) cSubLbl.style.display = 'none';
+
                 const ifr = document.createElement('iframe');
                 ifr.src = url;
                 ifr.style.cssText = 'width:100%;height:100%;border:0;background:#000;';
@@ -1886,8 +1979,14 @@
             $id('sub-bar').style.display = 'flex';
             const aWrap = $id('rm-audio-wrap');
             const aSel = $id('rm-audio-sel');
+            const subWrap = $id('rm-sub-wrap');
             const sSel = $id('rm-sub-sel');
             const sHint = $id('rm-sub-empty-hint');
+            const srcHint = $id('rm-src-hint');
+            const cSubLbl = $id('rm-custom-sub-lbl');
+
+            if (srcHint) srcHint.style.display = 'none';
+            if (cSubLbl) cSubLbl.style.display = 'inline-flex';
 
             const tracks = media?.audioTracks || [];
             if (tracks.length > 1) {
@@ -1907,12 +2006,13 @@
                 video.appendChild(tr);
                 sSel.innerHTML += `<option value="${i}" ${s.isDefault ? 'selected' : ''}>${escapeHtml(s.label)}</option>`;
             });
+            if (subWrap) subWrap.style.display = 'inline-flex';
             if (subs.length > 0) {
                 sSel.style.display = 'inline-block';
                 if (sHint) sHint.style.display = 'none';
             } else {
                 sSel.style.display = 'none';
-                if (sHint) { sHint.style.display = 'inline'; sHint.textContent = 'немає вбудованих'; }
+                if (sHint) { sHint.style.display = 'inline'; sHint.textContent = 'Вбудованих субтитрів немає'; }
             }
         }
 
@@ -1952,6 +2052,7 @@
                 const sel = $id('rm-sub-sel');
                 sel.innerHTML += `<option value="${newIdx}" selected>${escapeHtml(f.name)}</option>`;
                 sel.style.display = 'inline-block';
+                const subWrap = $id('rm-sub-wrap'); if (subWrap) subWrap.style.display = 'inline-flex';
                 const sHint = $id('rm-sub-empty-hint'); if (sHint) sHint.style.display = 'none';
                 onRoomSubChange();
                 showToast(`Субтитри «${f.name}» підключено`, 'success');
@@ -2192,19 +2293,83 @@
             try { localStorage.setItem('terasa_wt_onboarded_v1', '1'); } catch { }
         }
         function clearRoomQueueHost() {
-            if (!conn || !currentRoom || !isHost) return;
+            if (!conn || !currentRoom || !canModerateRoom()) return;
             if (!confirm('Очистити всю чергу відео для всіх учасників кімнати?')) return;
             conn.invoke('ClearQueue', currentRoom.code).catch(() => {});
         }
         function transferHostTo(targetConnId, targetName) {
-            if (!conn || !currentRoom || !isHost) return;
+            if (!conn || !currentRoom || !canModerateRoom()) return;
             if (!confirm(`Передати права хоста користувачу «${targetName}»?`)) return;
             conn.invoke('TransferHost', currentRoom.code, targetConnId).catch(() => {});
         }
+        function muteParticipantInRoom(targetConnId, targetName) {
+            if (!conn || !currentRoom || !canModerateRoom()) return;
+            if (!confirm(`Примусово вимкнути мікрофон учаснику «${targetName}»?`)) return;
+            conn.invoke('MuteParticipant', currentRoom.code, targetConnId).catch(() => {});
+        }
         function kickParticipantFromRoom(targetConnId, targetName) {
-            if (!conn || !currentRoom || !isHost) return;
-            if (!confirm(`Виключити користувача «${targetName}» із кімнати?`)) return;
-            conn.invoke('KickParticipant', currentRoom.code, targetConnId).catch(() => {});
+            if (!conn || !currentRoom || !canModerateRoom()) return;
+            if (!confirm(`Виключити та заблокувати учасника «${targetName}» у цій кімнаті?`)) return;
+            conn.invoke('KickParticipant', currentRoom.code, targetConnId, true).catch(() => {});
+        }
+
+        let currentReportType = 'participant';
+        let currentReportTargetId = '';
+        let currentReportTargetName = '';
+
+        function openReportModal(type, targetId, targetName) {
+            currentReportType = type;
+            currentReportTargetId = targetId || '';
+            currentReportTargetName = targetName || '';
+            const titleEl = $id('report-modal-title');
+            if (titleEl) {
+                titleEl.textContent = type === 'message'
+                    ? '🚩 Скарга на повідомлення'
+                    : `🚩 Скарга на учасника ${targetName}`;
+            }
+            const subEl = $id('report-modal-sub');
+            if (subEl) {
+                subEl.textContent = type === 'message'
+                    ? `Повідомлення від автора «${targetName}». Скарга буде перевірена адміністрацією сайту.`
+                    : `Учасник «${targetName}». Скарга буде перевірена адміністрацією сайту.`;
+            }
+            const rad = document.querySelector('input[name="report-reason"][value="Спам або реклама"]');
+            if (rad) rad.checked = true;
+            const customInp = $id('report-custom-txt');
+            if (customInp) {
+                customInp.style.display = 'none';
+                customInp.value = '';
+            }
+            $id('report-bg')?.classList.add('open');
+        }
+
+        function closeReportModal() {
+            $id('report-bg')?.classList.remove('open');
+        }
+
+        function onReportReasonChange() {
+            const checked = document.querySelector('input[name="report-reason"]:checked');
+            const customInp = $id('report-custom-txt');
+            if (customInp) {
+                customInp.style.display = checked && checked.value === 'custom' ? 'block' : 'none';
+                if (checked && checked.value === 'custom') customInp.focus();
+            }
+        }
+
+        function submitReport() {
+            if (!conn || !currentRoom) return;
+            const checked = document.querySelector('input[name="report-reason"]:checked');
+            let reason = checked ? checked.value : 'Інше';
+            if (reason === 'custom') {
+                reason = ($id('report-custom-txt')?.value || '').trim();
+                if (!reason) {
+                    showToast('Вкажіть причину скарги', 'warning');
+                    return;
+                }
+            }
+            conn.invoke('ReportItem', currentRoom.code, currentReportType, currentReportTargetId, currentReportTargetName, reason)
+                .catch(() => { showToast('Не вдалося надіслати скаргу', 'error'); });
+            closeReportModal();
         }
 
         function manualResync() {
@@ -2214,7 +2379,7 @@
         }
 
         function toggleHostControlMode() {
-            if (!conn || !currentRoom || !isHost) return;
+            if (!conn || !currentRoom || !canModerateRoom()) return;
             conn.invoke('ToggleControlMode', currentRoom.code, !allowEveryone).catch(() => {});
         }
 
@@ -2380,10 +2545,27 @@
             const feed = $id('chat-feed');
             const div = document.createElement('div');
             div.className = 'chat-msg' + (m.isSystem ? ' sys' : '');
+            if (m.id) div.setAttribute('data-msg-id', m.id);
             if (m.isSystem) {
                 div.textContent = `${m.time} • ${m.text}`;
             } else {
-                div.innerHTML = `<div class="chat-meta"><strong>${escapeHtml(m.sender)}${m.isHost ? ' (Хост)' : ''}${m.senderBadge ? `<span class="chat-badge">${escapeHtml(m.senderBadge)}</span>` : ''}</strong><span>${escapeHtml(m.time)}</span></div><div>${formatChatTextWithTimecodes(m.text)}</div>`;
+                const canMod = canModerateRoom();
+                const delBtnHtml = canMod && m.id
+                    ? `<button type="button" class="chat-act-btn chat-del-btn" title="Видалити повідомлення" onclick="deleteChatMessage('${escapeJsArg(m.id)}')">🗑️</button>`
+                    : '';
+                const reportBtnHtml = m.id
+                    ? `<button type="button" class="chat-act-btn" title="Поскаржитись на повідомлення" onclick="openReportModal('message', '${escapeJsArg(m.id)}', '${escapeJsArg(m.sender)}')">🚩</button>`
+                    : '';
+                div.innerHTML = `
+                    <div class="chat-meta">
+                        <strong>${escapeHtml(m.sender)}${m.isHost ? ' (Хост)' : ''}${m.senderBadge ? `<span class="chat-badge">${escapeHtml(m.senderBadge)}</span>` : ''}</strong>
+                        <div style="display:inline-flex;align-items:center;gap:5px;">
+                            <span>${escapeHtml(m.time)}</span>
+                            ${reportBtnHtml}
+                            ${delBtnHtml}
+                        </div>
+                    </div>
+                    <div>${formatChatTextWithTimecodes(m.text)}</div>`;
             }
             feed.appendChild(div);
             feed.scrollTop = feed.scrollHeight;
@@ -2392,6 +2574,12 @@
                 updateMobileUnreadUI();
             }
             if (typeof win.syncMessageToPip === "function") win.syncMessageToPip(m);
+        }
+
+        function deleteChatMessage(msgId) {
+            if (!conn || !currentRoom || !msgId) return;
+            if (!confirm('Видалити це повідомлення з чату кімнати?')) return;
+            conn.invoke('DeleteChatMessage', currentRoom.code, msgId).catch(() => {});
         }
 
 
@@ -2466,6 +2654,7 @@
             const up = $id('rm-users-pill');
             if (up) up.textContent = `👥 ${roomParticipants.length}`;
             const myConnId = conn?.connectionId || '';
+            const canMod = canModerateRoom();
 
             $id('part-list').innerHTML = roomParticipants.map(p => {
                 const isMe = p.connectionId === myConnId;
@@ -2478,10 +2667,14 @@
                         <span>${escapeHtml(p.username)}${isMe ? ' (Ви)' : ''}${p.badge ? `<span class="chat-badge">${escapeHtml(p.badge)}</span>` : ''}</span>
                         <div style="display:flex;gap:5px;align-items:center;">
                             ${p.inVoice ? `<span class="pill ${p.isMuted ? 'pill-red' : 'pill-green'}">${p.isMuted ? '🔇' : '🎙'}</span>` : ''}
-                            ${p.isHost ? '<span class="pill pill-amber">Хост</span>' : '<span class="pill pill-gray">Глядач</span>'}
-                            ${(isHost && !isMe) ? `
+                            ${p.isHost ? '<span class="pill pill-amber">Хост</span>' : (p.isAdmin ? '<span class="pill pill-blue">Адмін</span>' : '<span class="pill pill-gray">Глядач</span>')}
+                            ${(canMod && !isMe) ? `
+                                ${p.inVoice && !p.isMuted ? `<button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;" title="Примусово вимкнути мікрофон" onclick="muteParticipantInRoom('${escapeJsArg(p.connectionId)}', '${escapeJsArg(p.username)}')">🔇</button>` : ''}
                                 <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;" title="Передати права хоста" onclick="transferHostTo('${escapeJsArg(p.connectionId)}', '${escapeJsArg(p.username)}')">👑</button>
-                                <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;color:#fca5a5;" title="Виключити з кімнати" onclick="kickParticipantFromRoom('${escapeJsArg(p.connectionId)}', '${escapeJsArg(p.username)}')">✕</button>
+                                <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;color:#fca5a5;" title="Кікнути та заблокувати в кімнаті" onclick="kickParticipantFromRoom('${escapeJsArg(p.connectionId)}', '${escapeJsArg(p.username)}')">🚫</button>
+                            ` : ''}
+                            ${!isMe ? `
+                                <button type="button" class="d-btn-outline" style="padding:1px 6px;font-size:11px;color:#a1a1aa;" title="Поскаржитись на учасника" onclick="openReportModal('participant', '${escapeJsArg(p.connectionId)}', '${escapeJsArg(p.username)}')">🚩</button>
                             ` : ''}
                         </div>
                     </div>

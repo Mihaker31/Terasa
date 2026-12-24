@@ -12,7 +12,7 @@ namespace WebApplication1.Services
 
         public async Task RecordAsync(
             AppDbContext db,
-            HttpRequest request,
+            string ipAddress,
             User? actor,
             string action,
             string target,
@@ -27,12 +27,23 @@ namespace WebApplication1.Services
                     Action = action.Length > 80 ? action[..80] : action,
                     Target = target.Length > 140 ? target[..140] : target,
                     Details = details.Length > 400 ? details[..400] : details,
-                    IpAddress = ResolveIp(request),
+                    IpAddress = string.IsNullOrWhiteSpace(ipAddress) ? "unknown" : ipAddress,
                     CreatedAt = DateTime.Now
                 });
                 await db.SaveChangesAsync();
             }
             catch { }
+        }
+
+        public async Task RecordAsync(
+            AppDbContext db,
+            HttpRequest request,
+            User? actor,
+            string action,
+            string target,
+            string details = "")
+        {
+            await RecordAsync(db, ResolveIp(request), actor, action, target, details);
         }
     }
 }
