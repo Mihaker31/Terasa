@@ -239,10 +239,21 @@ using (var scope = app.Services.CreateScope())
     if (usePostgres)
     {
         EnsureColumn(db, "Users", "CanAccessBuilder3D", "BOOLEAN NOT NULL DEFAULT FALSE", true);
+        EnsureColumn(db, "Users", "SessionVersion", "INTEGER NOT NULL DEFAULT 1", true);
+        EnsureColumn(db, "Users", "LastLoginAtUtc", "TIMESTAMP NULL", true);
         EnsureColumn(db, "AccessRules", "AllowBuilder3D", "BOOLEAN NOT NULL DEFAULT FALSE", true);
         EnsureColumn(db, "GameMods", "SourceUrl", "TEXT NOT NULL DEFAULT ''", true);
         EnsureColumn(db, "GameMods", "LicenseInfo", "TEXT NOT NULL DEFAULT ''", true);
         EnsureColumn(db, "MediaItems", "SourceLicense", "TEXT NOT NULL DEFAULT ''", true);
+        ExecDdl(db, @"CREATE TABLE IF NOT EXISTS ""UserLoginHistories"" (
+            ""Id"" SERIAL PRIMARY KEY,
+            ""UserId"" INTEGER NOT NULL,
+            ""IpAddress"" TEXT NOT NULL DEFAULT '',
+            ""DeviceLabel"" TEXT NOT NULL DEFAULT '',
+            ""UserAgent"" TEXT NOT NULL DEFAULT '',
+            ""Success"" BOOLEAN NOT NULL DEFAULT TRUE,
+            ""Reason"" TEXT NOT NULL DEFAULT '',
+            ""CreatedAtUtc"" TIMESTAMP NOT NULL DEFAULT NOW());");
         ExecDdl(db, @"CREATE TABLE IF NOT EXISTS ""AuditLogs"" (
             ""Id"" SERIAL PRIMARY KEY,
             ""ActorUserId"" INTEGER NOT NULL DEFAULT 0,
@@ -267,14 +278,60 @@ using (var scope = app.Services.CreateScope())
             ""UserId"" INTEGER NOT NULL,
             ""Score"" INTEGER NOT NULL DEFAULT 5,
             ""UpdatedAt"" TIMESTAMP NOT NULL DEFAULT NOW());");
+        ExecDdl(db, @"CREATE TABLE IF NOT EXISTS ""MediaAudioTracks"" (
+            ""Id"" SERIAL PRIMARY KEY,
+            ""MediaItemId"" INTEGER NOT NULL,
+            ""LanguageCode"" TEXT NOT NULL DEFAULT 'uk',
+            ""Label"" TEXT NOT NULL DEFAULT 'Українська',
+            ""TrackKind"" TEXT NOT NULL DEFAULT 'VideoDub',
+            ""StreamUrl"" TEXT NOT NULL DEFAULT '',
+            ""IsDefault"" BOOLEAN NOT NULL DEFAULT FALSE,
+            CONSTRAINT ""FK_MediaAudioTracks_MediaItems"" FOREIGN KEY (""MediaItemId"") REFERENCES ""MediaItems"" (""Id"") ON DELETE CASCADE);");
+        ExecDdl(db, @"CREATE TABLE IF NOT EXISTS ""MediaSubtitles"" (
+            ""Id"" SERIAL PRIMARY KEY,
+            ""MediaItemId"" INTEGER NOT NULL,
+            ""LanguageCode"" TEXT NOT NULL DEFAULT 'uk',
+            ""Label"" TEXT NOT NULL DEFAULT 'Українська',
+            ""VttContent"" TEXT NOT NULL DEFAULT '',
+            ""IsDefault"" BOOLEAN NOT NULL DEFAULT FALSE,
+            CONSTRAINT ""FK_MediaSubtitles_MediaItems"" FOREIGN KEY (""MediaItemId"") REFERENCES ""MediaItems"" (""Id"") ON DELETE CASCADE);");
+        ExecDdl(db, @"CREATE TABLE IF NOT EXISTS ""ModReviews"" (
+            ""Id"" SERIAL PRIMARY KEY,
+            ""ModId"" INTEGER NOT NULL,
+            ""UserId"" INTEGER NOT NULL,
+            ""AuthorName"" TEXT NOT NULL DEFAULT '',
+            ""Rating"" INTEGER NOT NULL DEFAULT 5,
+            ""Comment"" TEXT NOT NULL DEFAULT '',
+            ""CreatedAt"" TIMESTAMP NOT NULL DEFAULT NOW());");
+
+        // Performance & security indexes (idempotent)
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_UserLoginHistories_UserId_CreatedAtUtc"" ON ""UserLoginHistories"" (""UserId"", ""CreatedAtUtc"" DESC);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_AuditLogs_CreatedAt"" ON ""AuditLogs"" (""CreatedAt"" DESC);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_WatchProgresses_UserId_MediaItemId"" ON ""WatchProgresses"" (""UserId"", ""MediaItemId"");");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_UserWatchlists_UserId_MediaItemId"" ON ""UserWatchlists"" (""UserId"", ""MediaItemId"");");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_MediaRoomRatings_MediaItemId_UserId"" ON ""MediaRoomRatings"" (""MediaItemId"", ""UserId"");");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_AccessRules_IdentifierType_Identifier"" ON ""AccessRules"" (""IdentifierType"", ""Identifier"");");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_Users_Email"" ON ""Users"" (""Email"");");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS ""IX_Users_Phone"" ON ""Users"" (""Phone"");");
     }
     else
     {
         EnsureColumn(db, "Users", "CanAccessBuilder3D", "INTEGER NOT NULL DEFAULT 0", false);
+        EnsureColumn(db, "Users", "SessionVersion", "INTEGER NOT NULL DEFAULT 1", false);
+        EnsureColumn(db, "Users", "LastLoginAtUtc", "TEXT NULL", false);
         EnsureColumn(db, "AccessRules", "AllowBuilder3D", "INTEGER NOT NULL DEFAULT 0", false);
         EnsureColumn(db, "GameMods", "SourceUrl", "TEXT NOT NULL DEFAULT ''", false);
         EnsureColumn(db, "GameMods", "LicenseInfo", "TEXT NOT NULL DEFAULT ''", false);
         EnsureColumn(db, "MediaItems", "SourceLicense", "TEXT NOT NULL DEFAULT ''", false);
+        ExecDdl(db, @"CREATE TABLE IF NOT EXISTS UserLoginHistories (
+            Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            UserId INTEGER NOT NULL,
+            IpAddress TEXT NOT NULL DEFAULT '',
+            DeviceLabel TEXT NOT NULL DEFAULT '',
+            UserAgent TEXT NOT NULL DEFAULT '',
+            Success INTEGER NOT NULL DEFAULT 1,
+            Reason TEXT NOT NULL DEFAULT '',
+            CreatedAtUtc TEXT NOT NULL);");
         ExecDdl(db, @"CREATE TABLE IF NOT EXISTS AuditLogs (
             Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
             ActorUserId INTEGER NOT NULL DEFAULT 0,
@@ -324,6 +381,16 @@ using (var scope = app.Services.CreateScope())
             Rating INTEGER NOT NULL DEFAULT 5,
             Comment TEXT NOT NULL DEFAULT '',
             CreatedAt TEXT NOT NULL);");
+
+        // Performance & security indexes (idempotent)
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_UserLoginHistories_UserId_CreatedAtUtc ON UserLoginHistories (UserId, CreatedAtUtc DESC);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_AuditLogs_CreatedAt ON AuditLogs (CreatedAt DESC);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_WatchProgresses_UserId_MediaItemId ON WatchProgresses (UserId, MediaItemId);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_UserWatchlists_UserId_MediaItemId ON UserWatchlists (UserId, MediaItemId);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_MediaRoomRatings_MediaItemId_UserId ON MediaRoomRatings (MediaItemId, UserId);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_AccessRules_IdentifierType_Identifier ON AccessRules (IdentifierType, Identifier);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_Users_Email ON Users (Email);");
+        ExecDdl(db, @"CREATE INDEX IF NOT EXISTS IX_Users_Phone ON Users (Phone);");
     }
 
     var owner = db.Users.FirstOrDefault(u => u.Role == "Owner");
