@@ -131,6 +131,74 @@
             background: linear-gradient(145deg, rgba(22, 163, 74, 0.09), #15151f 55%);
             border-color: rgba(34, 197, 94, 0.28);
         }
+        .adm-card.r2-card {
+            background: linear-gradient(145deg, rgba(249, 115, 22, 0.08), #15151f 55%);
+            border-color: rgba(249, 115, 22, 0.3);
+        }
+        .r2-details > summary {
+            list-style: none;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            user-select: none;
+        }
+        .r2-details > summary::-webkit-details-marker { display: none; }
+        .r2-cors-box {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 10px;
+            background: #101018;
+            border: 1px solid #2b2b3d;
+            font-size: 12px;
+            color: #a1a1aa;
+        }
+        .r2-cors-box pre {
+            margin: 8px 0 0;
+            padding: 10px;
+            border-radius: 8px;
+            background: #0a0a10;
+            border: 1px solid #232333;
+            color: #e4e4e7;
+            font-family: Consolas, monospace;
+            font-size: 11.5px;
+            overflow-x: auto;
+            white-space: pre;
+        }
+        .up-prog-wrap {
+            display: none;
+            margin: -4px 0 12px;
+            padding: 10px 12px;
+            border-radius: 9px;
+            background: #11111a;
+            border: 1px solid #2a2a3c;
+            font-size: 12px;
+        }
+        .up-prog-wrap.show { display: block; }
+        .up-prog-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            color: #e4e4e7;
+        }
+        .up-prog-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: #232334;
+            overflow: hidden;
+        }
+        .up-prog-bar {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #f97316, #e11d48);
+            transition: width 0.15s ease;
+        }
         .adm-card h2 {
             margin: 0 0 10px 0;
             font-size: 17.5px;
@@ -418,7 +486,7 @@
                         <div class="adm-card-head">
                             <h2>Автозаповнення з TMDB</h2>
                             <div class="inline-row">
-                                <input type="password" id="tmdb-key" class="input" style="margin:0;width:210px;padding:6px 10px;" autocomplete="new-password" placeholder="TMDB API Key">
+                                <input type="password" id="tmdb-key" class="input" style="margin:0;width:240px;padding:6px 10px;" autocomplete="new-password" placeholder="TMDB API Key або Read Token">
                                 <button type="button" class="btn btn-outline btn-sm" onclick="saveTmdbKey()">Зберегти ключ</button>
                             </div>
                         </div>
@@ -427,6 +495,63 @@
                             <button type="button" id="btn-tmdb-search" class="btn btn-dark btn-sm" style="height:39px;" onclick="searchTmdb()">🔍 Знайти</button>
                         </div>
                         <div id="tmdb-results" class="tmdb-grid"></div>
+                    </div>
+
+                    <div class="adm-card r2-card">
+                        <details id="r2-details" class="r2-details">
+                            <summary>
+                                <div class="inline-row" style="gap:10px;">
+                                    <h3 style="margin:0;">☁️ Cloudflare R2 — Хмарне відеосховище</h3>
+                                    <span id="r2-status-pill" class="pill pill-gray">Перевірка...</span>
+                                </div>
+                                <span style="font-size:12px;color:#a1a1aa;">Налаштувати ▾</span>
+                            </summary>
+
+                            <p style="margin:12px 0 12px;font-size:12.5px;color:#b4b4c0;line-height:1.5;">
+                                Пряме завантаження фільмів (до 10 ГБ) і озвучок з браузера напряму в Cloudflare R2 без навантаження на RAM і трафік Railway (0$ за вихідний трафік). Секретні ключі зберігаються лише на сервері.
+                            </p>
+
+                            <div class="three">
+                                <div>
+                                    <label class="label" for="r2-account">Account ID *</label>
+                                    <input type="text" id="r2-account" class="input" placeholder="32 hex-символи з R2 Dashboard">
+                                </div>
+                                <div>
+                                    <label class="label" for="r2-bucket">Назва бакета (Bucket) *</label>
+                                    <input type="text" id="r2-bucket" class="input" placeholder="terasa-media">
+                                </div>
+                                <div>
+                                    <label class="label" for="r2-public">Публічний URL бакета *</label>
+                                    <input type="text" id="r2-public" class="input" placeholder="https://pub-xxxx.r2.dev">
+                                </div>
+                            </div>
+
+                            <div class="two">
+                                <div>
+                                    <label class="label" for="r2-access">Access Key ID *</label>
+                                    <input type="password" id="r2-access" class="input" autocomplete="new-password" placeholder="Введіть Access Key ID">
+                                </div>
+                                <div>
+                                    <label class="label" for="r2-secret">Secret Access Key *</label>
+                                    <input type="password" id="r2-secret" class="input" autocomplete="new-password" placeholder="Введіть Secret Access Key">
+                                </div>
+                            </div>
+
+                            <div class="inline-row" style="margin-top:4px;">
+                                <button type="button" id="btn-r2-save" class="btn btn-primary btn-sm" onclick="saveR2Config()">Зберегти R2</button>
+                                <button type="button" id="btn-r2-test" class="btn btn-outline btn-sm" onclick="testR2Connection()">🔌 Перевірити з'єднання</button>
+                                <button type="button" class="btn btn-danger btn-sm" onclick="clearR2Config()">Очистити R2</button>
+                                <span id="r2-env-hint" style="font-size:12px;color:#a1a1aa;"></span>
+                            </div>
+
+                            <div class="r2-cors-box">
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    <span><strong>CORS Policy у Cloudflare R2</strong> (Bucket → Settings → CORS Policy — потрібно один раз для прямого завантаження з браузера):</span>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="copyR2CorsJson()">📋 Копіювати CORS JSON</button>
+                                </div>
+                                <pre id="r2-cors-json"></pre>
+                            </div>
+                        </details>
                     </div>
 
                     <div class="adm-card">
@@ -449,12 +574,22 @@
                         <label class="label" for="m-source">Джерело та права використання (ліцензія)</label>
                         <input type="text" id="m-source" class="input" placeholder="Public Domain / Creative Commons / Офіційний стрім">
 
-                        <label class="label" for="m-url">Відео (.m3u8 HLS / .mp4 URL або завантажити MP4 до 300 МБ)</label>
+                        <label class="label" id="m-url-label" for="m-url">Відео (.m3u8 HLS / .mp4 URL або завантажити файл до 520 МБ локально)</label>
                         <div class="inline-row" style="margin-bottom:12px;">
                             <input type="text" id="m-url" class="input" style="margin:0;flex:1;min-width:200px;" placeholder="Посилання на сторінку фільму, .mp4 або .m3u8">
                             <button type="button" id="btn-extract-vid" class="btn btn-outline btn-sm" style="height:39px;" onclick="extractCinemaPageUrl()">🔍 Витягти відео</button>
-                            <input type="file" id="m-vfile" accept=".mp4,.webm,.m4v" style="display:none;" onchange="uploadCinemaFile('video','m-vfile','m-url')">
-                            <button type="button" class="btn btn-outline btn-sm" style="height:39px;" onclick="document.getElementById('m-vfile').click()">⬆ MP4</button>
+                            <input type="file" id="m-vfile" accept=".mp4,.webm,.m4v,.mkv" style="display:none;" onchange="uploadCinemaFile('video','m-vfile','m-url','m-upload-progress')">
+                            <button type="button" id="btn-m-upload" class="btn btn-outline btn-sm" style="height:39px;" onclick="document.getElementById('m-vfile').click()">⬆ MP4</button>
+                        </div>
+                        <div id="m-upload-progress" class="up-prog-wrap">
+                            <div class="up-prog-top">
+                                <span data-role="label">Підготовка...</span>
+                                <div class="inline-row" style="gap:8px;">
+                                    <span data-role="pct" style="font-weight:700;">0%</span>
+                                    <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px;" onclick="cancelActiveUpload('m-upload-progress')">Скасувати</button>
+                                </div>
+                            </div>
+                            <div class="up-prog-track"><div class="up-prog-bar" data-role="bar"></div></div>
                         </div>
 
                         <label class="label" for="m-poster">URL постера</label>
@@ -482,9 +617,19 @@
                                     </select>
                                 </div>
                                 <div class="inline-row" style="margin-bottom:10px;">
-                                    <input type="text" id="at-url" class="input" style="margin:0;flex:1;min-width:140px;" placeholder="URL або завантажити MP3">
-                                    <input type="file" id="at-file" accept=".mp3,.m4a,.ogg,.wav" style="display:none;" onchange="uploadCinemaFile('audio','at-file','at-url')">
-                                    <button type="button" class="btn btn-outline btn-sm" style="height:38px;" onclick="document.getElementById('at-file').click()">⬆ MP3</button>
+                                    <input type="text" id="at-url" class="input" style="margin:0;flex:1;min-width:140px;" placeholder="URL або завантажити аудіо">
+                                    <input type="file" id="at-file" accept=".mp3,.m4a,.ogg,.wav,.aac" style="display:none;" onchange="uploadCinemaFile('audio','at-file','at-url','at-upload-progress')">
+                                    <button type="button" id="btn-at-upload" class="btn btn-outline btn-sm" style="height:38px;" onclick="document.getElementById('at-file').click()">⬆ Аудіо</button>
+                                </div>
+                                <div id="at-upload-progress" class="up-prog-wrap">
+                                    <div class="up-prog-top">
+                                        <span data-role="label">Підготовка...</span>
+                                        <div class="inline-row" style="gap:8px;">
+                                            <span data-role="pct" style="font-weight:700;">0%</span>
+                                            <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px;" onclick="cancelActiveUpload('at-upload-progress')">Скасувати</button>
+                                        </div>
+                                    </div>
+                                    <div class="up-prog-track"><div class="up-prog-bar" data-role="bar"></div></div>
                                 </div>
                                 <button type="button" class="btn btn-dark btn-sm" onclick="addAudioTrack()">+ Додати озвучку</button>
                             </div>
@@ -662,6 +807,8 @@
         var adminUid = requireAuth();
         let usersCache = [];
         let cinemaCache = [];
+        let r2Status = { configured: false, fromEnvironment: false, bucketName: '', publicBaseUrl: '' };
+        const activeUploadXhrs = {};
 
         document.addEventListener('DOMContentLoaded', async () => {
             if (!adminUid) return;
@@ -702,6 +849,7 @@
                     loadAccess(),
                     loadCinema(),
                     loadTmdbKey(),
+                    loadR2Status(),
                     loadModsAdmin(),
                     loadSecurity(),
                     loadTg(),
@@ -843,9 +991,171 @@
                 const inp = $id('tmdb-key');
                 if (inp) {
                     inp.value = '';
-                    inp.placeholder = d.configured ? 'Ключ збережено на сервері' : 'TMDB API Key';
+                    if (d.configured) {
+                        inp.placeholder = d.fromEnvironment ? 'Задано через змінну середовища' : 'Ключ збережено на сервері';
+                    } else {
+                        inp.placeholder = 'TMDB API Key або Read Token';
+                    }
                 }
             } catch { }
+        }
+
+        // === CLOUDFLARE R2 STORAGE ===
+        function buildR2CorsPolicy() {
+            const origin = window.location.origin || 'https://your-domain.up.railway.app';
+            const origins = [origin];
+            if (!origins.includes('http://localhost:5000') && !origin.startsWith('http://localhost')) {
+                origins.push('http://localhost:5000');
+            }
+            return JSON.stringify([
+                {
+                    AllowedOrigins: origins,
+                    AllowedMethods: ['PUT', 'GET', 'HEAD'],
+                    AllowedHeaders: ['Content-Type'],
+                    ExposeHeaders: ['ETag'],
+                    MaxAgeSeconds: 3600
+                }
+            ], null, 2);
+        }
+
+        function copyR2CorsJson() {
+            const pre = $id('r2-cors-json');
+            const text = pre ? pre.textContent : buildR2CorsPolicy();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text)
+                    .then(() => showToast('CORS JSON скопійовано!', 'success'))
+                    .catch(() => showToast('Не вдалося скопіювати автоматично', 'warning'));
+            } else {
+                showToast('Скопіюйте JSON вручну з поля нижче', 'info');
+            }
+        }
+
+        function updateR2UploadUi() {
+            const pill = $id('r2-status-pill');
+            const envHint = $id('r2-env-hint');
+            const vidLabel = $id('m-url-label');
+            const vidBtn = $id('btn-m-upload');
+            const audBtn = $id('btn-at-upload');
+
+            if (r2Status.configured) {
+                if (pill) {
+                    pill.className = 'pill pill-green';
+                    pill.textContent = `Підключено: ${r2Status.bucketName}`;
+                }
+                if (envHint) {
+                    envHint.textContent = r2Status.fromEnvironment ? 'Активно через змінні середовища Railway/Env' : 'Збережено в БД сервера';
+                }
+                if (vidLabel) vidLabel.textContent = 'Відео (.m3u8 / .mp4 URL або пряме завантаження у Cloudflare R2 до 10 ГБ)';
+                if (vidBtn) vidBtn.textContent = '☁️ У R2';
+                if (audBtn) audBtn.textContent = '☁️ У R2';
+            } else {
+                if (pill) {
+                    pill.className = 'pill pill-gray';
+                    pill.textContent = 'Не підключено (локальний диск)';
+                }
+                if (envHint) envHint.textContent = '';
+                if (vidLabel) vidLabel.textContent = 'Відео (.m3u8 HLS / .mp4 URL або завантажити файл локально до 520 МБ)';
+                if (vidBtn) vidBtn.textContent = '⬆ MP4';
+                if (audBtn) audBtn.textContent = '⬆ Аудіо';
+            }
+        }
+
+        async function loadR2Status() {
+            const pre = $id('r2-cors-json');
+            if (pre) pre.textContent = buildR2CorsPolicy();
+
+            try {
+                const res = await apiFetch('/api/cinema/r2/status');
+                if (!res.ok) return;
+                const d = await res.json();
+                r2Status = {
+                    configured: !!d.configured,
+                    fromEnvironment: !!d.fromEnvironment,
+                    bucketName: d.bucketName || '',
+                    publicBaseUrl: d.publicBaseUrl || ''
+                };
+
+                if ($id('r2-account')) $id('r2-account').value = d.accountId || '';
+                if ($id('r2-bucket')) $id('r2-bucket').value = d.bucketName || '';
+                if ($id('r2-public')) $id('r2-public').value = d.publicBaseUrl || '';
+
+                const accInp = $id('r2-access');
+                const secInp = $id('r2-secret');
+                if (accInp) {
+                    accInp.value = '';
+                    accInp.placeholder = d.hasAccessKey ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'Введіть Access Key ID';
+                }
+                if (secInp) {
+                    secInp.value = '';
+                    secInp.placeholder = d.hasSecretKey ? 'Збережено на сервері (залиште порожнім, щоб не змінювати)' : 'Введіть Secret Access Key';
+                }
+
+                updateR2UploadUi();
+            } catch {
+                updateR2UploadUi();
+            }
+        }
+
+        async function saveR2Config() {
+            const btn = $id('btn-r2-save');
+            const payload = {
+                accountId: ($id('r2-account')?.value || '').trim(),
+                bucketName: ($id('r2-bucket')?.value || '').trim(),
+                publicBaseUrl: ($id('r2-public')?.value || '').trim(),
+                accessKeyId: ($id('r2-access')?.value || '').trim(),
+                secretAccessKey: ($id('r2-secret')?.value || '').trim(),
+                clearConfig: false
+            };
+
+            if (!payload.accountId || !payload.bucketName || !payload.publicBaseUrl) {
+                return showToast('Заповніть Account ID, назву бакета та публічний URL', 'warning');
+            }
+
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/cinema/r2/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || (res.ok ? 'R2 збережено' : 'Помилка збереження R2'), res.ok ? 'success' : 'error');
+                if (res.ok) await loadR2Status();
+            } catch {
+                showToast('Помилка з’єднання', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function testR2Connection() {
+            const btn = $id('btn-r2-test');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Перевірка...'; }
+            try {
+                const res = await apiFetch('/api/cinema/r2/test', { method: 'POST' });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || (res.ok ? 'Підключення успішне!' : 'Помилка підключення до R2'), res.ok ? 'success' : 'error');
+            } catch {
+                showToast('Помилка з’єднання при тесті R2', 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '🔌 Перевірити з'єднання'; }
+            }
+        }
+
+        async function clearR2Config() {
+            if (!confirm('Очистити збережені налаштування Cloudflare R2? Нові завантаження підуть на локальний диск.')) return;
+            try {
+                const res = await apiFetch('/api/cinema/r2/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ clearConfig: true })
+                });
+                const d = await res.json().catch(() => ({}));
+                showToast(d.message || 'Очищено', res.ok ? 'info' : 'error');
+                if (res.ok) await loadR2Status();
+            } catch {
+                showToast('Помилка з’єднання', 'error');
+            }
         }
 
         async function saveTmdbKey() {
@@ -937,23 +1247,177 @@
             }
         }
 
-        async function uploadCinemaFile(kind, inputId, targetId) {
+        function formatUploadBytes(bytes) {
+            if (!Number.isFinite(bytes) || bytes <= 0) return '0 Б';
+            const units = ['Б', 'КБ', 'МБ', 'ГБ'];
+            let i = 0;
+            let val = bytes;
+            while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+            return `${val.toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
+        }
+
+        function setUploadProgress(progressId, visible, label, pct) {
+            const box = $id(progressId);
+            if (!box) return;
+            box.classList.toggle('show', !!visible);
+            if (!visible) return;
+            const lblEl = box.querySelector('[data-role="label"]');
+            const pctEl = box.querySelector('[data-role="pct"]');
+            const barEl = box.querySelector('[data-role="bar"]');
+            const clamped = Math.max(0, Math.min(100, Math.round(pct || 0)));
+            if (lblEl && label !== undefined) lblEl.textContent = label;
+            if (pctEl) pctEl.textContent = `${clamped}%`;
+            if (barEl) barEl.style.width = `${clamped}%`;
+        }
+
+        function cancelActiveUpload(progressId) {
+            const xhr = activeUploadXhrs[progressId];
+            if (xhr) {
+                xhr.abort();
+                delete activeUploadXhrs[progressId];
+                setUploadProgress(progressId, false);
+                showToast('Завантаження скасовано', 'info');
+            }
+        }
+
+        function xhrUploadWithProgress({ url, method, body, contentType, withCredentials, extraHeaders, progressId, labelPrefix, totalBytes }) {
+            return new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                activeUploadXhrs[progressId] = xhr;
+                xhr.open(method, url, true);
+                xhr.withCredentials = !!withCredentials;
+                if (contentType) xhr.setRequestHeader('Content-Type', contentType);
+                if (extraHeaders) {
+                    Object.entries(extraHeaders).forEach(([k, v]) => {
+                        if (v) xhr.setRequestHeader(k, v);
+                    });
+                }
+
+                xhr.upload.onprogress = (ev) => {
+                    const total = ev.lengthComputable && ev.total > 0 ? ev.total : totalBytes;
+                    const pct = total > 0 ? (ev.loaded / total) * 100 : 0;
+                    setUploadProgress(
+                        progressId,
+                        true,
+                        `${labelPrefix} (${formatUploadBytes(ev.loaded)} / ${formatUploadBytes(total)})`,
+                        pct
+                    );
+                };
+
+                xhr.onload = () => {
+                    delete activeUploadXhrs[progressId];
+                    resolve({ status: xhr.status, responseText: xhr.responseText || '' });
+                };
+
+                xhr.onerror = () => {
+                    delete activeUploadXhrs[progressId];
+                    reject(new Error('network_or_cors'));
+                };
+
+                xhr.onabort = () => {
+                    delete activeUploadXhrs[progressId];
+                    reject(new Error('aborted'));
+                };
+
+                xhr.send(body);
+            });
+        }
+
+        async function uploadCinemaFile(kind, inputId, targetId, progressId = 'm-upload-progress') {
             const inp = $id(inputId);
             const f = inp?.files?.[0];
             if (!f) return;
-            const fd = new FormData();
-            fd.append('file', f);
-            fd.append('kind', kind);
-            showToast('Завантаження файлу на сервер...', 'info');
+
+            if (activeUploadXhrs[progressId]) {
+                showToast('Вже триває завантаження в цьому полі. Дочекайтеся завершення або натисніть «Скасувати».', 'warning');
+                inp.value = '';
+                return;
+            }
+
             try {
-                const res = await apiFetch('/api/cinema/upload-media', { method: 'POST', body: fd });
-                const d = await res.json().catch(() => ({}));
-                if (res.ok) {
-                    $id(targetId).value = d.url;
-                    showToast('Файл завантажено!', 'success');
-                } else showToast(d.message || 'Помилка завантаження', 'error');
-            } catch {
-                showToast('Помилка з’єднання', 'error');
+                if (r2Status.configured) {
+                    setUploadProgress(progressId, true, `Підпис URL для R2: ${f.name}...`, 2);
+                    const presignRes = await apiFetch('/api/cinema/r2/presign-upload', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            fileName: f.name,
+                            kind,
+                            fileSizeBytes: f.size
+                        })
+                    });
+                    const presignData = await presignRes.json().catch(() => ({}));
+                    if (!presignRes.ok) {
+                        setUploadProgress(progressId, false);
+                        return showToast(presignData.message || 'Не вдалося отримати підписаний URL R2', 'error');
+                    }
+
+                    showToast(`Пряме завантаження «${f.name}» у Cloudflare R2...`, 'info');
+                    const putRes = await xhrUploadWithProgress({
+                        url: presignData.uploadUrl,
+                        method: 'PUT',
+                        body: f,
+                        contentType: presignData.contentType || 'application/octet-stream',
+                        withCredentials: false,
+                        progressId,
+                        labelPrefix: `☁️ R2: ${f.name}`,
+                        totalBytes: f.size
+                    });
+
+                    if (putRes.status >= 200 && putRes.status < 300) {
+                        $id(targetId).value = presignData.publicUrl;
+                        setUploadProgress(progressId, true, `Готово (R2): ${f.name}`, 100);
+                        showToast('Файл успішно завантажено у Cloudflare R2!', 'success');
+                        setTimeout(() => setUploadProgress(progressId, false), 2200);
+                    } else {
+                        setUploadProgress(progressId, false);
+                        showToast(`Cloudflare R2 повернув код ${putRes.status}. Перевірте права токена R2.`, 'error');
+                    }
+                } else {
+                    const maxLocalBytes = 520 * 1024 * 1024;
+                    if (f.size > maxLocalBytes) {
+                        return showToast('Файл більший за 520 МБ. Підключіть Cloudflare R2 вище для завантаження великих фільмів до 10 ГБ.', 'warning');
+                    }
+
+                    const fd = new FormData();
+                    fd.append('file', f);
+                    fd.append('kind', kind);
+                    setUploadProgress(progressId, true, `Завантаження на сервер: ${f.name}...`, 2);
+                    showToast('Завантаження файлу на сервер...', 'info');
+
+                    const uid = AppState.userId();
+                    const res = await xhrUploadWithProgress({
+                        url: '/api/cinema/upload-media',
+                        method: 'POST',
+                        body: fd,
+                        contentType: null,
+                        withCredentials: true,
+                        extraHeaders: uid ? { 'X-User-Id': uid } : null,
+                        progressId,
+                        labelPrefix: `Сервер: ${f.name}`,
+                        totalBytes: f.size
+                    });
+
+                    let d = {};
+                    try { d = JSON.parse(res.responseText || '{}'); } catch { }
+                    if (res.status >= 200 && res.status < 300 && d.url) {
+                        $id(targetId).value = d.url;
+                        setUploadProgress(progressId, true, `Готово: ${f.name}`, 100);
+                        showToast('Файл завантажено!', 'success');
+                        setTimeout(() => setUploadProgress(progressId, false), 1800);
+                    } else {
+                        setUploadProgress(progressId, false);
+                        showToast(d.message || 'Помилка завантаження', 'error');
+                    }
+                }
+            } catch (err) {
+                if (err?.message === 'aborted') return;
+                setUploadProgress(progressId, false);
+                if (r2Status.configured && err?.message === 'network_or_cors') {
+                    showToast('Помилка завантаження в R2. Перевірте CORS Policy у налаштуваннях бакета Cloudflare R2.', 'error');
+                } else {
+                    showToast('Помилка з’єднання під час завантаження', 'error');
+                }
             } finally {
                 inp.value = '';
             }

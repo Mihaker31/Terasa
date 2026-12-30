@@ -101,6 +101,7 @@ builder.Services.AddSingleton<FeatureFlagService>();
 builder.Services.AddSingleton<AuditLogService>();
 builder.Services.AddSingleton<BadgeService>();
 builder.Services.AddSingleton<VideoResolverService>();
+builder.Services.AddSingleton<R2StorageService>();
 builder.Services.Configure<DdosOptions>(builder.Configuration.GetSection(DdosOptions.SectionName));
 builder.Services.AddSingleton<DdosProtectionService>();
 builder.Services.AddSingleton<WatchPartyStore>();
@@ -446,19 +447,22 @@ app.UseStaticFiles();
 app.UseCors();
 app.UseAuthorization();
 
-app.MapGet("/health", async (AppDbContext db, StoragePathsService paths) =>
+app.MapGet("/health", async (AppDbContext db, StoragePathsService paths, R2StorageService r2, CancellationToken ct) =>
 {
-    bool dbOk = await db.Database.CanConnectAsync();
-    return dbOk
-        ? Results.Ok(new
-        {
-            status = "Healthy",
-            app = "Terasa Hub",
-            database = usePostgres ? "PostgreSQL" : "SQLite",
-            persistentVolume = paths.IsPersistentCloudVolume,
-            timestampUtc = DateTime.UtcNow
-        })
-        : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    bool dbOk = await db.Database.CanConnectAsync(ct);
+    if (!dbOk)
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+    var r2Cfg = await r2.ResolveConfigAsync(db, ct);
+    return Results.Ok(new
+    {
+        status = "Healthy",
+        app = "Terasa Hub",
+        database = usePostgres ? "PostgreSQL" : "SQLite",
+        persistentVolume = paths.IsPersistentCloudVolume,
+        r2Storage = r2Cfg.IsConfigured ? (r2Cfg.FromEnvironment ? "Cloudflare R2 (env)" : "Cloudflare R2 (admin)") : "Local",
+        timestampUtc = DateTime.UtcNow
+    });
 });
 
 app.MapGet("/api/features", async (AppDbContext db, FeatureFlagService features) =>

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -23,21 +24,32 @@ namespace WebApplication1.Controllers
         private static readonly Regex UnsafeSubtitleTagRegex =
             new(@"<\s*/?\s*(?:script|iframe|object|embed|style|link)[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
 
+        private const long MaxR2UploadBytes = 10L * 1024 * 1024 * 1024; // 10 GB direct to Cloudflare R2
+
         private readonly AppDbContext _context;
         private readonly AccessControlService _access;
         private readonly StoragePathsService _storage;
         private readonly IHttpClientFactory _httpFactory;
+        private readonly R2StorageService _r2;
+        private readonly AuditLogService _audit;
+        private readonly IConfiguration _config;
 
         public CinemaController(
             AppDbContext context,
             AccessControlService access,
             StoragePathsService storage,
-            IHttpClientFactory httpFactory)
+            IHttpClientFactory httpFactory,
+            R2StorageService r2,
+            AuditLogService audit,
+            IConfiguration config)
         {
             _context = context;
             _access = access;
             _storage = storage;
             _httpFactory = httpFactory;
+            _r2 = r2;
+            _audit = audit;
+            _config = config;
         }
 
         public class SaveProgressRequest
@@ -625,25 +637,188 @@ namespace WebApplication1.Controllers
 
         public class TmdbKeyDto { public string ApiKey { get; set; } = string.Empty; }
 
+        public class R2ConfigDto
+        {
+            public string AccountId { get; set; } = string.Empty;
+            public string AccessKeyId { get; set; } = string.Empty;
+            public string SecretAccessKey { get; set; } = string.Empty;
+            public string BucketName { get; set; } = string.Empty;
+            public string PublicBaseUrl { get; set; } = string.Empty;
+            public bool ClearConfig { get; set; } = false;
+        }
+
+        public class R2PresignRequest
+        {
+            public string FileName { get; set; } = string.Empty;
+            public string Kind { get; set; } = "video"; // video | audio
+            public long FileSizeBytes { get; set; } = 0;
+        }
+
+        // === CLOUDFLARE R2 STORAGE ===
+
+        [HttpGet("r2/status")]
+        public async Task<IActionResult> GetR2Status(CancellationToken ct)
+        {
+            if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
+            var cfg = await _r2.ResolveConfigAsync(_context, ct);
+            return Ok(new
+            {
+                configured = cfg.IsConfigured,
+                fromEnvironment = cfg.FromEnvironment,
+                accountId = cfg.AccountId,
+                bucketName = cfg.BucketName,
+                publicBaseUrl = cfg.PublicBaseUrl,
+                hasAccessKey = !string.IsNullOrWhiteSpace(cfg.AccessKeyId),
+                hasSecretKey = !string.IsNullOrWhiteSpace(cfg.SecretAccessKey)
+            });
+        }
+
+        [HttpPost("r2/config")]
+        public async Task<IActionResult> SaveR2Config([FromBody] R2ConfigDto? dto, CancellationToken ct)
+        {
+            var (caller, decision) = await _access.ResolveCallerAsync(_context, Request);
+            if (caller == null || decision == null || !decision.CanAccessAdmin) return StatusCode(403);
+            if (dto == null) return BadRequest(new { message = "Некоректні дані конфігурації R2" });
+
+            if (dto.ClearConfig)
+            {
+                await UpsertSettingAsync(R2StorageService.SettingAccountId, "", ct);
+                await UpsertSettingAsync(R2StorageService.SettingAccessKeyId, "", ct);
+                await UpsertSettingAsync(R2StorageService.SettingSecretAccessKey, "", ct);
+                await UpsertSettingAsync(R2StorageService.SettingBucketName, "", ct);
+                await UpsertSettingAsync(R2StorageService.SettingPublicBaseUrl, "", ct);
+                await _context.SaveChangesAsync(ct);
+
+                await _audit.RecordAsync(_context, Request, caller, "r2.config.clear", "Cloudflare R2", "Очищено налаштування R2");
+                return Ok(new { message = "Налаштування Cloudflare R2 очищено" });
+            }
+
+            string accountId = (dto.AccountId ?? string.Empty).Trim();
+            string bucketName = (dto.BucketName ?? string.Empty).Trim().ToLowerInvariant();
+            string publicBaseUrl = R2StorageService.NormalizePublicBaseUrl(dto.PublicBaseUrl);
+
+            string? validationErr = R2StorageService.ValidateConfigInputs(accountId, bucketName, publicBaseUrl);
+            if (validationErr != null)
+                return BadRequest(new { message = validationErr });
+
+            var current = await _r2.ResolveConfigAsync(_context, ct);
+            string newAccessKey = (dto.AccessKeyId ?? string.Empty).Trim();
+            string newSecretKey = (dto.SecretAccessKey ?? string.Empty).Trim();
+
+            if (newAccessKey.Length > 256 || newSecretKey.Length > 256)
+                return BadRequest(new { message = "Занадто довгий ключ доступу R2" });
+
+            string effectiveAccessKey = !string.IsNullOrEmpty(newAccessKey) ? newAccessKey : current.AccessKeyId;
+            string effectiveSecretKey = !string.IsNullOrEmpty(newSecretKey) ? newSecretKey : current.SecretAccessKey;
+
+            if (string.IsNullOrWhiteSpace(effectiveAccessKey) || string.IsNullOrWhiteSpace(effectiveSecretKey))
+                return BadRequest(new { message = "Вкажіть Access Key ID та Secret Access Key для Cloudflare R2" });
+
+            await UpsertSettingAsync(R2StorageService.SettingAccountId, accountId, ct);
+            await UpsertSettingAsync(R2StorageService.SettingBucketName, bucketName, ct);
+            await UpsertSettingAsync(R2StorageService.SettingPublicBaseUrl, publicBaseUrl, ct);
+            if (!string.IsNullOrEmpty(newAccessKey))
+                await UpsertSettingAsync(R2StorageService.SettingAccessKeyId, newAccessKey, ct);
+            if (!string.IsNullOrEmpty(newSecretKey))
+                await UpsertSettingAsync(R2StorageService.SettingSecretAccessKey, newSecretKey, ct);
+
+            await _context.SaveChangesAsync(ct);
+
+            await _audit.RecordAsync(_context, Request, caller, "r2.config.save", $"Bucket: {bucketName}", $"PublicUrl: {publicBaseUrl}");
+            return Ok(new { message = $"Налаштування Cloudflare R2 для бакета «{bucketName}» збережено" });
+        }
+
+        [HttpPost("r2/test")]
+        public async Task<IActionResult> TestR2Connection(CancellationToken ct)
+        {
+            if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
+            var cfg = await _r2.ResolveConfigAsync(_context, ct);
+            var result = await _r2.TestConnectionAsync(cfg, ct);
+
+            if (!result.Ok)
+                return BadRequest(new { ok = false, message = result.Message, statusCode = result.StatusCode });
+
+            return Ok(new { ok = true, message = result.Message, statusCode = result.StatusCode });
+        }
+
+        [HttpPost("r2/presign-upload")]
+        public async Task<IActionResult> CreateR2PresignedUpload([FromBody] R2PresignRequest? req, CancellationToken ct)
+        {
+            var (caller, decision) = await _access.ResolveCallerAsync(_context, Request);
+            if (caller == null || decision == null || !decision.CanAccessAdmin)
+                return StatusCode(403, new { message = "Доступ лише для адміністраторів" });
+
+            if (req == null || string.IsNullOrWhiteSpace(req.FileName))
+                return BadRequest(new { message = "Не вказано назву файлу" });
+
+            if (req.FileSizeBytes > MaxR2UploadBytes)
+                return BadRequest(new { message = "Файл перевищує ліміт прямого завантаження (10 ГБ)" });
+
+            var cfg = await _r2.ResolveConfigAsync(_context, ct);
+            if (!cfg.IsConfigured)
+                return BadRequest(new { message = "Cloudflare R2 не налаштовано. Додайте ключі R2 у налаштуваннях Кінозалу." });
+
+            string ext = Path.GetExtension(req.FileName.Trim()).ToLowerInvariant();
+            bool isAudio = string.Equals(req.Kind, "audio", StringComparison.OrdinalIgnoreCase);
+            string[] allowed = isAudio
+                ? new[] { ".mp3", ".m4a", ".ogg", ".wav", ".aac" }
+                : new[] { ".mp4", ".webm", ".m4v", ".mkv" };
+
+            if (!allowed.Contains(ext))
+                return BadRequest(new { message = $"Недопустимий формат ({ext}). Дозволено: {string.Join(", ", allowed)}" });
+
+            try
+            {
+                string subDir = isAudio ? "audio" : "videos";
+                var presigned = _r2.CreatePresignedPutUrl(cfg, subDir, ext, expiresSeconds: 3600);
+                string contentType = ResolveMediaContentType(ext);
+
+                await _audit.RecordAsync(
+                    _context,
+                    Request,
+                    caller,
+                    "r2.presign",
+                    presigned.ObjectKey,
+                    $"Kind: {subDir}, Size: {req.FileSizeBytes} B");
+
+                return Ok(new
+                {
+                    uploadUrl = presigned.UploadUrl,
+                    publicUrl = presigned.PublicUrl,
+                    objectKey = presigned.ObjectKey,
+                    expiresInSeconds = presigned.ExpiresInSeconds,
+                    contentType
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        // === TMDB AUTOFILL ===
+
         [HttpGet("tmdb-key")]
         public async Task<IActionResult> GetTmdbKey(CancellationToken ct)
         {
             if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
-            var key = (await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "TmdbApiKey", ct))?.Value ?? "";
-            return Ok(new { apiKey = "", configured = !string.IsNullOrWhiteSpace(key) });
+            var (key, fromEnv) = await ResolveTmdbKeyAsync(ct);
+            return Ok(new { apiKey = "", configured = !string.IsNullOrWhiteSpace(key), fromEnvironment = fromEnv });
         }
 
         [HttpPost("tmdb-key")]
         public async Task<IActionResult> SaveTmdbKey([FromBody] TmdbKeyDto? dto, CancellationToken ct)
         {
-            if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
-            var val = (dto?.ApiKey ?? string.Empty).Trim();
-            if (val.Length > 128) return BadRequest(new { message = "Некоректний TMDB API Key" });
+            var (caller, decision) = await _access.ResolveCallerAsync(_context, Request);
+            if (caller == null || decision == null || !decision.CanAccessAdmin) return StatusCode(403);
 
-            var existing = await _context.AppSettings.FirstOrDefaultAsync(s => s.Key == "TmdbApiKey", ct);
-            if (existing == null) _context.AppSettings.Add(new Models.AppSetting { Key = "TmdbApiKey", Value = val });
-            else existing.Value = val;
+            var val = (dto?.ApiKey ?? string.Empty).Trim();
+            if (val.Length > 512) return BadRequest(new { message = "Некоректний TMDB API Key / Token" });
+
+            await UpsertSettingAsync("TmdbApiKey", val, ct);
             await _context.SaveChangesAsync(ct);
+
+            await _audit.RecordAsync(_context, Request, caller, "tmdb.key.update", "TmdbApiKey", string.IsNullOrEmpty(val) ? "Очищено" : "Оновлено");
             return Ok(new { message = string.IsNullOrEmpty(val) ? "TMDB ключ очищено" : "TMDB ключ збережено" });
         }
 
@@ -653,18 +828,18 @@ namespace WebApplication1.Controllers
             if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
             if (string.IsNullOrWhiteSpace(q)) return BadRequest(new { message = "Введіть назву" });
 
-            var key = (await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "TmdbApiKey", ct))?.Value?.Trim();
+            var (key, _) = await ResolveTmdbKeyAsync(ct);
             if (string.IsNullOrWhiteSpace(key))
-                return BadRequest(new { message = "Спочатку вкажіть безкоштовний TMDB API Key" });
+                return BadRequest(new { message = "Спочатку вкажіть безкоштовний TMDB API Key або Read Access Token" });
 
             try
             {
                 var client = _httpFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(8);
-                string url = $"https://api.themoviedb.org/3/search/multi?api_key={Uri.EscapeDataString(key)}&language=uk-UA&query={Uri.EscapeDataString(q.Trim())}&include_adult=false";
-                using var resp = await client.GetAsync(url, ct);
+                using var req = CreateTmdbRequest($"search/multi?language=uk-UA&query={Uri.EscapeDataString(q.Trim())}&include_adult=false", key);
+                using var resp = await client.SendAsync(req, ct);
                 if (!resp.IsSuccessStatusCode)
-                    return BadRequest(new { message = "Помилка TMDB API (перевірте ключ)" });
+                    return BadRequest(new { message = "Помилка TMDB API (перевірте ключ або токен)" });
 
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
                 var results = new List<object>();
@@ -716,7 +891,7 @@ namespace WebApplication1.Controllers
             if (!await _access.IsCallerAdminAsync(_context, Request)) return StatusCode(403);
             if (id <= 0) return BadRequest(new { message = "Некоректний ID фільму" });
 
-            var key = (await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "TmdbApiKey", ct))?.Value?.Trim();
+            var (key, _) = await ResolveTmdbKeyAsync(ct);
             if (string.IsNullOrWhiteSpace(key))
                 return BadRequest(new { message = "Немає TMDB API Key" });
 
@@ -725,8 +900,8 @@ namespace WebApplication1.Controllers
             {
                 var client = _httpFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(8);
-                string url = $"https://api.themoviedb.org/3/{endpoint}/{id}?api_key={Uri.EscapeDataString(key)}&language=uk-UA";
-                using var resp = await client.GetAsync(url, ct);
+                using var req = CreateTmdbRequest($"{endpoint}/{id}?language=uk-UA", key);
+                using var resp = await client.SendAsync(req, ct);
                 if (!resp.IsSuccessStatusCode) return BadRequest(new { message = "Помилка TMDB" });
 
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
@@ -791,6 +966,58 @@ namespace WebApplication1.Controllers
             }
         }
 
+        private async Task<(string Key, bool FromEnvironment)> ResolveTmdbKeyAsync(CancellationToken ct)
+        {
+            var dbKey = (await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "TmdbApiKey", ct))?.Value?.Trim();
+            if (!string.IsNullOrWhiteSpace(dbKey))
+                return (dbKey, false);
+
+            var envKey = (Environment.GetEnvironmentVariable("TMDB_API_TOKEN")
+                          ?? Environment.GetEnvironmentVariable("TMDB_API_KEY")
+                          ?? _config["TMDB_API_TOKEN"]
+                          ?? _config["Tmdb:ApiToken"]
+                          ?? string.Empty).Trim();
+
+            return (envKey, !string.IsNullOrWhiteSpace(envKey));
+        }
+
+        private static HttpRequestMessage CreateTmdbRequest(string relativePathAndQuery, string keyOrToken)
+        {
+            bool isBearerToken = keyOrToken.Length > 64 && keyOrToken.Contains('.');
+            string url = isBearerToken
+                ? $"https://api.themoviedb.org/3/{relativePathAndQuery}"
+                : $"https://api.themoviedb.org/3/{relativePathAndQuery}&api_key={Uri.EscapeDataString(keyOrToken)}";
+
+            var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (isBearerToken)
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", keyOrToken);
+
+            return req;
+        }
+
+        private async Task UpsertSettingAsync(string key, string value, CancellationToken ct)
+        {
+            var existing = await _context.AppSettings.FirstOrDefaultAsync(s => s.Key == key, ct);
+            if (existing == null)
+                _context.AppSettings.Add(new Models.AppSetting { Key = key, Value = value });
+            else
+                existing.Value = value;
+        }
+
+        private static string ResolveMediaContentType(string ext) => ext switch
+        {
+            ".mp4" or ".m4v" => "video/mp4",
+            ".webm" => "video/webm",
+            ".mkv" => "video/x-matroska",
+            ".mp3" => "audio/mpeg",
+            ".m4a" => "audio/mp4",
+            ".ogg" => "audio/ogg",
+            ".wav" => "audio/wav",
+            ".aac" => "audio/aac",
+            _ => "application/octet-stream"
+        };
+
         private static string ClampText(string? raw, int maxLen, string fallback = "")
         {
             string clean = (raw ?? string.Empty).Trim();
@@ -841,30 +1068,48 @@ namespace WebApplication1.Controllers
             };
         }
 
-        private async Task TryDeleteUnusedUploadedFileAsync(string? relativeUrl, CancellationToken ct)
+        private async Task TryDeleteUnusedUploadedFileAsync(string? mediaUrl, CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(relativeUrl)) return;
-            string clean = relativeUrl.Trim();
-            string subDir;
-            if (clean.StartsWith("/uploads/videos/", StringComparison.OrdinalIgnoreCase)) subDir = "videos";
-            else if (clean.StartsWith("/uploads/audio/", StringComparison.OrdinalIgnoreCase)) subDir = "audio";
-            else return;
+            if (string.IsNullOrWhiteSpace(mediaUrl)) return;
+            string clean = mediaUrl.Trim();
+
+            string? localSubDir = null;
+            if (clean.StartsWith("/uploads/videos/", StringComparison.OrdinalIgnoreCase)) localSubDir = "videos";
+            else if (clean.StartsWith("/uploads/audio/", StringComparison.OrdinalIgnoreCase)) localSubDir = "audio";
+
+            R2Config? r2Cfg = null;
+            string? r2Key = null;
+            if (localSubDir == null)
+            {
+                r2Cfg = await _r2.ResolveConfigAsync(_context, ct);
+                r2Key = _r2.TryExtractObjectKey(clean, r2Cfg);
+                if (r2Key == null) return;
+            }
 
             // Keep file if another movie or audio track still references it
             bool stillUsed = await _context.MediaItems.AsNoTracking().AnyAsync(m => m.StreamUrl == clean, ct)
                           || await _context.MediaAudioTracks.AsNoTracking().AnyAsync(a => a.StreamUrl == clean, ct);
             if (stillUsed) return;
 
-            string fileName = Path.GetFileName(clean);
-            if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains("..")) return;
-
-            try
+            if (localSubDir != null)
             {
-                string fullPath = Path.Combine(_storage.GetUploadsSubDir(subDir), fileName);
-                if (System.IO.File.Exists(fullPath))
-                    System.IO.File.Delete(fullPath);
+                string fileName = Path.GetFileName(clean);
+                if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains("..")) return;
+
+                try
+                {
+                    string fullPath = Path.Combine(_storage.GetUploadsSubDir(localSubDir), fileName);
+                    if (System.IO.File.Exists(fullPath))
+                        System.IO.File.Delete(fullPath);
+                }
+                catch { }
+                return;
             }
-            catch { }
+
+            if (r2Cfg != null && r2Key != null)
+            {
+                await _r2.DeleteObjectAsync(r2Cfg, r2Key, ct);
+            }
         }
 
         private static string ConvertToWebVtt(string raw)
