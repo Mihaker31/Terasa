@@ -291,6 +291,153 @@
         .laser-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 12; pointer-events: none; }
         .laser-canvas.interactive { pointer-events: auto; cursor: crosshair; }
         .cursors-layer { position: absolute; inset: 0; z-index: 14; pointer-events: none; overflow: hidden; }
+
+        /* LIVE WEBRTC SCREEN / TAB STREAM OVERLAY */
+        .screen-stage-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 9;
+            background: #000;
+            display: none;
+        }
+        .screen-stage-overlay.active { display: block; }
+        #screen-video-el {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+            display: block;
+        }
+        .screen-hud-top,
+        .screen-hud-bottom {
+            position: absolute;
+            left: 0;
+            right: 0;
+            z-index: 3;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 10px 12px;
+            transition: opacity 0.2s ease;
+        }
+        .screen-hud-top {
+            top: 0;
+            background: linear-gradient(to bottom, rgba(10, 10, 16, 0.88) 0%, rgba(10, 10, 16, 0.42) 70%, transparent 100%);
+        }
+        .screen-hud-bottom {
+            bottom: 0;
+            background: linear-gradient(to top, rgba(10, 10, 16, 0.88) 0%, rgba(10, 10, 16, 0.42) 70%, transparent 100%);
+        }
+        .screen-hud-meta {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+            font-size: 12.5px;
+            color: #f4f4f5;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+            min-width: 0;
+        }
+        .ss-live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ef4444;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+            animation: ssPulse 1.4s infinite;
+            flex-shrink: 0;
+        }
+        @keyframes ssPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.85); }
+        }
+        .screen-hud-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .screen-stats-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 99px;
+            background: rgba(20, 20, 30, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #d4d4d8;
+            white-space: nowrap;
+        }
+        .screen-hud-btn {
+            padding: 4px 9px !important;
+            font-size: 11.5px !important;
+            min-height: 28px !important;
+        }
+        .ss-vol-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            background: rgba(16, 16, 24, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 99px;
+            padding: 3px 10px 3px 4px;
+        }
+        .ss-vol-slider {
+            width: 88px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+        .ss-host-note {
+            font-size: 11.5px;
+            color: #d4d4d8;
+            background: rgba(16, 16, 24, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 99px;
+            padding: 4px 10px;
+        }
+        .screen-status-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 4;
+            max-width: 88%;
+            padding: 10px 16px;
+            border-radius: 10px;
+            background: rgba(14, 14, 22, 0.9);
+            border: 1px solid #323246;
+            color: #f4f4f5;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .screen-unlock-audio {
+            position: absolute;
+            bottom: 58px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 5;
+            padding: 10px 18px !important;
+            font-size: 13.5px !important;
+            box-shadow: 0 8px 26px rgba(225, 29, 72, 0.45);
+        }
+        .ss-tip-box {
+            margin: 10px 0 14px;
+            padding: 11px 13px;
+            border-radius: 10px;
+            background: rgba(34, 197, 94, 0.08);
+            border: 1px solid rgba(74, 222, 128, 0.28);
+            font-size: 12.5px;
+            color: #d4d4d8;
+            line-height: 1.5;
+        }
+        .ss-tip-box strong { color: #86efac; }
+        .ss-tip-box ol { margin: 6px 0 0 18px; padding: 0; }
+        .ss-tip-box li { margin-bottom: 3px; }
         .remote-cursor {
             position: absolute; top: 0; left: 0;
             transform: translate(-2px, -2px);
@@ -770,6 +917,7 @@
                 <div class="room-top-actions">
                     <button type="button" class="d-btn-outline" onclick="copyInviteLink()" title="Скопіювати посилання на кімнату">🔗 Запросити</button>
                     <button type="button" id="btn-change-vid" class="d-btn-outline" onclick="openVideoModal('change')" title="Змінити поточне відео">🎬 Відео</button>
+                    <button type="button" id="btn-screen-share" class="d-btn-outline" style="display:none;" onclick="openScreenShareModal()" title="Транслювати вкладку браузера зі звуком і вашим AdBlock для всіх">📺 Стрім вкладки</button>
                     <button type="button" class="d-btn-outline" onclick="manualResync()" title="Примусово синхронізувати таймкод">🔄 Синхрон.</button>
 
                     <div id="laser-tools" class="laser-tools" aria-label="Колір лазера та очищення">
@@ -856,6 +1004,30 @@
 
                     <div class="video-box" id="video-box">
                         <div id="player-mount" style="width:100%;height:100%;display:grid;place-items:center;"></div>
+                        <div id="screen-stage-overlay" class="screen-stage-overlay" aria-label="Трансляція вкладки">
+                            <video id="screen-video-el" autoplay playsinline></video>
+                            <div id="screen-status-center" class="screen-status-center" style="display:none;"></div>
+                            <button type="button" id="screen-unlock-audio" class="d-btn-accent screen-unlock-audio" style="display:none;" onclick="unlockScreenViewerAudio()">🔊 Увімкнути звук трансляції</button>
+                            <div class="screen-hud-top">
+                                <div id="screen-hud-meta" class="screen-hud-meta"></div>
+                                <div class="screen-hud-actions">
+                                    <span id="screen-stats-pill" class="screen-stats-pill">HD · P2P</span>
+                                    <button type="button" id="btn-ss-reconn-hud" class="d-btn-outline screen-hud-btn" style="display:none;" onclick="reconnectScreenShareViewer()" title="Перепідключити відеопотік">↻ Перепідкл.</button>
+                                    <button type="button" id="btn-ss-stop-hud" class="d-btn-accent screen-hud-btn" style="display:none;" onclick="stopTabScreenShare(true)" title="Зупинити трансляцію вкладки">⏹ Стоп</button>
+                                </div>
+                            </div>
+                            <div class="screen-hud-bottom">
+                                <div id="ss-viewer-vol-wrap" class="ss-vol-wrap" style="display:none;">
+                                    <button type="button" id="btn-ss-mute" class="d-btn-outline screen-hud-btn" onclick="toggleScreenViewerMute()" title="Вимкнути/увімкнути звук стріму">🔊</button>
+                                    <input type="range" id="ss-vol-slider" class="ss-vol-slider" min="0" max="100" value="100" oninput="onScreenVolumeInput(this.value)" aria-label="Гучність трансляції">
+                                </div>
+                                <span id="ss-host-preview-note" class="ss-host-note" style="display:none;">🔇 Прев’ю хоста без звуку (щоб не було луни)</span>
+                                <div class="screen-hud-actions" style="margin-left:auto;">
+                                    <button type="button" class="d-btn-outline screen-hud-btn" onclick="toggleScreenPip()" title="Міні-вікно (Picture-in-Picture)">🪟 PiP</button>
+                                    <button type="button" class="d-btn-outline screen-hud-btn" onclick="toggleScreenFullscreen()" title="На весь екран">⛶</button>
+                                </div>
+                            </div>
+                        </div>
                         <canvas id="laser-canvas" class="laser-canvas"></canvas>
                         <div id="cursors-layer" class="cursors-layer"></div>
                         <div id="reactions-layer" class="reactions-layer"></div>
@@ -1061,6 +1233,37 @@
                 <select id="ch-cat-sel" class="d-input"></select>
             </div>
             <button id="vid-modal-btn" class="d-btn-accent" style="width:100%;padding:10px;" onclick="applyVideoChange()">Запустити для всіх</button>
+        </div>
+    </div>
+
+    <!-- LIVE SCREEN / TAB STREAM MODAL -->
+    <div id="screen-share-bg" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="ss-modal-title" onclick="if(event.target===this) closeScreenShareModal()">
+        <div class="modal-panel" style="background:#18181d;color:#f4f4f5;border-color:#2e2e38;width:min(520px,100%);">
+            <div class="modal-top">
+                <h3 id="ss-modal-title" style="color:#fff;margin:0;">📺 Трансляція вкладки (без реклами для всіх)</h3>
+                <button type="button" class="d-btn-outline" onclick="closeScreenShareModal()">Закрити</button>
+            </div>
+            <div class="ss-tip-box">
+                <strong>🛡️ Як працює AdBlock для всієї кімнати:</strong>
+                <ol>
+                    <li>Відкрийте потрібний фільм у сусідній вкладці Chrome/Edge із вашим <b>uBlock Origin / AdBlock</b>.</li>
+                    <li>У вікні вибору оберіть саме <b>«Вкладка браузера»</b> і обов’язково поставте галочку <b>«Поділитися звуком вкладки»</b>.</li>
+                    <li>Усі учасники (навіть із телефонів) дивляться чистий P2P-стрім зі стереозвуком без реклами й спливаючих вікон.</li>
+                </ol>
+            </div>
+            <label class="d-label" for="ss-title">Назва трансляції</label>
+            <input type="text" id="ss-title" class="d-input" maxlength="120" placeholder="Наприклад: Дюна (1080p, без реклами)">
+            <label class="d-label" for="ss-quality">Якість і плавність</label>
+            <select id="ss-quality" class="d-input">
+                <option value="720p30">720p · 30 fps (економний трафік / слабший інтернет)</option>
+                <option value="1080p30" selected>1080p · 30 fps (рекомендовано для фільмів)</option>
+                <option value="1080p60">1080p · 60 fps (максимальна плавність, потрібен швидкий аплоад)</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e4e4e7;margin:6px 0 14px;cursor:pointer;">
+                <input type="checkbox" id="ss-audio" checked style="width:16px;height:16px;accent-color:var(--accent);">
+                <span>Передавати стереозвук вкладки (вимкнено шумодав для чистого кінозвуку)</span>
+            </label>
+            <button type="button" id="btn-ss-start" class="d-btn-accent" style="width:100%;padding:11px;" onclick="startTabScreenShare()">📺 Обрати вкладку і почати</button>
         </div>
     </div>
 
@@ -1572,6 +1775,7 @@
             if (typeof closeWatchHelpModal === 'function') closeWatchHelpModal();
             if (typeof win.closeBingoModal === 'function') win.closeBingoModal();
             if (typeof closeReportModal === 'function') closeReportModal();
+            if (typeof closeScreenShareModal === 'function') closeScreenShareModal();
         });
 
         function joinByCode() {
@@ -1624,6 +1828,7 @@
                 showToast(msg || 'Кімнату завершено хостом', 'info');
                 if (htmlVideo && !htmlVideo.paused) htmlVideo.pause();
                 if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
+                if (typeof cleanupScreenShareLocal === 'function') cleanupScreenShareLocal(false);
             });
 
             conn.on('RoomToast', (msg) => showToast(msg, 'warning'));
@@ -1657,6 +1862,7 @@
                 (state.chat || []).forEach(appendChatMessage);
 
                 mountRoomPlayer(state.sourceType, state.mediaItemId, state.videoTitle, state.videoUrl, state.positionSeconds, state.isPlaying, state.playbackRate);
+                if (typeof handleRoomStateScreenShare === 'function') handleRoomStateScreenShare(state.screenShare);
             });
 
             conn.on('PlaybackSynced', (p) => {
@@ -1721,6 +1927,13 @@
             });
             conn.on('VoiceSignal', async (sig) => await handleVoiceSignal(sig));
 
+            conn.on('ScreenShareStarted', (dto) => win.handleScreenShareStarted && win.handleScreenShareStarted(dto, false));
+            conn.on('ScreenShareStopped', (payload) => win.handleScreenShareStopped && win.handleScreenShareStopped(payload));
+            conn.on('ScreenViewersList', async (list) => { if (win.handleScreenViewersList) await win.handleScreenViewersList(list); });
+            conn.on('ScreenViewerJoined', async (viewer) => { if (win.handleScreenViewerJoined) await win.handleScreenViewerJoined(viewer); });
+            conn.on('ScreenViewerLeft', (viewerConnId) => win.handleScreenViewerLeft && win.handleScreenViewerLeft(viewerConnId));
+            conn.on('ScreenSignal', async (sig) => { if (win.handleScreenSignal) await win.handleScreenSignal(sig); });
+
             conn.on('QueueUpdated', (list) => renderQueue(list));
             conn.on('RouletteUpdated', (r) => renderRoulette(r));
             conn.on('MomentsUpdated', (list) => renderMoments(list));
@@ -1782,6 +1995,7 @@
             if (clrQBtn) clrQBtn.style.display = (canMod && roomQueue.length > 0) ? 'flex' : 'none';
 
             $id('btn-change-vid').style.display = canMod ? 'inline-block' : 'none';
+            if (typeof updateScreenShareButtonUI === 'function') updateScreenShareButtonUI();
             $id('btn-add-queue').style.display = canControlPlayer() ? 'flex' : 'none';
             $id('btn-next-queue').style.display = (canControlPlayer() && roomQueue.length > 0) ? 'flex' : 'none';
 
@@ -2242,6 +2456,10 @@
 
             const changeVidBtn = $id('btn-change-vid');
             if (changeVidBtn) changeVidBtn.disabled = !hasActiveRoom;
+
+            const screenBtn = $id('btn-screen-share');
+            if (screenBtn) screenBtn.disabled = !hasActiveRoom;
+            if (typeof updateScreenShareButtonUI === 'function') updateScreenShareButtonUI();
 
             const addQueueBtn = $id('btn-add-queue');
             if (addQueueBtn) addQueueBtn.disabled = !hasActiveRoom;
@@ -2733,6 +2951,8 @@
             if (typeof win.renderRoomBingo === "function") win.renderRoomBingo(null);
             if (typeof stopAmbilightLoop === "function") stopAmbilightLoop();
             if (typeof win.handleRemoteHeatUpdated === "function") win.handleRemoteHeatUpdated({ points: [] });
+            if (typeof stopTabScreenShare === 'function') await stopTabScreenShare(true);
+            if (typeof cleanupScreenShareLocal === 'function') cleanupScreenShareLocal(false);
             await leaveVoiceChat(true);
             destroyPlayers();
             if (conn) { try { await conn.stop(); } catch { } conn = null; }
@@ -2751,6 +2971,7 @@
         // Auto-Ducking, Movie Tinder, Moments & Summary module moved to wwwroot/js/watch-features.js
     </script>
     <script src="js/watch-voice.js"></script>
+    <script src="js/watch-screen.js"></script>
     <script src="js/watch-features.js"></script>
     <script src="js/watch-cursors.js"></script>
 </body>

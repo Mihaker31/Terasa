@@ -37,6 +37,11 @@ namespace WebApplication1.Hubs
             new(@"^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
 
         private const int MaxVoicePayloadChars = 32_768;
+        private const int MaxScreenPayloadChars = 48_000;
+        private static readonly HashSet<string> AllowedScreenQualities = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "720p30", "1080p30", "1080p60"
+        };
         private const int MaxVideoUrlChars = 2_048;
         private const int MaxTitleChars = 180;
         private const int MaxUsernameChars = 28;
@@ -233,6 +238,8 @@ namespace WebApplication1.Hubs
             WatchChatMessage? leaveMsg = null;
             WatchChatMessage? hostMsg = null;
             bool wasInVoice = false;
+            bool wasScreenStreamer = false;
+            string? activeStreamerToNotify = null;
             int newHostUserId = 0;
 
             lock (prevRoom.SyncLock)
@@ -241,6 +248,16 @@ namespace WebApplication1.Hubs
                 if (leaving != null)
                 {
                     wasInVoice = leaving.InVoice;
+                    if (string.Equals(prevRoom.ScreenStreamerConnectionId, connectionId, StringComparison.Ordinal))
+                    {
+                        wasScreenStreamer = true;
+                        prevRoom.ClearScreenShare();
+                    }
+                    else if (!string.IsNullOrEmpty(prevRoom.ScreenStreamerConnectionId))
+                    {
+                        activeStreamerToNotify = prevRoom.ScreenStreamerConnectionId;
+                    }
+
                     prevRoom.Participants.Remove(leaving);
                     prevRoom.LastActivityUtc = DateTime.UtcNow;
                     prevRoom.AddChat("Система", $"{leaving.Username} вийшов із кімнати", isSystem: true);
@@ -263,6 +280,17 @@ namespace WebApplication1.Hubs
 
             await Clients.Group(prevRoom.Code).SendAsync("CursorLeft", connectionId);
             if (wasInVoice) await Clients.Group(prevRoom.Code).SendAsync("VoiceUserLeft", connectionId);
+            if (wasScreenStreamer)
+            {
+                await Clients.Group(prevRoom.Code).SendAsync("ScreenShareStopped", new
+                {
+                    reason = "Трансляцію завершено (стрімер вийшов із кімнати)."
+                });
+            }
+            else if (!string.IsNullOrEmpty(activeStreamerToNotify))
+            {
+                await Clients.Client(activeStreamerToNotify).SendAsync("ScreenViewerLeft", connectionId);
+            }
             if (participantsDto != null) await Clients.Group(prevRoom.Code).SendAsync("ParticipantsUpdated", participantsDto);
             if (leaveMsg != null) await Clients.Group(prevRoom.Code).SendAsync("ChatMessage", leaveMsg);
             if (hostMsg != null)
@@ -554,6 +582,8 @@ namespace WebApplication1.Hubs
 
             bool kicked = false;
             bool wasInVoice = false;
+            bool wasScreenStreamer = false;
+            string? activeStreamerToNotify = null;
             bool denied = false;
             List<object>? participantsDto = null;
             WatchChatMessage? sysMsg = null;
@@ -569,6 +599,16 @@ namespace WebApplication1.Hubs
                 else if (target != null && actor.ConnectionId != target.ConnectionId)
                 {
                     wasInVoice = target.InVoice;
+                    if (string.Equals(room.ScreenStreamerConnectionId, targetConnectionId, StringComparison.Ordinal))
+                    {
+                        wasScreenStreamer = true;
+                        room.ClearScreenShare();
+                    }
+                    else if (!string.IsNullOrEmpty(room.ScreenStreamerConnectionId))
+                    {
+                        activeStreamerToNotify = room.ScreenStreamerConnectionId;
+                    }
+
                     if (ban)
                     {
                         room.BanParticipant(target);
@@ -602,6 +642,17 @@ namespace WebApplication1.Hubs
                     : "Хост виключив вас із кімнати.");
                 await Clients.Group(room.Code).SendAsync("CursorLeft", targetConnectionId);
                 if (wasInVoice) await Clients.Group(room.Code).SendAsync("VoiceUserLeft", targetConnectionId);
+                if (wasScreenStreamer)
+                {
+                    await Clients.Group(room.Code).SendAsync("ScreenShareStopped", new
+                    {
+                        reason = "Трансляцію завершено."
+                    });
+                }
+                else if (!string.IsNullOrEmpty(activeStreamerToNotify))
+                {
+                    await Clients.Client(activeStreamerToNotify).SendAsync("ScreenViewerLeft", targetConnectionId);
+                }
                 if (participantsDto != null) await Clients.Group(room.Code).SendAsync("ParticipantsUpdated", participantsDto);
                 if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
             }
@@ -837,6 +888,221 @@ namespace WebApplication1.Hubs
 
         #endregion
 
+        #region Live WebRTC Screen / Tab Stream
+
+        public async Task StartScreenShare(string roomCode, string? title, bool hasAudio, string? quality)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null) return;
+
+            string cleanTitle = NormalizeVideoTitle(title, "Трансляція вкладки");
+            string cleanQuality = !string.IsNullOrWhiteSpace(quality) && AllowedScreenQualities.Contains(quality.Trim())
+                ? quality.Trim().ToLowerInvariant()
+                : "1080p30";
+
+            bool denied = false;
+            string? denyReason = null;
+            string? previousStreamerConnId = null;
+            object? screenDto = null;
+            List<object>? viewers = null;
+            WatchChatMessage? sysMsg = null;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (actor == null) return;
+
+                bool canStart = IsHostOrAdmin(room, actor) || room.AllowEveryoneControl;
+                if (!canStart)
+                {
+                    denied = true;
+                    denyReason = "Запускати трансляцію вкладки може лише хост кімнати (або увімкніть режим «Керують усі»).";
+                }
+                else if (!string.IsNullOrEmpty(room.ScreenStreamerConnectionId) &&
+                         !string.Equals(room.ScreenStreamerConnectionId, Context.ConnectionId, StringComparison.Ordinal) &&
+                         !IsHostOrAdmin(room, actor))
+                {
+                    denied = true;
+                    denyReason = $"Зараз уже транслює {room.ScreenStreamerName}.";
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(room.ScreenStreamerConnectionId) &&
+                        !string.Equals(room.ScreenStreamerConnectionId, Context.ConnectionId, StringComparison.Ordinal))
+                    {
+                        previousStreamerConnId = room.ScreenStreamerConnectionId;
+                    }
+
+                    room.ScreenStreamerConnectionId = Context.ConnectionId;
+                    room.ScreenStreamerName = actor.Username;
+                    room.ScreenStreamTitle = cleanTitle;
+                    room.ScreenStreamHasAudio = hasAudio;
+                    room.ScreenStreamQuality = cleanQuality;
+                    room.ScreenStreamStartedAtUtc = DateTime.UtcNow;
+                    room.IsPlaying = false;
+                    room.StateUpdatedAtUtc = DateTime.UtcNow;
+                    room.LastActivityUtc = DateTime.UtcNow;
+
+                    string audioBadge = hasAudio ? "зі звуком" : "без звуку";
+                    room.AddChat("Система", $"📺 {actor.Username} запустив трансляцію вкладки «{cleanTitle}» ({cleanQuality}, {audioBadge})", isSystem: true);
+                    sysMsg = room.Chat[^1];
+                    screenDto = room.ScreenShareDto();
+                    viewers = room.Participants
+                        .Where(p => p.ConnectionId != Context.ConnectionId)
+                        .Select(p => (object)new { connectionId = p.ConnectionId, username = p.Username })
+                        .ToList();
+                }
+            }
+
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", denyReason ?? "Недостатньо прав для трансляції.");
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(previousStreamerConnId))
+            {
+                await Clients.Client(previousStreamerConnId).SendAsync("ScreenShareStopped", new
+                {
+                    reason = "Хост перехопив трансляцію вкладки."
+                });
+            }
+
+            if (screenDto != null)
+            {
+                await Clients.Group(room.Code).SendAsync("ScreenShareStarted", screenDto);
+                await Clients.Caller.SendAsync("ScreenViewersList", viewers ?? new List<object>());
+            }
+            if (sysMsg != null)
+                await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+        }
+
+        public async Task StopScreenShare(string roomCode)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null) return;
+
+            bool stopped = false;
+            bool denied = false;
+            WatchChatMessage? sysMsg = null;
+
+            lock (room.SyncLock)
+            {
+                var actor = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (actor == null) return;
+                if (string.IsNullOrEmpty(room.ScreenStreamerConnectionId)) return;
+
+                bool isStreamer = string.Equals(room.ScreenStreamerConnectionId, Context.ConnectionId, StringComparison.Ordinal);
+                if (!isStreamer && !IsHostOrAdmin(room, actor))
+                {
+                    denied = true;
+                }
+                else
+                {
+                    room.ClearScreenShare();
+                    room.LastActivityUtc = DateTime.UtcNow;
+                    room.AddChat("Система", $"📺 {actor.Username} завершив трансляцію вкладки", isSystem: true);
+                    sysMsg = room.Chat[^1];
+                    stopped = true;
+                }
+            }
+
+            if (denied)
+            {
+                await Clients.Caller.SendAsync("RoomToast", "Зупинити трансляцію може лише стрімер або хост кімнати.");
+                return;
+            }
+
+            if (stopped)
+            {
+                await Clients.Group(room.Code).SendAsync("ScreenShareStopped", new
+                {
+                    reason = "Трансляцію вкладки завершено."
+                });
+                if (sysMsg != null)
+                    await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
+            }
+        }
+
+        public async Task RequestScreenShare(string roomCode)
+        {
+            if (!AllowRate("screen-req", 600)) return;
+            var room = _store.GetRoom(roomCode);
+            if (room == null) return;
+
+            string? streamerConnId = null;
+            string viewerName = string.Empty;
+            object? screenDto = null;
+
+            lock (room.SyncLock)
+            {
+                var viewer = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                if (viewer == null) return;
+                if (string.IsNullOrEmpty(room.ScreenStreamerConnectionId) ||
+                    string.Equals(room.ScreenStreamerConnectionId, Context.ConnectionId, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                streamerConnId = room.ScreenStreamerConnectionId;
+                viewerName = viewer.Username;
+                screenDto = room.ScreenShareDto();
+            }
+
+            if (!string.IsNullOrEmpty(streamerConnId))
+            {
+                if (screenDto != null)
+                    await Clients.Caller.SendAsync("ScreenShareStarted", screenDto);
+
+                await Clients.Client(streamerConnId).SendAsync("ScreenViewerJoined", new
+                {
+                    connectionId = Context.ConnectionId,
+                    username = viewerName
+                });
+            }
+        }
+
+        public async Task SendScreenSignal(string roomCode, string targetConnectionId, string signalType, string payload)
+        {
+            var room = _store.GetRoom(roomCode);
+            if (room == null ||
+                string.IsNullOrWhiteSpace(targetConnectionId) ||
+                string.IsNullOrWhiteSpace(signalType) ||
+                string.IsNullOrEmpty(payload) ||
+                payload.Length > MaxScreenPayloadChars ||
+                !AllowedVoiceSignals.Contains(signalType.Trim()))
+            {
+                return;
+            }
+
+            string senderName;
+            lock (room.SyncLock)
+            {
+                if (string.IsNullOrEmpty(room.ScreenStreamerConnectionId)) return;
+
+                var sender = room.Participants.FirstOrDefault(x => x.ConnectionId == Context.ConnectionId);
+                var target = room.Participants.FirstOrDefault(x => x.ConnectionId == targetConnectionId);
+                if (sender == null || target == null) return;
+
+                // Enforce star topology: signals are only exchanged between the active streamer and viewers
+                bool senderIsStreamer = string.Equals(room.ScreenStreamerConnectionId, sender.ConnectionId, StringComparison.Ordinal);
+                bool targetIsStreamer = string.Equals(room.ScreenStreamerConnectionId, target.ConnectionId, StringComparison.Ordinal);
+                if (!senderIsStreamer && !targetIsStreamer) return;
+
+                senderName = sender.Username;
+            }
+
+            await Clients.Client(targetConnectionId).SendAsync("ScreenSignal", new
+            {
+                fromConnectionId = Context.ConnectionId,
+                fromUsername = senderName,
+                signalType = signalType.Trim().ToLowerInvariant(),
+                payload
+            });
+        }
+
+        #endregion
+
         #region Playback Sync & Video Queue
 
         public async Task SyncPlayback(string roomCode, string action, double timeSeconds, double playbackRate)
@@ -949,6 +1215,7 @@ namespace WebApplication1.Hubs
             object? videoPayload = null;
             WatchChatMessage? sysMsg = null;
             bool denied = false;
+            bool stoppedScreenShare = false;
 
             lock (room.SyncLock)
             {
@@ -959,6 +1226,11 @@ namespace WebApplication1.Hubs
                 }
                 else
                 {
+                    if (!string.IsNullOrEmpty(room.ScreenStreamerConnectionId))
+                    {
+                        room.ClearScreenShare();
+                        stoppedScreenShare = true;
+                    }
                     room.SourceType = NormalizeSourceType(sourceType, safeUrl);
                     room.MediaItemId = mediaItemId;
                     room.VideoTitle = NormalizeVideoTitle(title, "Нове відео");
@@ -990,6 +1262,8 @@ namespace WebApplication1.Hubs
                 await Clients.Caller.SendAsync("RoomToast", "Змінювати відеоджерело може лише хост кімнати або адміністратор сайту.");
                 return;
             }
+            if (stoppedScreenShare)
+                await Clients.Group(room.Code).SendAsync("ScreenShareStopped", new { reason = "Перемкнено на інше відео." });
             if (videoPayload != null) await Clients.Group(room.Code).SendAsync("VideoChanged", videoPayload);
             if (sysMsg != null) await Clients.Group(room.Code).SendAsync("ChatMessage", sysMsg);
         }

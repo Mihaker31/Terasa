@@ -220,6 +220,14 @@ namespace WebApplication1.Services
         public double PlaybackRate { get; set; } = 1.0;
         public DateTime StateUpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
+        // Live WebRTC Screen / Tab Stream (host broadcasts ad-free tab with audio to all viewers)
+        public string? ScreenStreamerConnectionId { get; set; }
+        public string ScreenStreamerName { get; set; } = string.Empty;
+        public string ScreenStreamTitle { get; set; } = string.Empty;
+        public bool ScreenStreamHasAudio { get; set; } = false;
+        public string ScreenStreamQuality { get; set; } = "1080p30";
+        public DateTime? ScreenStreamStartedAtUtc { get; set; }
+
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
         public DateTime LastActivityUtc { get; set; } = DateTime.UtcNow;
 
@@ -420,6 +428,27 @@ namespace WebApplication1.Services
             };
         }
 
+        public void ClearScreenShare()
+        {
+            ScreenStreamerConnectionId = null;
+            ScreenStreamerName = string.Empty;
+            ScreenStreamTitle = string.Empty;
+            ScreenStreamHasAudio = false;
+            ScreenStreamQuality = "1080p30";
+            ScreenStreamStartedAtUtc = null;
+        }
+
+        public object ScreenShareDto() => new
+        {
+            active = !string.IsNullOrEmpty(ScreenStreamerConnectionId),
+            streamerConnectionId = ScreenStreamerConnectionId ?? string.Empty,
+            streamerName = ScreenStreamerName,
+            title = ScreenStreamTitle,
+            hasAudio = ScreenStreamHasAudio,
+            quality = ScreenStreamQuality,
+            startedAtUtc = ScreenStreamStartedAtUtc
+        };
+
         public object ToStateDto() => new
         {
             code = Code,
@@ -436,6 +465,7 @@ namespace WebApplication1.Services
             isPlaying = IsPlaying,
             positionSeconds = Math.Round(GetEffectivePositionSeconds(), 2),
             playbackRate = PlaybackRate,
+            screenShare = ScreenShareDto(),
             participants = ParticipantsDto(),
             chat = Chat.TakeLast(60).ToList(),
             queue = QueueDto(),

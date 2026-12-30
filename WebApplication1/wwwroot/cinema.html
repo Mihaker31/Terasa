@@ -155,7 +155,7 @@
         /* MEDIA GRID & CARDS (single clean definition, no overrides) */
         .media-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
             gap: 16px;
         }
         .media-card {
@@ -173,10 +173,11 @@
             transform: translateY(-2px);
         }
         .poster {
-            height: 205px;
+            width: 100%;
+            aspect-ratio: 2 / 3;
             background:
                 radial-gradient(circle at 25% 20%, rgba(225, 29, 72, 0.22), transparent 55%),
-                linear-gradient(135deg, #1f1f2e 0%, #12121b 100%);
+                linear-gradient(135deg, #161622 0%, #0d0d14 100%);
             position: relative;
             display: flex;
             align-items: flex-end;
@@ -190,7 +191,7 @@
             content: '';
             position: absolute;
             inset: 0;
-            background: linear-gradient(to top, rgba(13, 13, 18, 0.86) 0%, rgba(13, 13, 18, 0.14) 55%, transparent 100%);
+            background: linear-gradient(to top, rgba(13, 13, 18, 0.78) 0%, rgba(13, 13, 18, 0.08) 32%, transparent 60%);
             pointer-events: none;
             z-index: 1;
         }
@@ -199,7 +200,8 @@
             inset: 0;
             width: 100%;
             height: 100%;
-            object-fit: cover;
+            object-fit: contain;
+            object-position: center;
             transition: transform 0.25s ease;
         }
         .media-card:hover .poster img { transform: scale(1.03); }
@@ -284,6 +286,30 @@
             display: flex;
             gap: 6px;
             padding-top: 4px;
+        }
+        .wl-btn {
+            padding: 6px 11px;
+            min-width: 38px;
+            justify-content: center;
+            font-size: 16px;
+            line-height: 1;
+            transition: color 0.15s, border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.12s;
+        }
+        .wl-btn:hover {
+            color: #fcd34d;
+            border-color: rgba(251, 191, 36, 0.55);
+        }
+        .wl-btn.in-wl {
+            color: #fbbf24;
+            background: rgba(251, 191, 36, 0.16);
+            border-color: rgba(251, 191, 36, 0.7);
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.28);
+            text-shadow: 0 0 8px rgba(251, 191, 36, 0.65);
+        }
+        .wl-btn.in-wl:hover {
+            background: rgba(251, 191, 36, 0.24);
+            border-color: #fbbf24;
+            color: #fde68a;
         }
 
         .empty-state {
@@ -400,6 +426,7 @@
         @media (max-width: 480px) {
             .media-grid { grid-template-columns: 1fr; }
             .continue-row { grid-template-columns: 1fr; }
+            .poster { max-height: 460px; }
         }
     </style>
 </head>
@@ -657,7 +684,7 @@
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 7000);
             try {
-                const res = await fetch(`/api/cinema/items?userId=${uid || 0}`, { signal: ctrl.signal });
+                const res = await apiFetch(`/api/cinema/items?userId=${uid || 0}`, { signal: ctrl.signal });
                 clearTimeout(timer);
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 allMedia = await res.json();
@@ -750,6 +777,11 @@
             if (metaRow) metaRow.style.display = hasItems ? 'flex' : 'none';
             const resetBtn = document.getElementById('btn-reset-cin');
             if (resetBtn) resetBtn.style.display = hasActiveCinemaFilters() ? 'inline-flex' : 'none';
+            const wlTab = document.getElementById('c-tab-wl');
+            if (wlTab) {
+                const wlCount = allMedia.filter(m => m.inWatchlist).length;
+                wlTab.textContent = wlCount > 0 ? `★ Мій список (${wlCount})` : '★ Мій список';
+            }
             const cntLbl = document.getElementById('cinema-count-lbl');
             if (cntLbl && hasItems) {
                 cntLbl.textContent = list.length === allMedia.length
@@ -820,7 +852,7 @@
                                     ${m.progress && m.progress.positionSeconds > 5 ? `▶ Продовжити (${formatTime(m.progress.positionSeconds)})` : '▶ Дивитись'}
                                 </button>
                                 <a class="c-tab" style="padding:6px 10px;" href="watch.html?mediaId=${m.id}" title="Створити кімнату спільного перегляду">Разом</a>
-                                <button type="button" class="c-tab" style="padding:6px 10px;" onclick="toggleWl(${m.id})" title="${m.inWatchlist ? 'Прибрати зі списку' : 'Додати у Мій список'}" aria-label="Мій список">${m.inWatchlist ? '★' : '☆'}</button>
+                                <button type="button" class="c-tab wl-btn ${m.inWatchlist ? 'in-wl' : ''}" onclick="toggleWl(${m.id})" title="${m.inWatchlist ? 'Прибрати з «Мого списку»' : 'Додати у «Мій список»'}" aria-label="Мій список" aria-pressed="${m.inWatchlist ? 'true' : 'false'}">${m.inWatchlist ? '★' : '☆'}</button>
                             </div>
                         </div>
                     </article>`;
