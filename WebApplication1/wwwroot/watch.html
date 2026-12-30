@@ -846,6 +846,7 @@
                         <button type="button" class="src-tab active" onclick="setCreateSource('youtube', this)">YouTube посилання</button>
                         <button type="button" class="src-tab" onclick="setCreateSource('direct', this)">Посилання на фільм / MP4 / HLS</button>
                         <button type="button" class="src-tab" onclick="setCreateSource('catalog', this)">Із нашого Кінозалу</button>
+                        <button type="button" class="src-tab" onclick="setCreateSource('screen', this)">📺 Стрім вкладки</button>
                     </div>
 
                     <div id="cr-src-url-wrap">
@@ -858,6 +859,15 @@
                     <div id="cr-src-cat-wrap" style="display:none;">
                         <label class="d-label">Оберіть фільм із бази Кінозалу</label>
                         <select id="cr-cat-sel" class="d-input"></select>
+                    </div>
+
+                    <div id="cr-src-screen-wrap" style="display:none;">
+                        <div class="ss-tip-box" style="margin-top:0;">
+                            <strong>📺 Трансляція вкладки (без реклами для всіх):</strong><br>
+                            Посилання не потрібне. Після входу в кімнату одразу відкриється вибір вкладки браузера (з вашим AdBlock і звуком вкладки).
+                        </div>
+                        <label class="d-label" for="cr-screen-title">Назва трансляції (необов'язково)</label>
+                        <input type="text" id="cr-screen-title" class="d-input" maxlength="120" placeholder="Наприклад: Вечірній фільм (1080p)">
                     </div>
 
                     <div class="lobby-two">
@@ -1581,9 +1591,12 @@
                 catalogMedia = await (await fetch(`/api/cinema/items?userId=${uid}`)).json();
             } catch { catalogMedia = []; }
 
+            const emptyCatalogOption = AppState.isAdmin()
+                ? '<option value="">У Кінозалі ще немає фільмів — додайте їх в Адмінці</option>'
+                : '<option value="">У Кінозалі поки немає фільмів — оберіть YouTube, посилання або «📺 Стрім вкладки»</option>';
             const opts = catalogMedia.length
                 ? catalogMedia.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`).join('')
-                : '<option value="">База Кінозалу порожня — додайте фільми в Адмінці</option>';
+                : emptyCatalogOption;
             $id('cr-cat-sel').innerHTML = opts;
             $id('ch-cat-sel').innerHTML = opts;
             const rlSel = $id('rl-cat-sel'); if (rlSel) rlSel.innerHTML = opts;
@@ -1593,8 +1606,10 @@
             createSourceType = src;
             document.querySelectorAll('#cr-src-tabs .src-tab').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            $id('cr-src-url-wrap').style.display = src === 'catalog' ? 'none' : 'block';
+            $id('cr-src-url-wrap').style.display = (src === 'catalog' || src === 'screen') ? 'none' : 'block';
             $id('cr-src-cat-wrap').style.display = src === 'catalog' ? 'block' : 'none';
+            const scrWrap = $id('cr-src-screen-wrap');
+            if (scrWrap) scrWrap.style.display = src === 'screen' ? 'block' : 'none';
             $id('cr-url-lbl').textContent = src === 'youtube' ? 'Посилання на YouTube' : 'Посилання на сторінку фільму, .mp4 або .m3u8';
             $id('cr-url').placeholder = src === 'youtube' ? 'https://www.youtube.com/watch?v=...' : 'https://uaserials... / https://.../video.mp4 або .m3u8';
         }
@@ -1693,8 +1708,12 @@
             };
         }
 
+        let pendingAutoOpenScreenModal = false;
+
         async function createAndEnterRoom() {
             const btn = $id('cr-btn');
+            const isScreen = createSourceType === 'screen';
+            const isCatalog = createSourceType === 'catalog';
             const payload = {
                 name: $id('cr-name').value.trim(),
                 password: $id('cr-pass').value.trim(),
@@ -1703,21 +1722,23 @@
                 guestUserId: parseInt(uid, 10) || 0,
                 guestName: AppState.username(),
                 sourceType: createSourceType,
-                mediaItemId: createSourceType === 'catalog' ? (parseInt($id('cr-cat-sel').value) || null) : null,
-                videoUrl: createSourceType === 'catalog' ? '' : $id('cr-url').value.trim(),
-                videoTitle: createSourceType === 'catalog' ? '' : $id('cr-vtitle').value.trim()
+                mediaItemId: isCatalog ? (parseInt($id('cr-cat-sel').value) || null) : null,
+                videoUrl: (isCatalog || isScreen) ? '' : $id('cr-url').value.trim(),
+                videoTitle: isScreen
+                    ? (($id('cr-screen-title')?.value || '').trim() || 'Трансляція вкладки')
+                    : (isCatalog ? '' : $id('cr-vtitle').value.trim())
             };
 
-            if (createSourceType === 'catalog' && !payload.mediaItemId)
-                return showToast('У Кінозалі ще немає фільмів — оберіть YouTube або пряме посилання', 'warning');
-            if (createSourceType !== 'catalog' && !payload.videoUrl)
-                return showToast('Вставте посилання на відео', 'warning');
+            if (isCatalog && !payload.mediaItemId)
+                return showToast('У Кінозалі поки немає фільмів — оберіть YouTube, посилання або «📺 Стрім вкладки»', 'warning');
+            if (!isCatalog && !isScreen && !payload.videoUrl)
+                return showToast('Вставте посилання на відео або оберіть «📺 Стрім вкладки»', 'warning');
             if (createSourceType === 'youtube' && !extractYouTubeId(payload.videoUrl))
                 return showToast('Некоректне посилання на YouTube', 'warning');
 
             btn.disabled = true;
             try {
-                if (createSourceType !== 'catalog') {
+                if (!isCatalog && !isScreen) {
                     const resolved = await resolveSmartVideoInput(payload.videoUrl, payload.videoTitle, createSourceType);
                     if (!resolved.ok) return;
                     payload.sourceType = resolved.sourceType;
@@ -1730,6 +1751,7 @@
                 });
                 const d = await res.json();
                 if (res.ok) {
+                    pendingAutoOpenScreenModal = isScreen;
                     history.replaceState(null, '', `watch.html?room=${d.code}`);
                     await enterRoom(d.code, payload.password);
                 } else showToast(d.message || 'Помилка', 'error');
@@ -1863,6 +1885,12 @@
 
                 mountRoomPlayer(state.sourceType, state.mediaItemId, state.videoTitle, state.videoUrl, state.positionSeconds, state.isPlaying, state.playbackRate);
                 if (typeof handleRoomStateScreenShare === 'function') handleRoomStateScreenShare(state.screenShare);
+                if (pendingAutoOpenScreenModal) {
+                    pendingAutoOpenScreenModal = false;
+                    if (typeof openScreenShareModal === 'function' && (!state.screenShare || !state.screenShare.active)) {
+                        setTimeout(() => openScreenShareModal(), 180);
+                    }
+                }
             });
 
             conn.on('PlaybackSynced', (p) => {
@@ -2102,7 +2130,29 @@
             }
 
             if (!url) {
-                mount.innerHTML = '<div style="color:#a1a1aa;text-align:center;padding:24px;">Відео ще не обрано. Натисніть «Змінити відео».</div>';
+                if (sourceType === 'screen') {
+                    mount.innerHTML = canControlPlayer()
+                        ? `<div style="text-align:center;padding:24px;max-width:440px;">
+                               <div style="font-size:34px;margin-bottom:8px;">📺</div>
+                               <div style="font-weight:700;color:#fff;font-size:16px;margin-bottom:6px;">Кімната готова до трансляції вкладки</div>
+                               <div style="font-size:13px;color:#a1a1aa;margin-bottom:14px;line-height:1.45;">Відкрийте фільм у сусідній вкладці з AdBlock, потім натисніть кнопку нижче й поставте галочку «Поділитися звуком вкладки».</div>
+                               <button type="button" class="d-btn-accent" onclick="openScreenShareModal()">📺 Обрати вкладку і почати стрім</button>
+                           </div>`
+                        : `<div style="text-align:center;padding:24px;color:#a1a1aa;">
+                               <div style="font-size:30px;margin-bottom:8px;">📺</div>
+                               <div>Очікування трансляції вкладки від хоста...</div>
+                           </div>`;
+                } else {
+                    mount.innerHTML = canControlPlayer()
+                        ? `<div style="text-align:center;padding:24px;color:#a1a1aa;">
+                               <div style="margin-bottom:12px;">Відео ще не обрано.</div>
+                               <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                                   <button type="button" class="d-btn-outline" onclick="openVideoModal('change')">🎬 Обрати відео</button>
+                                   <button type="button" class="d-btn-accent" onclick="openScreenShareModal()">📺 Стрім вкладки</button>
+                               </div>
+                           </div>`
+                        : '<div style="color:#a1a1aa;text-align:center;padding:24px;">Очікування вибору відео від хоста...</div>';
+                }
                 return;
             }
 

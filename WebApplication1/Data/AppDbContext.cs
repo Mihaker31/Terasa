@@ -10,6 +10,7 @@ namespace WebApplication1.Data
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
         public DbSet<User> Users { get; set; } = null!;
+        public DbSet<UserLoginHistory> UserLoginHistories { get; set; } = null!;
         public DbSet<AccessRule> AccessRules { get; set; } = null!;
         public DbSet<AppSetting> AppSettings { get; set; } = null!;
         public DbSet<AuditLog> AuditLogs { get; set; } = null!;

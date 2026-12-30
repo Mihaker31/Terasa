@@ -11,7 +11,8 @@ namespace WebApplication1.Models
         public bool CanAccessAdmin { get; set; } = false;
         public bool CanAccessBuilder3D { get; set; } = false;
         public bool IsBanned { get; set; } = false;
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
-
+        public int SessionVersion { get; set; } = 1;
+        public DateTime? LastLoginAtUtc { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

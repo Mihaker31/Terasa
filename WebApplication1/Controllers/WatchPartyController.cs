@@ -284,9 +284,15 @@ namespace WebApplication1.Controllers
                         videoTitle = resolved.Title;
                 }
             }
+            else if (sourceType == "screen")
+            {
+                videoUrl = string.Empty;
+                if (string.IsNullOrWhiteSpace(videoTitle))
+                    videoTitle = "Трансляція вкладки";
+            }
             else
             {
-                return BadRequest(new { message = "Оберіть фільм із каталогу або вставте посилання на відео" });
+                return BadRequest(new { message = "Оберіть фільм із каталогу, вставте посилання на відео або оберіть «Стрім вкладки»" });
             }
 
             int hostId = user?.Id

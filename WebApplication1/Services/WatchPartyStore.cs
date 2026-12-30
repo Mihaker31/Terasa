@@ -513,7 +513,7 @@ namespace WebApplication1.Services
             }
 
             string clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
-            return clean is "youtube" or "catalog" or "direct" or "hls" or "embed" ? clean : "direct";
+            return clean is "youtube" or "catalog" or "direct" or "hls" or "embed" or "screen" ? clean : "direct";
         }
 
         public WatchRoom CreateRoom(
