@@ -301,6 +301,48 @@
             display: none;
         }
         .screen-stage-overlay.active { display: block; }
+        .screen-stage-overlay.hud-idle .screen-hud-top,
+        .screen-stage-overlay.hud-idle .screen-hud-bottom {
+            opacity: 0;
+            pointer-events: none;
+        }
+        #video-box:fullscreen,
+        #video-box:-webkit-full-screen {
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: none !important;
+            max-height: none !important;
+            aspect-ratio: auto !important;
+            border-radius: 0 !important;
+            background: #000 !important;
+        }
+        #video-box:fullscreen .screen-stage-overlay.hud-idle {
+            cursor: none;
+        }
+        .fs-chat-overlay {
+            position: absolute;
+            left: 16px;
+            bottom: 64px;
+            z-index: 19;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-width: min(360px, 72vw);
+            pointer-events: none;
+        }
+        .fs-chat-toast {
+            padding: 6px 11px;
+            border-radius: 8px;
+            background: rgba(14, 14, 22, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #f4f4f5;
+            font-size: 13px;
+            line-height: 1.35;
+            backdrop-filter: blur(6px);
+            transition: opacity 0.3s ease;
+            word-break: break-word;
+        }
+        .fs-chat-toast strong { color: #fda4af; }
         #screen-video-el {
             width: 100%;
             height: 100%;
@@ -1031,13 +1073,15 @@
                                     <button type="button" id="btn-ss-mute" class="d-btn-outline screen-hud-btn" onclick="toggleScreenViewerMute()" title="Вимкнути/увімкнути звук стріму">🔊</button>
                                     <input type="range" id="ss-vol-slider" class="ss-vol-slider" min="0" max="100" value="100" oninput="onScreenVolumeInput(this.value)" aria-label="Гучність трансляції">
                                 </div>
-                                <span id="ss-host-preview-note" class="ss-host-note" style="display:none;">🔇 Прев’ю хоста без звуку (щоб не було луни)</span>
+                                <span id="ss-host-preview-note" class="ss-host-note" style="display:none;">🔇 Прев’ю без луни · Натисніть ⛶, щоб дивитися на весь екран із реакціями</span>
                                 <div class="screen-hud-actions" style="margin-left:auto;">
-                                    <button type="button" class="d-btn-outline screen-hud-btn" onclick="toggleScreenPip()" title="Міні-вікно (Picture-in-Picture)">🪟 PiP</button>
-                                    <button type="button" class="d-btn-outline screen-hud-btn" onclick="toggleScreenFullscreen()" title="На весь екран">⛶</button>
+                                    <button type="button" id="btn-ss-react-pip" class="d-btn-outline screen-hud-btn" style="display:none;" onclick="toggleReactionsOverlayPip()" title="Закріпити міні-вікно реакцій та чату поверх будь-якої вкладки">📌 Реакції поверх</button>
+                                    <button type="button" class="d-btn-outline screen-hud-btn" onclick="toggleScreenPip()" title="Міні-вікно відео (Picture-in-Picture)">🪟 PiP</button>
+                                    <button type="button" id="btn-ss-fullscreen" class="d-btn-outline screen-hud-btn" onclick="toggleScreenFullscreen()" title="На весь екран (або подвійний клік по відео)">⛶</button>
                                 </div>
                             </div>
                         </div>
+                        <div id="fs-chat-overlay" class="fs-chat-overlay" aria-live="polite"></div>
                         <canvas id="laser-canvas" class="laser-canvas"></canvas>
                         <div id="cursors-layer" class="cursors-layer"></div>
                         <div id="reactions-layer" class="reactions-layer"></div>
@@ -1256,9 +1300,9 @@
             <div class="ss-tip-box">
                 <strong>🛡️ Як працює AdBlock для всієї кімнати:</strong>
                 <ol>
-                    <li>Відкрийте потрібний фільм у сусідній вкладці Chrome/Edge із вашим <b>uBlock Origin / AdBlock</b>.</li>
-                    <li>У вікні вибору оберіть саме <b>«Вкладка браузера»</b> і обов’язково поставте галочку <b>«Поділитися звуком вкладки»</b>.</li>
-                    <li>Усі учасники (навіть із телефонів) дивляться чистий P2P-стрім зі стереозвуком без реклами й спливаючих вікон.</li>
+                    <li>Відкрийте фільм у сусідній вкладці <b>розгорнутого на весь екран вікна</b> Chrome/Edge із <b>uBlock / AdBlock</b> та розгорніть плеєр всередині тієї вкладки (для чесних 1080p).</li>
+                    <li>Оберіть саме <b>«Вкладка браузера»</b> і поставте галочку <b>«Поділитися звуком вкладки»</b>.</li>
+                    <li><b>Щоб дивитися на весь екран і бачити реакції:</b> поверніться на цю вкладку Terasa та натисніть <b>«⛶ Дивитись на весь екран»</b> (звук іде з фонової вкладки, а реакції й чат летять поверх фільму).</li>
                 </ol>
             </div>
             <label class="d-label" for="ss-title">Назва трансляції</label>
@@ -1975,7 +2019,7 @@
             conn.on('PollUpdated', (p) => win.renderRoomPoll && win.renderRoomPoll(p));
             conn.on('BingoUpdated', (b) => win.renderRoomBingo && win.renderRoomBingo(b));
             conn.on('HeatUpdated', (h) => win.handleRemoteHeatUpdated && win.handleRemoteHeatUpdated(h));
-            conn.on('ReactionReceived', (r) => { spawnFloatingReaction(r.emoji); if (win.pulseAmbilightForEmoji) win.pulseAmbilightForEmoji(r.emoji); });
+            conn.on('ReactionReceived', (r) => { spawnFloatingReaction(r.emoji); if (win.pulseAmbilightForEmoji) win.pulseAmbilightForEmoji(r.emoji); if (win.onScreenReactionReceived) win.onScreenReactionReceived(r); });
             conn.on('ControlModeChanged', (allowAll) => {
                 allowEveryone = !!allowAll;
                 updateRoleUI();
@@ -2842,6 +2886,7 @@
                 updateMobileUnreadUI();
             }
             if (typeof win.syncMessageToPip === "function") win.syncMessageToPip(m);
+            if (typeof win.onScreenChatReceived === "function") win.onScreenChatReceived(m);
         }
 
         function deleteChatMessage(msgId) {

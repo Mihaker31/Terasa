@@ -1,29 +1,37 @@
 // @ts-nocheck
-// Terasa Watch Together — Live WebRTC Screen / Tab Stream Module
-// Host broadcasts an ad-free browser tab (with uBlock/AdBlock + stereo tab audio) directly to all viewers via P2P WebRTC.
+// Terasa Watch Together — Live WebRTC Screen / Tab Stream Module (HD 1080p + Auto-Hide Fullscreen HUD + Floating Reactions PiP)
 
 const SCREEN_PRESETS = {
-    '720p30': { width: 1280, height: 720, frameRate: 30, maxBitrate: 2_500_000, label: '720p · 30 fps' },
-    '1080p30': { width: 1920, height: 1080, frameRate: 30, maxBitrate: 4_500_000, label: '1080p · 30 fps' },
-    '1080p60': { width: 1920, height: 1080, frameRate: 60, maxBitrate: 6_500_000, label: '1080p · 60 fps' }
+    '720p30':  { width: 1280, height: 720,  frameRate: 30, maxBitrate: 3_500_000,  startKbps: 2200, maxKbps: 4000,  label: '720p · 30 fps' },
+    '1080p30': { width: 1920, height: 1080, frameRate: 30, maxBitrate: 8_500_000,  startKbps: 5000, maxKbps: 10000, label: '1080p · 30 fps' },
+    '1080p60': { width: 1920, height: 1080, frameRate: 60, maxBitrate: 12_000_000, startKbps: 7000, maxKbps: 14000, label: '1080p · 60 fps' }
 };
 
-let screenShareState = null;       // { active, streamerConnectionId, streamerName, title, hasAudio, quality }
+let screenShareState = null;
 let isLocalScreenStreaming = false;
 let localScreenStream = null;
 let localScreenQuality = '1080p30';
 let screenStarting = false;
+let lowCaptureResWarned = false;
 
 // Star topology: streamer maintains one RTCPeerConnection per viewer
-const screenStreamerPeers = {};    // viewerConnId -> { pc, username, iceQueue, iceRestarted }
+const screenStreamerPeers = {};    // viewerConnId -> { pc, username, iceQueue, iceRestarted, prevBytes, prevTs }
 
 // Viewer maintains one RTCPeerConnection to active streamer
 let screenViewerPc = null;
 let screenViewerStreamerId = null;
 let screenViewerIceQueue = [];
 let screenRemoteStream = null;
+let screenViewerPrevBytes = 0;
+let screenViewerPrevTs = 0;
 let screenStatsTimer = null;
 let screenDuckFactor = 1.0;
+
+// Auto-hide HUD timer & floating reactions PiP window
+let screenHudIdleTimer = null;
+let screenHudHoveringControls = false;
+let reactionPipWin = null;
+const reactionPipRecentChat = [];
 
 let screenViewerVolume = (() => {
     try {
@@ -54,10 +62,51 @@ function getScreenIceConfig() {
     };
 }
 
-// High-quality stereo Opus for movies/music (disables mono speech compression)
-function tuneScreenStereoOpus(sdp) {
+// Prefer hardware-accelerated H.264 (NVENC/QuickSync) -> VP9 -> AV1 over blurry software VP8
+function preferHighQualityVideoCodecs(pc) {
+    try {
+        if (typeof RTCRtpSender === 'undefined' || typeof RTCRtpSender.getCapabilities !== 'function') return;
+        const caps = RTCRtpSender.getCapabilities('video');
+        if (!caps || !Array.isArray(caps.codecs) || !caps.codecs.length) return;
+
+        const scoreCodec = (c) => {
+            const mime = (c.mimeType || '').toLowerCase();
+            const fmtp = (c.sdpFmtpLine || '').toLowerCase();
+            if (mime === 'video/h264') {
+                if (fmtp.includes('profile-level-id=6400')) return 100; // H264 High profile
+                if (fmtp.includes('profile-level-id=42e0')) return 95;  // H264 Constrained Baseline
+                return 90;
+            }
+            if (mime === 'video/vp9') return fmtp.includes('profile-id=0') ? 85 : 80;
+            if (mime === 'video/av1') return 75;
+            if (mime === 'video/vp8') return 30;
+            return 10; // rtx / red / ulpfec
+        };
+
+        const videoCodecs = caps.codecs.filter(c => {
+            const m = (c.mimeType || '').toLowerCase();
+            return m === 'video/h264' || m === 'video/vp9' || m === 'video/av1' || m === 'video/vp8';
+        });
+        const auxCodecs = caps.codecs.filter(c => !videoCodecs.includes(c));
+        videoCodecs.sort((a, b) => scoreCodec(b) - scoreCodec(a));
+        const ordered = [...videoCodecs, ...auxCodecs];
+
+        const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+        for (const tr of transceivers) {
+            if (tr.sender?.track?.kind === 'video' && typeof tr.setCodecPreferences === 'function') {
+                try { tr.setCodecPreferences(ordered); } catch { }
+            }
+        }
+    } catch { }
+}
+
+// Tune SDP for both stereo 160kbps Opus audio and high-bitrate crisp 1080p video (fast ramp-up)
+function tuneScreenSdp(sdp, qualityKey) {
     if (!sdp) return sdp;
-    return sdp.replace(/a=fmtp:(\d+)\s+([^\r\n]+)/g, (match, pt, params) => {
+    const preset = SCREEN_PRESETS[qualityKey] || SCREEN_PRESETS['1080p30'];
+
+    // 1. Stereo Opus for clean movie audio
+    let out = sdp.replace(/a=fmtp:(\d+)\s+([^\r\n]+)/g, (match, pt, params) => {
         if (!sdp.includes(`a=rtpmap:${pt} opus/`)) return match;
         let p = params;
         if (!p.includes('stereo=')) p += ';stereo=1';
@@ -66,14 +115,45 @@ function tuneScreenStereoOpus(sdp) {
         if (!p.includes('maxaveragebitrate=')) p += ';maxaveragebitrate=160000';
         return `a=fmtp:${pt} ${p}`;
     });
+
+    // 2. Video section bandwidth hints (b=AS & Google WebRTC start/min/max bitrate)
+    const sections = out.split(/\r?\nm=/);
+    for (let i = 1; i < sections.length; i++) {
+        if (!sections[i].startsWith('video ')) continue;
+        let vSec = sections[i];
+
+        // Remove any old b=AS / b=TIAS and add explicit high cap
+        vSec = vSec.replace(/\r?\nb=(?:AS|TIAS):\d+/g, '');
+        vSec = vSec.replace(/(c=IN[^\r\n]+)/, `$1\r\nb=AS:${preset.maxKbps}`);
+
+        // Add x-google bitrate hints on video codec fmtp lines (H264/VP9/AV1/VP8)
+        const minKbps = Math.min(2500, Math.round(preset.startKbps * 0.55));
+        const videoPts = new Set();
+        const rtpmapRe = /a=rtpmap:(\d+)\s+(?:H264|VP9|AV1|VP8)\//gi;
+        let m;
+        while ((m = rtpmapRe.exec(vSec)) !== null) {
+            videoPts.add(m[1]);
+        }
+        vSec = vSec.replace(/a=fmtp:(\d+)\s+([^\r\n]+)/g, (match, pt, params) => {
+            if (!videoPts.has(pt)) return match;
+            let p = params;
+            if (!p.includes('x-google-start-bitrate=')) p += `;x-google-start-bitrate=${preset.startKbps}`;
+            if (!p.includes('x-google-min-bitrate=')) p += `;x-google-min-bitrate=${minKbps}`;
+            if (!p.includes('x-google-max-bitrate=')) p += `;x-google-max-bitrate=${preset.maxKbps}`;
+            return `a=fmtp:${pt} ${p}`;
+        });
+
+        sections[i] = vSec;
+    }
+
+    return sections.join('\r\nm=');
 }
 
 function getEffectiveBitrateForViewerCount(qualityKey, viewerCount) {
     const preset = SCREEN_PRESETS[qualityKey] || SCREEN_PRESETS['1080p30'];
     const base = preset.maxBitrate;
-    // Gently scale per-peer bitrate when streaming P2P to many viewers to avoid choking host upload
-    if (viewerCount >= 7) return Math.min(base, 2_000_000);
-    if (viewerCount >= 4) return Math.min(base, 3_200_000);
+    if (viewerCount >= 7) return Math.min(base, 3_500_000);
+    if (viewerCount >= 4) return Math.min(base, 5_500_000);
     return base;
 }
 
@@ -92,9 +172,11 @@ async function applySenderVideoParams(pc, qualityKey) {
             }
             params.encodings[0].maxBitrate = targetBitrate;
             params.encodings[0].maxFramerate = preset.frameRate;
-            if ('degradationPreference' in params) {
-                params.degradationPreference = 'maintain-framerate';
-            }
+            params.encodings[0].scaleResolutionDownBy = 1.0;
+            try { params.encodings[0].priority = 'high'; } catch { }
+            try { params.encodings[0].networkPriority = 'high'; } catch { }
+            // Keep sharp 1080p resolution instead of letting Chrome drop to 540p/720p
+            params.degradationPreference = 'maintain-resolution';
             await sender.setParameters(params).catch(() => {});
         }
     } catch { }
@@ -205,6 +287,7 @@ async function startTabScreenShare() {
 
     const startBtn = document.getElementById('btn-ss-start');
     screenStarting = true;
+    lowCaptureResWarned = false;
     if (startBtn) { startBtn.disabled = true; startBtn.textContent = '⏳ Оберіть вкладку...'; }
 
     try {
@@ -213,7 +296,8 @@ async function startTabScreenShare() {
                 width: { ideal: preset.width, max: 1920 },
                 height: { ideal: preset.height, max: 1080 },
                 frameRate: { ideal: preset.frameRate, max: preset.frameRate },
-                cursor: 'never'
+                cursor: 'never',
+                resizeMode: 'none'
             },
             audio: wantAudio
                 ? {
@@ -237,7 +321,6 @@ async function startTabScreenShare() {
             if (firstErr?.name === 'NotAllowedError' || firstErr?.name === 'AbortError') {
                 throw firstErr;
             }
-            // Fallback with simpler constraints for older browsers/Firefox
             stream = await navigator.mediaDevices.getDisplayMedia({
                 video: { width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.frameRate } },
                 audio: wantAudio
@@ -252,17 +335,26 @@ async function startTabScreenShare() {
         }
 
         const videoTrack = videoTracks[0];
+        // IMPORTANT: do NOT force contentHint='motion' (in Chromium it overrides degradationPreference and downscales 1080p!)
         if ('contentHint' in videoTrack) {
-            try { videoTrack.contentHint = 'motion'; } catch { }
+            try { videoTrack.contentHint = ''; } catch { }
         }
+
+        // Check actual captured viewport dimensions
+        try {
+            const st = videoTrack.getSettings ? videoTrack.getSettings() : null;
+            if (st && st.width && st.width < 1280 && qualityKey.startsWith('1080')) {
+                lowCaptureResWarned = true;
+                showToast(`⚠️ Захоплено вікно ${st.width}×${st.height}. Розгорніть вікно з фільмом на весь екран для чесних 1080p!`, 'warning');
+            }
+        } catch { }
 
         const audioTracks = stream.getAudioTracks();
         const hasAudio = audioTracks.length > 0;
         if (wantAudio && !hasAudio) {
-            showToast('⚠️ Вкладку захоплено без звуку! Щоб був звук фільму, обирайте саме «Вкладка Chrome/Edge» і ставте галочку «Поділитися звуком вкладки».', 'warning');
+            showToast('⚠️ Вкладку захоплено без звуку! Обирайте саме «Вкладка Chrome/Edge» і ставте галочку «Поділитися звуком вкладки».', 'warning');
         }
 
-        // Stop any existing viewer connection cleanly
         closeViewerScreenConnection();
 
         localScreenStream = stream;
@@ -278,7 +370,6 @@ async function startTabScreenShare() {
         pauseUnderlyingRoomPlayers();
         closeScreenShareModal();
 
-        // Notify room via SignalR
         await conn.invoke('StartScreenShare', currentRoom.code, title, hasAudio, qualityKey);
 
         renderScreenOverlay({
@@ -293,7 +384,7 @@ async function startTabScreenShare() {
         attachStreamToScreenVideo(localScreenStream, true);
         startScreenStatsLoop();
         updateScreenShareButtonUI();
-        showToast(`📺 Трансляцію «${title}» запущено (${preset.label})!`, 'success');
+        showToast(`📺 Трансляцію «${title}» запущено! Дивіться прямо тут через ⛶ (На весь екран), щоб бачити реакції без панелей браузера.`, 'success');
     } catch (err) {
         if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
             showToast('Вибір вкладки скасовано.', 'info');
@@ -327,6 +418,12 @@ function cleanupScreenShareLocal(restorePlayer = false) {
         clearInterval(screenStatsTimer);
         screenStatsTimer = null;
     }
+    if (screenHudIdleTimer) {
+        clearTimeout(screenHudIdleTimer);
+        screenHudIdleTimer = null;
+    }
+
+    closeReactionsOverlayPip();
 
     if (localScreenStream) {
         localScreenStream.getTracks().forEach(t => {
@@ -369,6 +466,8 @@ function closeViewerScreenConnection() {
     screenViewerStreamerId = null;
     screenViewerIceQueue = [];
     screenRemoteStream = null;
+    screenViewerPrevBytes = 0;
+    screenViewerPrevTs = 0;
 
     const vid = document.getElementById('screen-video-el');
     if (vid) {
@@ -383,7 +482,6 @@ async function createStreamerPeerForViewer(viewerConnId, viewerUsername) {
     if (typeof conn === 'undefined' || !conn || conn.state !== 'Connected' || !currentRoom) return;
     if (viewerConnId === conn.connectionId) return;
 
-    // Replace stale connection if viewer reconnected
     if (screenStreamerPeers[viewerConnId]) {
         closeStreamerPeer(viewerConnId);
     }
@@ -393,7 +491,9 @@ async function createStreamerPeerForViewer(viewerConnId, viewerUsername) {
         pc,
         username: viewerUsername || 'Глядач',
         iceQueue: [],
-        iceRestarted: false
+        iceRestarted: false,
+        prevBytes: 0,
+        prevTs: 0
     };
     screenStreamerPeers[viewerConnId] = peerState;
     updateScreenViewersBadge();
@@ -401,6 +501,8 @@ async function createStreamerPeerForViewer(viewerConnId, viewerUsername) {
     localScreenStream.getTracks().forEach(track => {
         pc.addTrack(track, localScreenStream);
     });
+
+    preferHighQualityVideoCodecs(pc);
 
     pc.onicecandidate = (ev) => {
         if (ev.candidate && isLocalScreenStreaming && conn && conn.state === 'Connected' && currentRoom) {
@@ -422,7 +524,7 @@ async function createStreamerPeerForViewer(viewerConnId, viewerUsername) {
                 if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
                     try {
                         const offer = await pc.createOffer({ iceRestart: true });
-                        offer.sdp = tuneScreenStereoOpus(offer.sdp);
+                        offer.sdp = tuneScreenSdp(offer.sdp, localScreenQuality);
                         await pc.setLocalDescription(offer);
                         await conn.invoke('SendScreenSignal', currentRoom.code, viewerConnId, 'offer', JSON.stringify(offer)).catch(() => {});
                     } catch { }
@@ -435,7 +537,7 @@ async function createStreamerPeerForViewer(viewerConnId, viewerUsername) {
 
     try {
         const offer = await pc.createOffer();
-        offer.sdp = tuneScreenStereoOpus(offer.sdp);
+        offer.sdp = tuneScreenSdp(offer.sdp, localScreenQuality);
         await pc.setLocalDescription(offer);
         await applySenderVideoParams(pc, localScreenQuality);
         rebalanceAllStreamerBitrates();
@@ -469,7 +571,6 @@ async function handleIncomingScreenOffer(fromConnId, offerDesc) {
 
     pc.ontrack = (ev) => {
         if (screenViewerPc !== pc) return;
-        const stream = (ev.streams && ev.streams[0]) ? ev.streams[0] : screenRemoteStream;
         if (ev.streams && ev.streams[0]) {
             screenRemoteStream = ev.streams[0];
         } else if (ev.track && !screenRemoteStream.getTracks().some(t => t.id === ev.track.id)) {
@@ -498,8 +599,9 @@ async function handleIncomingScreenOffer(fromConnId, offerDesc) {
             try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch { }
         }
 
+        const qKey = screenShareState?.quality || '1080p30';
         const answer = await pc.createAnswer();
-        answer.sdp = tuneScreenStereoOpus(answer.sdp);
+        answer.sdp = tuneScreenSdp(answer.sdp, qKey);
         await pc.setLocalDescription(answer);
 
         await conn.invoke('SendScreenSignal', currentRoom.code, fromConnId, 'answer', JSON.stringify(answer));
@@ -546,7 +648,7 @@ async function handleScreenSignal(sig) {
     }
 }
 
-// === SIGNALR EVENT HANDLERS (wired from watch.html) ===
+// === SIGNALR EVENT HANDLERS ===
 
 function handleRoomStateScreenShare(dto) {
     if (!dto || !dto.active) {
@@ -619,7 +721,199 @@ async function reconnectScreenShareViewer() {
     await conn.invoke('RequestScreenShare', currentRoom.code).catch(() => {});
 }
 
-// === VIDEO ELEMENT, VOLUME, DUCKING & OVERLAY UI ===
+// === AUTO-HIDE HUD FOR TRUE CINEMA FULLSCREEN ===
+
+function showScreenHudTemporarily() {
+    const overlay = document.getElementById('screen-stage-overlay');
+    if (!overlay || !overlay.classList.contains('active')) return;
+    overlay.classList.remove('hud-idle');
+
+    if (screenHudIdleTimer) clearTimeout(screenHudIdleTimer);
+    if (screenHudHoveringControls) return;
+
+    screenHudIdleTimer = setTimeout(() => {
+        if (overlay.classList.contains('active') && !screenHudHoveringControls) {
+            overlay.classList.add('hud-idle');
+        }
+    }, 2600);
+}
+
+function initScreenHudInteractions() {
+    const overlay = document.getElementById('screen-stage-overlay');
+    const vid = document.getElementById('screen-video-el');
+    if (!overlay || overlay.dataset.hudWired === '1') return;
+    overlay.dataset.hudWired = '1';
+
+    const box = document.getElementById('video-box') || overlay;
+    box.addEventListener('mousemove', showScreenHudTemporarily);
+    box.addEventListener('touchstart', showScreenHudTemporarily, { passive: true });
+    box.addEventListener('mouseleave', () => {
+        screenHudHoveringControls = false;
+        if (overlay.classList.contains('active')) {
+            if (screenHudIdleTimer) clearTimeout(screenHudIdleTimer);
+            screenHudIdleTimer = setTimeout(() => overlay.classList.add('hud-idle'), 800);
+        }
+    });
+
+    overlay.querySelectorAll('.screen-hud-top, .screen-hud-bottom').forEach(bar => {
+        bar.addEventListener('mouseenter', () => {
+            screenHudHoveringControls = true;
+            overlay.classList.remove('hud-idle');
+            if (screenHudIdleTimer) clearTimeout(screenHudIdleTimer);
+        });
+        bar.addEventListener('mouseleave', () => {
+            screenHudHoveringControls = false;
+            showScreenHudTemporarily();
+        });
+    });
+
+    if (vid) {
+        vid.addEventListener('dblclick', () => toggleScreenFullscreen());
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+        const isFs = !!document.fullscreenElement;
+        const fsBtn = document.getElementById('btn-ss-fullscreen');
+        if (fsBtn) {
+            fsBtn.textContent = isFs ? '✕ Вийти' : (isLocalScreenStreaming ? '⛶ Дивитись на весь екран' : '⛶');
+        }
+        showScreenHudTemporarily();
+    });
+}
+
+// === FLOATING REACTIONS & CHAT MINI-WINDOW (Document PiP over any tab!) ===
+
+function closeReactionsOverlayPip() {
+    if (reactionPipWin) {
+        try { reactionPipWin.close(); } catch { }
+        reactionPipWin = null;
+    }
+    const btn = document.getElementById('btn-ss-react-pip');
+    if (btn) btn.className = 'd-btn-outline screen-hud-btn';
+}
+
+async function toggleReactionsOverlayPip() {
+    if (reactionPipWin && !reactionPipWin.closed) {
+        closeReactionsOverlayPip();
+        return;
+    }
+    if (!('documentPictureInPicture' in window)) {
+        showToast('Плаваючий віджет реакцій підтримується у Chrome та Edge на ПК. Натисніть ⛶, щоб дивитися на весь екран прямо в Terasa з реакціями!', 'info');
+        return;
+    }
+
+    try {
+        const pip = await window.documentPictureInPicture.requestWindow({
+            width: 310,
+            height: 230
+        });
+        reactionPipWin = pip;
+        pip.document.title = 'Terasa · Реакції і чат';
+        pip.document.body.style.cssText = 'margin:0;background:#111118;color:#f4f4f5;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden;';
+
+        pip.document.body.innerHTML = `
+            <div style="padding:7px 10px;background:#181822;border-bottom:1px solid #2b2b3a;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span style="font-size:12px;font-weight:700;color:#fda4af;">📺 LIVE · Реакції та чат</span>
+                <span id="rpip-stats" style="font-size:11px;color:#a1a1aa;"></span>
+            </div>
+            <div id="rpip-reacts" style="min-height:46px;padding:6px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid #232332;background:#14141d;font-size:22px;">
+                <span style="font-size:11.5px;color:#71717a;">Очікування реакцій глядачів...</span>
+            </div>
+            <div id="rpip-chat" style="flex:1;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:5px;font-size:12px;"></div>
+        `;
+
+        // Populate recent chat
+        const chatBox = pip.document.getElementById('rpip-chat');
+        if (chatBox && reactionPipRecentChat.length) {
+            reactionPipRecentChat.slice(-6).forEach(m => appendChatToReactionPip(m));
+        }
+        updateReactionPipStats();
+
+        pip.addEventListener('pagehide', () => {
+            reactionPipWin = null;
+            const b = document.getElementById('btn-ss-react-pip');
+            if (b) b.className = 'd-btn-outline screen-hud-btn';
+        });
+
+        const btn = document.getElementById('btn-ss-react-pip');
+        if (btn) btn.className = 'd-btn-green screen-hud-btn';
+        showToast('📌 Міні-вікно реакцій закріплено поверх усіх вкладок!', 'success');
+    } catch {
+        showToast('Не вдалося відкрити міні-вікно реакцій.', 'warning');
+    }
+}
+
+function updateReactionPipStats() {
+    if (!reactionPipWin || reactionPipWin.closed) return;
+    const el = reactionPipWin.document.getElementById('rpip-stats');
+    const src = document.getElementById('screen-stats-pill');
+    if (el && src) el.textContent = src.textContent || '';
+}
+
+function appendChatToReactionPip(m) {
+    if (!reactionPipWin || reactionPipWin.closed || !m) return;
+    const box = reactionPipWin.document.getElementById('rpip-chat');
+    if (!box) return;
+    const row = reactionPipWin.document.createElement('div');
+    row.style.cssText = m.isSystem
+        ? 'color:#71717a;font-size:11px;'
+        : 'background:#1c1c27;padding:5px 7px;border-radius:6px;line-height:1.35;word-break:break-word;';
+    if (m.isSystem) {
+        row.textContent = `${m.time || ''} • ${m.text || ''}`;
+    } else {
+        const strong = reactionPipWin.document.createElement('strong');
+        strong.style.color = '#fda4af';
+        strong.textContent = (m.sender || 'Гість') + ': ';
+        const span = reactionPipWin.document.createElement('span');
+        span.textContent = m.text || '';
+        row.appendChild(strong);
+        row.appendChild(span);
+    }
+    box.appendChild(row);
+    while (box.children.length > 25) box.firstChild.remove();
+    box.scrollTop = box.scrollHeight;
+}
+
+function onScreenReactionReceived(r) {
+    if (!r || !r.emoji) return;
+    if (reactionPipWin && !reactionPipWin.closed) {
+        const strip = reactionPipWin.document.getElementById('rpip-reacts');
+        if (strip) {
+            if (strip.firstElementChild && strip.firstElementChild.tagName === 'SPAN' && strip.textContent.includes('Очікування')) {
+                strip.innerHTML = '';
+            }
+            const chip = reactionPipWin.document.createElement('span');
+            chip.style.cssText = 'display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:99px;background:rgba(225,29,72,0.18);border:1px solid rgba(225,29,72,0.45);font-size:15px;';
+            chip.textContent = r.sender ? `${r.emoji} ${r.sender}` : r.emoji;
+            strip.prepend(chip);
+            while (strip.children.length > 6) strip.lastChild.remove();
+            setTimeout(() => { try { chip.style.opacity = '0.55'; } catch { } }, 4500);
+        }
+    }
+}
+
+function onScreenChatReceived(m) {
+    if (!m) return;
+    reactionPipRecentChat.push(m);
+    if (reactionPipRecentChat.length > 25) reactionPipRecentChat.shift();
+    appendChatToReactionPip(m);
+
+    // Show subtle floating chat toast inside #video-box when watching in True Fullscreen
+    const fsLayer = document.getElementById('fs-chat-overlay');
+    if (fsLayer && !m.isSystem && document.fullscreenElement) {
+        const toast = document.createElement('div');
+        toast.className = 'fs-chat-toast';
+        toast.innerHTML = `<strong>${escapeHtml(m.sender || 'Гість')}:</strong> ${escapeHtml(m.text || '')}`;
+        fsLayer.appendChild(toast);
+        while (fsLayer.children.length > 4) fsLayer.firstChild.remove();
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            setTimeout(() => toast.remove(), 300);
+        }, 5500);
+    }
+}
+
+// === VIDEO ELEMENT, VOLUME, DUCKING & STATS ===
 
 function applyScreenVolume() {
     const vid = document.getElementById('screen-video-el');
@@ -682,6 +976,7 @@ function attachStreamToScreenVideo(stream, isLocalPreview) {
         if (unlockBtn) unlockBtn.style.display = 'none';
         vid.play().catch(() => {});
         setScreenStatusText('');
+        showScreenHudTemporarily();
         return;
     }
 
@@ -691,8 +986,8 @@ function attachStreamToScreenVideo(stream, isLocalPreview) {
         playPromise.then(() => {
             if (unlockBtn) unlockBtn.style.display = 'none';
             setScreenStatusText('');
+            showScreenHudTemporarily();
         }).catch(() => {
-            // Browser blocked autoplay with sound — start muted and show prominent unmute button
             vid.muted = true;
             vid.play().catch(() => {});
             if (unlockBtn) unlockBtn.style.display = 'inline-flex';
@@ -743,7 +1038,7 @@ function setScreenStatusText(msg) {
     }
 }
 
-function updateScreenViewersBadge() {
+function updateScreenViewersBadge(extraText = '') {
     const el = document.getElementById('screen-stats-pill');
     if (!el) return;
     if (isLocalScreenStreaming) {
@@ -752,31 +1047,110 @@ function updateScreenViewersBadge() {
             return st === 'connected' || st === 'completed';
         }).length;
         const total = Object.keys(screenStreamerPeers).length;
-        const presetLbl = (SCREEN_PRESETS[localScreenQuality]?.label) || localScreenQuality;
+        const presetLbl = extraText || (SCREEN_PRESETS[localScreenQuality]?.label) || localScreenQuality;
         el.textContent = `👁 ${connected}/${total} · ${presetLbl}`;
+        updateReactionPipStats();
+    }
+}
+
+async function collectPeerVideoMetrics(pc, prevBytes, prevTs, isOutbound) {
+    try {
+        const stats = await pc.getStats();
+        let targetReport = null;
+        const codecs = {};
+
+        stats.forEach(r => {
+            if (r.type === 'codec' && r.id) codecs[r.id] = r;
+            if (isOutbound && r.type === 'outbound-rtp' && r.kind === 'video') targetReport = r;
+            if (!isOutbound && r.type === 'inbound-rtp' && r.kind === 'video') targetReport = r;
+        });
+
+        if (!targetReport) return null;
+        const bytes = isOutbound ? (targetReport.bytesSent || 0) : (targetReport.bytesReceived || 0);
+        const ts = targetReport.timestamp || Date.now();
+        let mbps = 0;
+        if (prevTs > 0 && ts > prevTs && bytes >= prevBytes) {
+            mbps = ((bytes - prevBytes) * 8) / ((ts - prevTs) * 1000);
+        }
+
+        const codecObj = targetReport.codecId ? codecs[targetReport.codecId] : null;
+        const codecName = codecObj?.mimeType ? codecObj.mimeType.replace(/^video\//i, '').toUpperCase() : '';
+        return {
+            width: targetReport.frameWidth || 0,
+            height: targetReport.frameHeight || 0,
+            fps: Math.round(targetReport.framesPerSecond || 0),
+            mbps,
+            codec: codecName,
+            bytes,
+            ts
+        };
+    } catch {
+        return null;
     }
 }
 
 function startScreenStatsLoop() {
     if (screenStatsTimer) clearInterval(screenStatsTimer);
-    screenStatsTimer = setInterval(() => {
+    screenStatsTimer = setInterval(async () => {
         if (isLocalScreenStreaming) {
+            const firstPeer = Object.values(screenStreamerPeers).find(p =>
+                p?.pc && (p.pc.iceConnectionState === 'connected' || p.pc.iceConnectionState === 'completed')
+            );
+            if (firstPeer) {
+                const m = await collectPeerVideoMetrics(firstPeer.pc, firstPeer.prevBytes, firstPeer.prevTs, true);
+                if (m) {
+                    firstPeer.prevBytes = m.bytes;
+                    firstPeer.prevTs = m.ts;
+                    const parts = [];
+                    if (m.width > 0 && m.height > 0) parts.push(`${m.width}×${m.height}`);
+                    if (m.fps > 0) parts.push(`${m.fps}fps`);
+                    if (m.mbps > 0.05) parts.push(`${m.mbps.toFixed(1)} Mbps`);
+                    if (m.codec) parts.push(m.codec);
+                    updateScreenViewersBadge(parts.join(' · '));
+
+                    if (!lowCaptureResWarned && m.width > 0 && m.width < 1280 && localScreenQuality.startsWith('1080')) {
+                        lowCaptureResWarned = true;
+                        showToast(`⚠️ Зараз передається ${m.width}×${m.height}. Розгорніть вікно з фільмом на весь екран браузера для 1920×1080.`, 'warning');
+                    }
+                    return;
+                }
+            }
             updateScreenViewersBadge();
             return;
         }
-        const vid = document.getElementById('screen-video-el');
+
         const el = document.getElementById('screen-stats-pill');
-        if (vid && el && vid.videoWidth > 0 && vid.videoHeight > 0) {
+        if (!el) return;
+        if (screenViewerPc) {
+            const m = await collectPeerVideoMetrics(screenViewerPc, screenViewerPrevBytes, screenViewerPrevTs, false);
+            if (m) {
+                screenViewerPrevBytes = m.bytes;
+                screenViewerPrevTs = m.ts;
+                const parts = [];
+                if (m.width > 0 && m.height > 0) parts.push(`${m.width}×${m.height}`);
+                if (m.fps > 0) parts.push(`${m.fps}fps`);
+                if (m.mbps > 0.05) parts.push(`${m.mbps.toFixed(1)} Mbps`);
+                if (m.codec) parts.push(m.codec);
+                if (parts.length) {
+                    el.textContent = parts.join(' · ');
+                    return;
+                }
+            }
+        }
+        const vid = document.getElementById('screen-video-el');
+        if (vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
             el.textContent = `${vid.videoWidth}×${vid.videoHeight} · P2P`;
         }
-    }, 2500);
+    }, 2000);
 }
 
 function renderScreenOverlay(dto, amStreamer) {
+    initScreenHudInteractions();
     const overlay = document.getElementById('screen-stage-overlay');
     if (!overlay) return;
 
     overlay.classList.add('active');
+    overlay.classList.remove('hud-idle');
 
     const titleEl = document.getElementById('rm-vtitle');
     if (titleEl) {
@@ -802,25 +1176,38 @@ function renderScreenOverlay(dto, amStreamer) {
     const reconnBtn = document.getElementById('btn-ss-reconn-hud');
     if (reconnBtn) reconnBtn.style.display = amStreamer ? 'none' : 'inline-flex';
 
+    const reactPipBtn = document.getElementById('btn-ss-react-pip');
+    if (reactPipBtn) reactPipBtn.style.display = (amStreamer && 'documentPictureInPicture' in window) ? 'inline-flex' : 'none';
+
     const viewerVolWrap = document.getElementById('ss-viewer-vol-wrap');
     if (viewerVolWrap) viewerVolWrap.style.display = amStreamer ? 'none' : 'inline-flex';
 
     const hostNote = document.getElementById('ss-host-preview-note');
     if (hostNote) hostNote.style.display = amStreamer ? 'inline-flex' : 'none';
 
+    const fsBtn = document.getElementById('btn-ss-fullscreen');
+    if (fsBtn) {
+        fsBtn.className = amStreamer ? 'd-btn-accent screen-hud-btn' : 'd-btn-outline screen-hud-btn';
+        fsBtn.textContent = document.fullscreenElement ? '✕ Вийти' : (amStreamer ? '⛶ Дивитись на весь екран' : '⛶');
+    }
+
     const subBar = document.getElementById('sub-bar');
     if (subBar) subBar.style.display = 'none';
 
     const syncNote = document.getElementById('last-sync-note');
-    if (syncNote) syncNote.textContent = amStreamer ? 'Ви транслюєте вкладку' : `Стрім від ${dto.streamerName || 'хоста'}`;
+    if (syncNote) syncNote.textContent = amStreamer ? 'Ви транслюєте вкладку (натисніть ⛶ для повного екрана)' : `Стрім від ${dto.streamerName || 'хоста'}`;
 
     applyScreenVolume();
     if (amStreamer) updateScreenViewersBadge();
+    showScreenHudTemporarily();
 }
 
 function hideScreenOverlay() {
     const overlay = document.getElementById('screen-stage-overlay');
-    if (overlay) overlay.classList.remove('active');
+    if (overlay) {
+        overlay.classList.remove('active');
+        overlay.classList.remove('hud-idle');
+    }
     const unlockBtn = document.getElementById('screen-unlock-audio');
     if (unlockBtn) unlockBtn.style.display = 'none';
     setScreenStatusText('');
@@ -846,4 +1233,7 @@ window.toggleScreenViewerMute = toggleScreenViewerMute;
 window.unlockScreenViewerAudio = unlockScreenViewerAudio;
 window.toggleScreenFullscreen = toggleScreenFullscreen;
 window.toggleScreenPip = toggleScreenPip;
+window.toggleReactionsOverlayPip = toggleReactionsOverlayPip;
+window.onScreenReactionReceived = onScreenReactionReceived;
+window.onScreenChatReceived = onScreenChatReceived;
 window.setScreenStreamDucking = setScreenStreamDucking;
